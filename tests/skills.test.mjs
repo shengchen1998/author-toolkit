@@ -166,6 +166,11 @@ test("new-project setup passes selected roots and optional titles explicitly", a
   assert.match(newSetup, /always passing the selected manuscript root explicitly, including the default `manuscript\/`/);
   assert.match(newSetup, /add `--title <project-title>` only when the author supplied a title/);
   assert.doesNotMatch(newSetup, /`--manuscript-root <selected-project-relative-path>` when supplied/);
+  assert.match(newSetup, /Finish this selection step with a dedicated author-visible progress message naming the `new` branch, selected language and manuscript root, selected shared-state paths, and the upcoming scaffold, `AGENTS.md` and `CLAUDE.md` installation, and create-only `START_HERE.md`/);
+  assert.match(newSetup, /Continue to scaffold after sending the update, without waiting for an additional confirmation/);
+  const progress = newSetup.indexOf("Finish this selection step with a dedicated author-visible progress message");
+  const scaffold = newSetup.indexOf("2. Run `node <setup-skill-root>/scripts/setup-report.mjs capture");
+  assert.ok(progress >= 0 && progress < scaffold, "New-project setup must report selected paths before scaffolding");
 });
 
 test("deterministic initialization and semantic skills have one implementation each", async () => {
@@ -1101,10 +1106,13 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   assert.ok(afterScopeConfirmation);
   assert.match(beforeScopeConfirmation, /Use only the inventory results, `projection\.language`, and author-supplied choices to propose scope membership, reading order, and exclusions/);
   assert.match(beforeScopeConfirmation, /defer manuscript-content reads and semantic intake fields until after explicit scope confirmation/);
-  assert.match(beforeScopeConfirmation, /Report the actual inventory coverage and the upcoming proposed-scope and pending-action writes before the first shared-state write/);
+  assert.match(beforeScopeConfirmation, /End the read-only phase with a dedicated author-visible progress message, sent before the next tool phase/);
+  assert.match(beforeScopeConfirmation, /reports the actual inventory coverage and proposed membership, reading order, and exclusions/);
+  assert.match(beforeScopeConfirmation, /lists every upcoming write: `record-scope`, `set-pending`, the session note, and one navigation-cache refresh/);
+  assert.match(beforeScopeConfirmation, /Sending this message is the completion condition for the read-only phase/);
   const inventory = beforeScopeConfirmation.indexOf("complete the read-only `intake` inventory");
-  const progress = beforeScopeConfirmation.indexOf("Report the actual inventory coverage");
-  const record = beforeScopeConfirmation.indexOf("Then record the proposed scope");
+  const progress = beforeScopeConfirmation.indexOf("End the read-only phase with a dedicated author-visible progress message");
+  const record = beforeScopeConfirmation.indexOf("After that report, record the proposed scope");
   assert.ok(inventory >= 0 && inventory < progress && progress < record, "First-scope intake must report inventory coverage before recording scope");
   assert.match(afterScopeConfirmation, /read the confirmed-scope manuscript as needed to complete chapter identifiers, language coverage, and other semantic intake fields/);
   assert.match(draftGates, /For a first scope, pre-confirmation work is limited to the mechanical inventory and scope proposal/);
