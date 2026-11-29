@@ -624,7 +624,8 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /every non-reusable navigation-cache result/);
   assert.match(setup, /setup-report\.mjs render --report-store <report-store>/);
   const setupFinalCheck = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind check -- --project-root <project-root> --diagnose");
-  const setupProgress = setup.indexOf("After the captured final check returns, report its installation, project-state, and requested strategy-gate results and that report rendering is next.");
+  const setupProgress = setup.indexOf("End this step with a dedicated author-visible progress message, sent before the next tool phase, that reports the captured final check's installation, project-state, and requested strategy-gate results and that report rendering is next.");
+  assert.match(setup, /Sending this message is the completion condition for this step/);
   const setupRender = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs render --report-store <report-store>");
   assert.ok(setupFinalCheck >= 0 && setupFinalCheck < setupProgress && setupProgress < setupRender, "Setup must report final-check results before rendering");
   assert.match(setup, /The author-facing response consists of the rendered report verbatim, followed by the strategy routing and entry-confirmation explanation below/);
@@ -1107,8 +1108,8 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   assert.match(beforeScopeConfirmation, /Use only the inventory results, `projection\.language`, and author-supplied choices to propose scope membership, reading order, and exclusions/);
   assert.match(beforeScopeConfirmation, /defer manuscript-content reads and semantic intake fields until after explicit scope confirmation/);
   assert.match(beforeScopeConfirmation, /End the read-only phase with a dedicated author-visible progress message, sent before the next tool phase/);
-  assert.match(beforeScopeConfirmation, /reports the actual inventory coverage and proposed membership, reading order, and exclusions/);
-  assert.match(beforeScopeConfirmation, /lists every upcoming write: `record-scope`, `set-pending`, the session note, and one navigation-cache refresh/);
+  assert.match(beforeScopeConfirmation, /reports the actual inventory coverage, the proposed scope ID and its membership, reading order, and exclusions, and the pending `intake` operation with `awaiting_author` status/);
+  assert.match(beforeScopeConfirmation, /List every upcoming write in that message: `record-scope`, `set-pending`, the session note, and one navigation-cache refresh/);
   assert.match(beforeScopeConfirmation, /Sending this message is the completion condition for the read-only phase/);
   const inventory = beforeScopeConfirmation.indexOf("complete the read-only `intake` inventory");
   const progress = beforeScopeConfirmation.indexOf("End the read-only phase with a dedicated author-visible progress message");
