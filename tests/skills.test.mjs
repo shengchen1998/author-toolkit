@@ -853,14 +853,14 @@ test("creation and whole-book revision require a converged full-manuscript base 
 });
 
 test("unrecoverable execution evidence ends at an author decision without waiving gates", async () => {
-  const [draft, state, readOperations, operations, existingSetup] = await Promise.all([
-    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+  const [draftGates, state, readOperations, operations, existingSetup] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
     readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
     readFile(path.join(root, "skills/author-project/references/read-operations.md"), "utf8"),
     readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
     readFile(path.join(root, "skills/setup-author-toolkit/assets/setup/existing-project.md"), "utf8"),
   ]);
-  for (const text of [draft, state]) {
+  for (const text of [draftGates, state]) {
     assert.match(text, /zero reconcilable approvals|it is zero and unverified approvals remain/i);
     assert.match(text, /end recovery/);
     assert.match(text, /not established/);
@@ -993,6 +993,8 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.ok(draftStartup.includes(`projection.${field}`), `Missing startup projection field: ${field}`);
   }
   assert.match(draftStartup, /satisfies step 1's schema-version check without rereading the manifest/);
+  assert.match(draftStartup, /For a first new scope before confirmation, including an unchanged recorded confirmation gate, use this projection directly and skip `PROJECT_STATE\.md`/);
+  assert.match(draftStartup, /Read `PROJECT_STATE\.md` first for every other branch/);
   assert.match(draftGates, /Unknown future turns and ending are valid entries/);
   assert.match(draftGates, /Reports list actual subchecks/);
   assert.match(fiction, /current-scope review does not satisfy final review/);
@@ -1011,6 +1013,16 @@ test("revision strategies share one project and keep distinct evidence gates", a
     .split("4. On the first run for a new scope, follow this first-scope gate:")[1]
     ?.split("   - Before asking for scope confirmation,")[0];
   assert.match(draft, /Read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure below explicitly excludes an entry file\./);
+  assert.match(draft, /\[First scope after confirmation\]\(references\/stage-gates\.md#first-scope-after-confirmation\)/);
+  for (const [heading, anchor] of [
+    ["Direct entry and skips", "direct-entry-and-skips"],
+    ["Strategy switching and evidence reuse", "strategy-switching-and-evidence-reuse"],
+    ["Unrecoverable execution evidence", "unrecoverable-execution-evidence"],
+    ["Current-draft revision convergence and reports", "current-draft-revision-convergence-and-reports"],
+  ]) {
+    assert.ok(draft.includes(`[${heading}](references/stage-gates.md#${anchor})`), `Missing disclosed rule pointer: ${heading}`);
+    assert.match(draftGates, new RegExp(`^## ${heading}$`, "m"));
+  }
   assert.ok(firstScopeRoute);
   const resumedScopeGate = draft
     .split("   - Resume an existing gate when")[1]
@@ -1071,9 +1083,9 @@ test("revision strategies share one project and keep distinct evidence gates", a
   const beforeScopeConfirmation = draft
     .split("   - Before asking for scope confirmation,")[1]
     ?.split("   - After explicit scope confirmation,")[0];
-  const afterScopeConfirmation = draft
-    .split("   - After explicit scope confirmation,")[1]
-    ?.split("\n\n   On later runs,")[0];
+  const afterScopeConfirmation = draftGates
+    .split("## First scope after confirmation\n")[1]
+    ?.split("\n## ")[0];
   assert.ok(beforeScopeConfirmation);
   assert.ok(afterScopeConfirmation);
   assert.match(beforeScopeConfirmation, /record the proposed scope through `author-project` with `record-scope`/);
@@ -1082,7 +1094,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(beforeScopeConfirmation, /write the session note with `Operation: intake` and refresh the navigation cache once/);
   assert.match(beforeScopeConfirmation, /Then stop for confirmation of the proposed scope/);
   assert.match(beforeScopeConfirmation, /Defer the intake-report template and all intake-report preparation, including the Report envelope, until after explicit scope confirmation/);
-  assert.match(afterScopeConfirmation, /confirm that exact unchanged record through `record-scope`/);
+  assert.match(afterScopeConfirmation, /Confirm that exact unchanged record through `record-scope`/);
   assert.match(afterScopeConfirmation, /persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation/);
   assert.match(afterScopeConfirmation, /Record the baseline gate as `awaiting_author` through `set-pending` with `--operation draft-baseline`/);
   assert.match(afterScopeConfirmation, /including the baseline path in `pending_action\.artifacts`/);
@@ -1113,9 +1125,9 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   const beforeScopeConfirmation = draft
     .split("   - Before asking for scope confirmation,")[1]
     ?.split("   - After explicit scope confirmation,")[0];
-  const afterScopeConfirmation = draft
-    .split("   - After explicit scope confirmation,")[1]
-    ?.split("\n\n   On later runs,")[0];
+  const afterScopeConfirmation = draftGates
+    .split("## First scope after confirmation\n")[1]
+    ?.split("\n## ")[0];
   assert.ok(beforeScopeConfirmation);
   assert.ok(afterScopeConfirmation);
   assert.match(beforeScopeConfirmation, /Use only the inventory results, `projection\.language`, and author-supplied choices to propose scope membership, reading order, and exclusions/);

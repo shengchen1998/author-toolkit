@@ -12,6 +12,10 @@ At a stable operation gate, the author may switch to `write-fiction`, `revise-fi
 
 **Gate:** Manifest and tracker validate, every file is accounted for, paths are readable, exclusions are named, and the author confirms the scope. Write an intake report in `reports/intake/`. Missing metadata does not block current-text work.
 
+## First scope after confirmation
+
+Confirm that exact unchanged record through `record-scope`; read the confirmed-scope manuscript as needed to complete chapter identifiers, language coverage, and other semantic intake fields. Then follow the Writing a report route and the Intake section to read `assets/intake-report-template.md` and publish the intake report through `scaffold-report`. Next read [Draft baseline](#2-draft-baseline) and use `assets/draft-baseline-template.md` to persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation. Show the proposed baseline as context. Record the baseline gate as `awaiting_author` through `set-pending` with `--operation draft-baseline`, including the baseline path in `pending_action.artifacts` and the baseline decision in `pending_action.reason`; write the session note with `Operation: draft-baseline` and refresh the navigation cache once. Then stop for baseline corrections and confirmation.
+
 ## 2. Draft baseline
 
 **Inputs:** The confirmed current scope, manuscript, and any existing Story Bible or earlier baseline.
@@ -75,3 +79,25 @@ At a stable operation gate, the author may switch to `write-fiction`, `revise-fi
 **Work:** Run `author-review` with `review_mode=current-scope`. Run independent intent and consistency, writing standards, and fresh-reader perspectives over the same `scope_id` using chunk -> volume/phase -> book coverage. Intent and standards chunks may run in parallel; fresh remains sequential with one logical reviewer and only its own reader-state. Without subagents, use resumable separate-session handoffs. Produce findings only. `revise-request` may instead supply its author-confirmed `review_mode=request` and declared request-review units; that mode does not satisfy the full-target current-scope review requirement for current-draft revision convergence.
 
 **Gate:** For each perspective, every required chunk report and applicable synthesis report validates for the same scope and lists actual subchecks. Any missing unit or synthesis leaves coverage partial or skipped. Full-book ending, complete landmark coverage, and other inapplicable checks are explicitly `skipped`. The reports and session state describe only the target scope, never a completed book or final review. Later changes stale the affected review evidence. Review findings enter the author decision loop; accepted edits return to the affected operations and require new downstream coverage and review before current-draft revision convergence can be claimed.
+
+## Direct entry and skips
+
+The author may request diagnosis-only work, direct `prose` or `ai-cleanup`, or a limited review. These entries require current intake evidence, a confirmed scope, and language metadata; chapter revision still requires an approved plan and batch. Record skipped operations in the session and tracker rather than manufacturing evidence. When no accepted finding requires edits, `revision-plan` and `chapter-revision` may be skipped for the current scope. A direct entry or narrowed requested pass does not by itself establish current-draft revision convergence.
+
+Before prose over text with approved but unexecuted changes, explain the rework risk. If the author continues, record a `prose-risk` approval for that exact scope. Unknown future structure and issues outside the target scope do not block prose.
+
+## Strategy switching and evidence reuse
+
+`write-fiction`, `revise-fiction`, `revise-increment`, and `revise-request` use this same manifest and state. At any stable operation gate, show the exact command for the author's selected strategy and wait; do not switch automatically or require the other strategy's sequence to finish. Preserve scope, evidence, approvals, staged drafts, and backups. Reconcile an interrupted write or commit before dependent work. After shared creation adds or affects chapters, offer `revise-increment` when the author wants to preserve reusable unchanged-chapter evidence and bring the expanded target scope to current-draft revision convergence. When the current scope is a full-manuscript scope that has reached current-draft revision convergence, offer `write-fiction` for a new creation batch, `revise-fiction` for a new full-book revision, or `revise-request` for another revision of existing content; each entry still performs its own verification.
+
+Reuse full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match. Keep the unit's original scope for provenance and use the target scope for the composed index and synthesis. Reevaluate every applicable whole-book synthesis after changed text, membership, reading order, or dependencies, even when some local units remain reusable. Creation evidence does not satisfy `chapter-revision`. Review jobs and fresh-reader continuity retain their same-scope and actual-reading requirements.
+
+## Unrecoverable execution evidence
+
+When the strict execution gate fails, follow the shared recovery decision in [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence). Reconcile only evidence candidates accepted by the read-only recovery audit, then repeat the strict gate and the remaining strategy conditions. If the audit reports zero reconcilable approvals, do not repeat reconciliation or present another revision pass as a repair. Present one author decision: locate additional preserved post-write evidence for another audit, or end recovery with current-draft revision convergence explicitly not established for the selected scope. Record that decision, the audit counts, the continuing unverified approvals, and the resulting `awaiting_author` or `blocked` pending action. Preserve the approvals and write gate unchanged. A new scope, baseline, request, or narrowed pass cannot close this historical execution blocker.
+
+## Current-draft revision convergence and reports
+
+Use the shared [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence) definition before claiming that state for a requested pass. Persist full local coverage units for independently covered paths so later dependent strategies can reuse them under their own entry and evidence gates. After current-scope review, process every finding; accepted edits return to the affected planning and revision operations and require new downstream coverage and review. A completed current-scope review with open findings does not establish current-draft revision convergence.
+
+Do not repeatedly recommend outlining, choosing an ending, or switching to `revise-fiction`. Mention that path only when the author asks for full-book structure or final review. Do not auto-write future scenes or run `story-structure` Map as a substitute for current-draft revision.
