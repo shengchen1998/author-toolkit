@@ -624,7 +624,9 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /every non-reusable navigation-cache result/);
   assert.match(setup, /setup-report\.mjs render --report-store <report-store>/);
   const setupFinalCheck = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind check -- --project-root <project-root> --diagnose");
-  const setupProgress = setup.indexOf("End this step with a dedicated author-visible progress message, sent before the next tool phase, that reports the captured final check's installation, project-state, and requested strategy-gate results and that report rendering is next.");
+  const setupProgress = setup.indexOf("End this step with an author-visible progress message that reports the captured final check's installation, project-state, and requested strategy-gate results and that report rendering is next.");
+  assert.match(setup, /Include it immediately before the rendering tool calls in the same response when the host preserves that ordering; otherwise send it separately first/);
+  assert.match(setup, /It requires no author confirmation/);
   assert.match(setup, /Sending this message is the completion condition for this step/);
   const setupRender = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs render --report-store <report-store>");
   assert.ok(setupFinalCheck >= 0 && setupFinalCheck < setupProgress && setupProgress < setupRender, "Setup must report final-check results before rendering");
@@ -993,6 +995,9 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.ok(draftStartup.includes(`projection.${field}`), `Missing startup projection field: ${field}`);
   }
   assert.match(draftStartup, /satisfies step 1's schema-version check without rereading the manifest/);
+  assert.match(draftStartup, /Use the author's stated language for subsequent author-visible progress and summaries, defaulting to `projection\.language` when no preference is stated/);
+  assert.match(draftStartup, /preserve machine identifiers, enum values, and verbatim CLI output/);
+  assert.match(draft, /Describe actual coverage by operation, distinguishing metadata inventory, language-only sampling, and semantic manuscript reading/);
   assert.match(draftStartup, /For a first new scope before confirmation, including an unchanged recorded confirmation gate, use this projection directly and skip `PROJECT_STATE\.md`/);
   assert.match(draftStartup, /Read `PROJECT_STATE\.md` first for every other branch/);
   assert.match(draftGates, /Unknown future turns and ending are valid entries/);
@@ -1138,12 +1143,14 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   assert.ok(afterScopeConfirmation);
   assert.match(beforeScopeConfirmation, /Use only the inventory results, `projection\.language`, and author-supplied choices to propose scope membership, reading order, and exclusions/);
   assert.match(beforeScopeConfirmation, /defer manuscript-content reads and semantic intake fields until after explicit scope confirmation/);
-  assert.match(beforeScopeConfirmation, /End the read-only phase with a dedicated author-visible progress message, sent before the next tool phase/);
+  assert.match(beforeScopeConfirmation, /End the read-only phase with an author-visible progress message/);
   assert.match(beforeScopeConfirmation, /reports the actual inventory coverage, the proposed scope ID and its membership, reading order, and exclusions, and the pending `intake` operation with `awaiting_author` status/);
   assert.match(beforeScopeConfirmation, /List every upcoming write in that message: `record-scope`, `set-pending`, the session note, and one navigation-cache refresh/);
+  assert.match(beforeScopeConfirmation, /Include it immediately before those write calls in the same response when the host preserves that ordering; otherwise send it separately first/);
+  assert.match(beforeScopeConfirmation, /It requires no author confirmation/);
   assert.match(beforeScopeConfirmation, /Sending this message is the completion condition for the read-only phase/);
   const inventory = beforeScopeConfirmation.indexOf("complete the read-only `intake` inventory");
-  const progress = beforeScopeConfirmation.indexOf("End the read-only phase with a dedicated author-visible progress message");
+  const progress = beforeScopeConfirmation.indexOf("End the read-only phase with an author-visible progress message");
   const record = beforeScopeConfirmation.indexOf("After that report, record the proposed scope");
   assert.ok(inventory >= 0 && inventory < progress && progress < record, "First-scope intake must report inventory coverage before recording scope");
   assert.match(afterScopeConfirmation, /read the confirmed-scope manuscript as needed to complete chapter identifiers, language coverage, and other semantic intake fields/);
