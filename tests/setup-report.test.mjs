@@ -55,7 +55,7 @@ function render(reportStore) {
   return result.stdout;
 }
 
-test("setup report begin returns the project branch and exact reporting terminology", async (t) => {
+test("setup report begin returns the project branch and preset name without terminology contents", async (t) => {
   const { projectRoot } = await fixture(t);
   const reportStores = [];
   t.after(async () => {
@@ -64,13 +64,6 @@ test("setup report begin returns the project branch and exact reporting terminol
       { recursive: true, force: true },
     )));
   });
-  const preset = spawnSync(process.execPath, [
-    path.join(root, "scripts", "terminology.mjs"),
-    "--preset",
-    "setup-report",
-  ], { cwd: root, encoding: "utf8" });
-  assert.equal(preset.status, 0, preset.stderr);
-  const expectedTerminology = preset.stdout.trimEnd();
 
   const createdResult = run(["begin", "--project-root", projectRoot, "--json"]);
   assert.equal(createdResult.status, 0, createdResult.stderr);
@@ -78,7 +71,14 @@ test("setup report begin returns the project branch and exact reporting terminol
   reportStores.push(created.report_store);
   assert.equal(created.valid, true);
   assert.equal(created.project_branch, "new");
-  assert.equal(created.terminology, expectedTerminology);
+  assert.equal(created.terminology_preset, "setup-report");
+  assert.equal(created.terminology, undefined);
+  assert.deepEqual(Object.keys(created).sort(), [
+    "project_branch",
+    "report_store",
+    "terminology_preset",
+    "valid",
+  ]);
 
   const manifestDirectory = path.join(projectRoot, ".author-toolkit");
   const manifestPath = path.join(manifestDirectory, "project.json");
@@ -90,7 +90,8 @@ test("setup report begin returns the project branch and exact reporting terminol
   reportStores.push(existing.report_store);
   assert.equal(existing.valid, true);
   assert.equal(existing.project_branch, "existing");
-  assert.equal(existing.terminology, expectedTerminology);
+  assert.equal(existing.terminology_preset, "setup-report");
+  assert.equal(existing.terminology, undefined);
   assert.notEqual(existing.report_store, created.report_store);
   assert.equal(await readFile(manifestPath, "utf8"), "not JSON\n");
 

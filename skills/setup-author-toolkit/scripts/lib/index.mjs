@@ -43,6 +43,7 @@ export {
 export { validateManifest } from "./manifest.mjs";
 export { validateDraftBaseline } from "./draft-baseline.mjs";
 export { readIntakeInventory } from "./intake-inventory.mjs";
+export { readMarkdownSections, selectMarkdownSections } from "./markdown-sections.mjs";
 export { recordScope } from "./scope.mjs";
 export { resolveProjectInput } from "./state-files.mjs";
 export { inspectManifestValue, inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";

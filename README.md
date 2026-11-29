@@ -125,7 +125,7 @@ Use your host's documented project or user skill location. Start user entries
 through its skill command or skill picker with the exact unqualified registered
 skill name.
 
-The setup skill includes self-contained installation, bounded root inspection, entry-file installation, new-project scaffolding, existing-project initialization, preflight, manifest-projection, pending-action, report-scaffolding, validation, status, project-digest, finding-state, manuscript-write, character-range, and terminology-section CLIs under
+The setup skill includes self-contained installation, bounded root inspection, entry-file installation, new-project scaffolding, existing-project initialization, preflight, manifest-projection, pending-action, report-scaffolding, validation, status, project-digest, finding-state, manuscript-write, character-range, terminology-section, and Markdown-section CLIs under
 `setup-author-toolkit/scripts/`. Shared workflows resolve that installed skill
 directory directly; no repository checkout or writing-project `npm install` is
 required.
@@ -259,8 +259,10 @@ is expected and does not fail installation or preflight. An absent, stale, or
 unchecked cache is left unread in favor of the bounded command results.
 `setup-report.mjs begin --project-root <root>` checks only whether the manifest
 exists, returns the `new` or `existing` project branch and the `setup-report`
-terminology preset, and creates a private temporary store outside the writing
-project. Setup's `capture` subcommand runs only the selected sibling doctor,
+terminology preset name without loading its contents, and creates a private
+temporary store outside the writing project. During final report rendering,
+setup reads that preset in parallel with the rendered report and strategy-command
+table. Setup's `capture` subcommand runs only the selected sibling doctor,
 initialize-or-scaffold, entry-file, or check CLI, appends `--json`, and preserves
 its output and exit status. `render` combines those four captured results into
 the deterministic four-section setup report without repeating project inspection

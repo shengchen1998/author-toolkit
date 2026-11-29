@@ -7,7 +7,6 @@ import path from "node:path";
 import { writeJsonAtomic } from "./atomic-json.mjs";
 import { unverifiedOperationGroups } from "./execution-summary.mjs";
 import { concise } from "./read-projection.mjs";
-import { readTerminology } from "./terminology.mjs";
 
 const storePrefix = "author-toolkit-setup-report-";
 const storeName = "report.json";
@@ -175,9 +174,8 @@ async function setupBranch(projectRoot) {
   }
 }
 
-export async function beginSetupReport({ projectRoot, terminologyPath }) {
+export async function beginSetupReport({ projectRoot }) {
   const projectBranch = await setupBranch(projectRoot);
-  const terminology = await readTerminology({ terminologyPath, preset: "setup-report" });
   const directory = await mkdtemp(path.join(os.tmpdir(), storePrefix));
   const reportStore = path.join(directory, storeName);
   const value = { schema_version: "1.0", report_id: randomUUID(), results: {} };
@@ -191,7 +189,7 @@ export async function beginSetupReport({ projectRoot, terminologyPath }) {
     valid: true,
     report_store: reportStore,
     project_branch: projectBranch,
-    terminology,
+    terminology_preset: "setup-report",
   };
 }
 

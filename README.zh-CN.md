@@ -46,7 +46,7 @@ npx skills@latest add shengchen1998/author-toolkit -g
 使用宿主文档指定的项目级或用户级技能位置. 通过宿主的技能命令或技能选择器,
 以准确且不带命名空间的注册技能名启动用户入口.
 
-setup 技能在 `setup-author-toolkit/scripts/` 下提供自包含的安装检查, 有界根目录盘点, 入口文件安装, 新项目脚手架, 现有项目初始化, 预检, manifest 投影, 待处理操作写入, 报告脚手架, 校验, 状态, 项目导航, 发现项状态, 正文写入, 行内字符区间和术语分节读取 CLI, 包括运行依赖.
+setup 技能在 `setup-author-toolkit/scripts/` 下提供自包含的安装检查, 有界根目录盘点, 入口文件安装, 新项目脚手架, 现有项目初始化, 预检, manifest 投影, 待处理操作写入, 报告脚手架, 校验, 状态, 项目导航, 发现项状态, 正文写入, 行内字符区间, 术语分节和 Markdown 分节读取 CLI, 包括运行依赖.
 共享工作流直接解析该技能的安装目录, 无需仓库检出, 也无需在写作项目中运行 `npm install`.
 
 运行 `node <setup-skill-root>/scripts/inspect-root.mjs --project-root <root> --json` 盘点新项目.
@@ -131,7 +131,8 @@ setup 在初始化和入口文件修复后通过 `setup-report.mjs` 捕获一次
 首次成功 `--digest` 刷新前缓存不存在属于正常情况, 不导致安装或 preflight 失败.
 缓存 absent、stale 或未检查时, 使用有界的命令结果而不读取缓存.
 `setup-report.mjs begin --project-root <root>` 只检查 manifest 是否存在, 返回 `new` 或 `existing` 项目分支及
-`setup-report` 术语预设, 并在写作项目之外创建私有临时存储. setup 的 `capture` 子命令只启动所选的同级
+`setup-report` 术语预设名称而不加载其内容, 并在写作项目之外创建私有临时存储. 最终报告渲染阶段并行读取该术语预设、
+渲染报告和策略命令表. setup 的 `capture` 子命令只启动所选的同级
 doctor、初始化或脚手架、入口文件或 check CLI, 自动添加 `--json`, 并保留其输出与退出状态.
 `render` 将这四份捕获结果合成确定性的四段 setup 报告, 不重复检查项目, 随后删除临时存储;
 提前停止时由 `cleanup` 清理. 模型只补充宿主相关的策略命令和所选分支的当前草稿修订收敛路由, 不再手工拼装固定报告字段.

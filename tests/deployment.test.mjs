@@ -124,7 +124,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
 
   const nodeArgs = ["--no-warnings", "--experimental-loader", loader, "--require", preload];
-  for (const script of ["inspect-root.mjs", "scaffold-project.mjs", "initialize.mjs", "install-entry-files.mjs", "preflight.mjs", "check.mjs", "read.mjs", "set-pending.mjs", "validate.mjs", "status.mjs", "project-digest.mjs", "findings.mjs", "intake-inventory.mjs", "range.mjs", "doctor.mjs", "writes.mjs", "terminology.mjs", "setup-report.mjs", "scaffold-report.mjs", "review-brief.mjs", "coverage-index.mjs", "record-scope.mjs"]) {
+  for (const script of ["inspect-root.mjs", "scaffold-project.mjs", "initialize.mjs", "install-entry-files.mjs", "preflight.mjs", "check.mjs", "read.mjs", "set-pending.mjs", "validate.mjs", "status.mjs", "project-digest.mjs", "findings.mjs", "intake-inventory.mjs", "range.mjs", "doctor.mjs", "writes.mjs", "terminology.mjs", "markdown-sections.mjs", "setup-report.mjs", "scaffold-report.mjs", "review-brief.mjs", "coverage-index.mjs", "record-scope.mjs"]) {
     const result = spawnSync(
       process.execPath,
       [...nodeArgs, path.join(installedSetup, "scripts", script), "--help"],
@@ -287,6 +287,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(reportBegin.status, 0, reportBegin.stderr);
   const reportStart = JSON.parse(reportBegin.stdout);
   assert.equal(reportStart.project_branch, "new");
+  assert.equal(reportStart.terminology_preset, "setup-report");
+  assert.equal(reportStart.terminology, undefined);
   const reportStore = reportStart.report_store;
   const reportCapture = spawnSync(
     process.execPath,
@@ -773,13 +775,30 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(setupTerminology.status, 0, setupTerminology.stderr);
-  assert.equal(reportStart.terminology, setupTerminology.stdout.trimEnd());
+  assert.equal(reportStart.terminology_preset, "setup-report");
   assert.match(setupTerminology.stdout, /^## Core terms\n/);
   assert.doesNotMatch(setupTerminology.stdout, /host_visibility|host command visibility/);
   assert.match(setupTerminology.stdout, /`previous scope`/);
   assert.match(setupTerminology.stdout, /Setup `setup\.installation`/);
   assert.doesNotMatch(setupTerminology.stdout, /`manuscript inventory`|`review coverage`|Coverage `coverage`/);
   assert.doesNotMatch(setupTerminology.stdout, /## Writing rules|## Operation identifiers/);
+
+  const markdownSections = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "markdown-sections.mjs"),
+      "--file",
+      path.join(temporaryRoot, "author-project", "references", "operations.md"),
+      "--section",
+      "Record scope",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(markdownSections.status, 0, markdownSections.stderr);
+  assert.match(markdownSections.stdout, /^## Record scope\n/);
+  assert.match(markdownSections.stdout, /record-scope\.mjs/);
+  assert.doesNotMatch(markdownSections.stdout, /## Set pending/);
 
   const allocation = spawnSync(
     process.execPath,
@@ -1101,6 +1120,8 @@ test("setup branch references are included in the authoritative payload manifest
   assert.ok(paths.has("scripts/setup-report.mjs"));
   assert.ok(paths.has("scripts/lib/setup-report.mjs"));
   assert.ok(paths.has("scripts/lib/terminology.mjs"));
+  assert.ok(paths.has("scripts/markdown-sections.mjs"));
+  assert.ok(paths.has("scripts/lib/markdown-sections.mjs"));
 });
 
 test("setup mechanically prechecks sibling author-project dependencies before either branch", async () => {

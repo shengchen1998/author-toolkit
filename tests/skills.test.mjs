@@ -134,24 +134,26 @@ test("setup assumes the five strategy entries are installed", async () => {
   assert.match(zhReadme, /无需单独确认语言/);
 });
 
-test("setup receives a bounded reporting preset from the single installed source", async () => {
+test("setup defers the bounded reporting preset until final rendering", async () => {
   const [setup, instructions] = await Promise.all([
     readFile(path.join(root, "skills/setup-author-toolkit/SKILL.md"), "utf8"),
     readFile(path.join(root, "skills/setup-author-toolkit/assets/AGENTS.md"), "utf8"),
   ]);
-  assert.match(setup, /`terminology` returned by `setup-report\.mjs begin`/);
+  assert.match(setup, /`setup-report\.mjs begin` returns `terminology_preset: "setup-report"` without loading its contents/);
+  assert.match(setup, /retain its `report_store`, `project_branch`, and `terminology_preset`/);
   assert.match(setup, /setup-report\.mjs begin --project-root <project-root> --json/);
+  assert.match(setup, /In the same final report-and-routing phase, run `node <setup-skill-root>\/scripts\/terminology\.mjs --preset setup-report`/);
   assert.match(setup, /setup report interpretation and entry routing/);
   assert.match(setup, /--preset setup` for the complete setup selection/);
   assert.match(setup, /do not read the full terminology file/);
-  assert.doesNotMatch(setup, /terminology\.mjs --preset setup-report/);
+  assert.doesNotMatch(setup, /`terminology` returned by `setup-report\.mjs begin`/);
   assert.match(setup, /scripts\/terminology\.mjs --section "Operation identifiers"/);
   assert.match(setup, /pending action, group of unverified approvals, or backup-index difference/);
   assert.match(instructions, /`<setup-skill-root>\/assets\/references\/terminology\.md`/);
   assert.match(instructions, /Do not copy contracts into the writing project/);
 });
 
-test("new-project setup proceeds without prompting for an optional title", async () => {
+test("new-project setup passes selected roots and optional titles explicitly", async () => {
   const newSetup = await readFile(
     path.join(root, "skills/setup-author-toolkit/assets/setup/new-project.md"),
     "utf8",
@@ -160,6 +162,10 @@ test("new-project setup proceeds without prompting for an optional title", async
     newSetup,
     /The project title is optional: use one already supplied by the author, or proceed directly with an empty title\./,
   );
+  assert.match(newSetup, /--language <selected-language> --manuscript-root <selected-project-relative-path>/);
+  assert.match(newSetup, /always passing the selected manuscript root explicitly, including the default `manuscript\/`/);
+  assert.match(newSetup, /add `--title <project-title>` only when the author supplied a title/);
+  assert.doesNotMatch(newSetup, /`--manuscript-root <selected-project-relative-path>` when supplied/);
 });
 
 test("deterministic initialization and semantic skills have one implementation each", async () => {
@@ -223,7 +229,7 @@ test("author-facing entries use host-independent skill invocation", async () => 
   }
   assert.match(setup, /current host's skill command or skill picker/);
   assert.match(setup, /Do not add a qualifier to these unqualified registered skill names/);
-  assert.match(setup, /In `\.\.\/ask-author\/SKILL\.md`, locate \*\*Author-facing commands\*\* with a heading search and read only its table with a bounded line range; use the \*\*Need\*\* labels from the five strategy rows as their descriptions/);
+  assert.match(setup, /For the parallel table read, locate \*\*Author-facing commands\*\* in `\.\.\/ask-author\/SKILL\.md` with a heading search and read only its table with a bounded line range; use the \*\*Need\*\* labels from the five strategy rows as their descriptions/);
   assert.match(ask, /\| Need \| Registered skill \|/);
   assert.match(instructions, /current host's skill command or skill picker/);
   assert.match(instructions, /`write-fiction`/);
@@ -997,11 +1003,12 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draft, /Read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure below explicitly excludes an entry file\./);
   assert.ok(firstScopeRoute);
   assert.match(firstScopeRoute, /Before scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
-  assert.match(firstScopeRoute, /read each file's opening rules or shared preamble from its first line through the line before its first level-two heading/);
-  assert.match(firstScopeRoute, /For every named section below, locate its heading and section end first, then use parallel bounded line-range reads/);
-  assert.match(firstScopeRoute, /\[Intake\]\(references\/stage-gates\.md#1-intake\)/);
+  assert.match(firstScopeRoute, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
+  assert.match(firstScopeRoute, /once per reference below instead of heading searches and line-range calculations/);
+  assert.match(firstScopeRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
+  assert.match(firstScopeRoute, /omit it for `read-operations\.md`/);
+  assert.match(firstScopeRoute, /\[1\. Intake\]\(references\/stage-gates\.md#1-intake\)/);
   assert.doesNotMatch(firstScopeRoute, /\[Draft baseline\]\(references\/stage-gates\.md#2-draft-baseline\)/);
-  assert.match(firstScopeRoute, /stopping before `## 2\. Draft baseline`/);
   assert.match(firstScopeRoute, /`\.\.\/author-project\/references\/operations\.md` for `intake-inventory`, `record-scope`, and `set-pending`/);
   assert.match(firstScopeRoute, /`\.\.\/author-project\/references\/read-operations\.md` for writing the session note before the final cache refresh/);
   assert.match(firstScopeRoute, /\[Digest\]\(\.\.\/author-project\/references\/read-operations\.md#digest\) only, following its linked session-note template/);
@@ -1022,12 +1029,26 @@ test("revision strategies share one project and keep distinct evidence gates", a
   ]) {
     assert.ok(firstScopeRoute.includes(`[${section}]`), `Missing first-scope reading section: ${section}`);
   }
-  assert.match(firstScopeRoute, /Keep every read of these four references within those ranges/);
+  assert.match(firstScopeRoute, /Keep every extraction from these four references within the selected preambles and sections/);
   assert.match(firstScopeRoute, /Resolve every relative reference and template path below from the installed directory containing this `revise-draft\/SKILL\.md`/);
-  assert.match(firstScopeRoute, /use the resolved paths for heading searches and bounded line-range reads\. `<setup-skill-root>` supplies CLI and shared `assets\/references\/` paths\./);
+  assert.match(firstScopeRoute, /Pass each named section's exact target heading text as a `--section` value/);
   assert.match(firstScopeRoute, /This route is the complete pre-confirmation reading procedure/);
   assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections linked here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
   assert.doesNotMatch(firstScopeRoute, /once in full/);
+
+  const links = [...firstScopeRoute.matchAll(/\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
+  assert.equal(links.length, 13);
+  const targets = new Map();
+  for (const link of links) {
+    const targetPath = path.resolve(root, "skills/revise-draft", link[1]);
+    if (!targets.has(targetPath)) targets.set(targetPath, await readFile(targetPath, "utf8"));
+    const headings = new Set(
+      [...targets.get(targetPath).matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)\r?$/gm)].map((heading) =>
+        heading[1].toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-")
+      ),
+    );
+    assert.ok(headings.has(link[2]), `Missing ${link[1]} heading for #${link[2]}`);
+  }
   const beforeScopeConfirmation = draft
     .split("   - Before asking for scope confirmation,")[1]
     ?.split("   - After explicit scope confirmation,")[0];

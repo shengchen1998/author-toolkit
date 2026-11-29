@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 
+import { selectMarkdownSections } from "./markdown-sections.mjs";
+
 const setupContractValues = [
   "Setup `setup.installation`",
   "Setup `setup.project_state`",
@@ -61,15 +63,7 @@ const presetDefinitions = {
 };
 
 function selectedSections(text, requested) {
-  const headings = [...text.matchAll(/^## ([^\n]+)$/gm)];
-  return headings
-    .filter((heading) => requested.includes(heading[1]))
-    .map((heading) => {
-      const start = heading.index;
-      const next = headings.find((candidate) => candidate.index > start);
-      const end = next ? next.index : text.length;
-      return text.slice(start, end).trimEnd();
-    });
+  return selectMarkdownSections(text, requested, { level: 2 });
 }
 
 function selectedPreset(text, name) {

@@ -3,7 +3,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveSetupRoot } from "./lib/setup-payload.mjs";
 import {
   beginSetupReport,
   captureSetupReport,
@@ -12,8 +11,6 @@ import {
 } from "./lib/setup-report.mjs";
 
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
-const setupRoot = resolveSetupRoot(path.join(scriptRoot, ".."));
-const terminologyPath = path.join(setupRoot, "assets", "references", "terminology.md");
 
 function argumentError(message) {
   const error = new Error(message);
@@ -35,8 +32,8 @@ function usage() {
   node scripts/setup-report.mjs cleanup --report-store FILE
 
 Begin checks only whether DIR/.author-toolkit/project.json exists, returns the
-new/existing project branch and setup-report terminology preset, and creates a
-private temporary store. Capture runs only the sibling CLI selected by KIND,
+new/existing project branch and setup-report terminology preset name without
+loading its contents, and creates a private temporary store. Capture runs only the sibling CLI selected by KIND,
 appends --json, relays its output and exit status, and stores the structured
 result. Use kinds doctor, initialize, scaffold, entry-files, and check. Render
 requires doctor, entry-files, check, and exactly one of initialize or scaffold;
@@ -83,10 +80,7 @@ try {
       throw argumentError("--report-store and --kind are not available with begin");
     }
     if (!selection.projectRoot) throw argumentError("--project-root is required for begin");
-    const result = await beginSetupReport({
-      projectRoot: selection.projectRoot,
-      terminologyPath,
-    });
+    const result = await beginSetupReport({ projectRoot: selection.projectRoot });
     if (selection.json) console.log(JSON.stringify(result, null, 2));
     else console.log(result.report_store);
   } else if (args[0] === "capture") {
