@@ -166,6 +166,8 @@ test("new-project setup passes selected roots and optional titles explicitly", a
   assert.match(newSetup, /always passing the selected manuscript root explicitly, including the default `manuscript\/`/);
   assert.match(newSetup, /add `--title <project-title>` only when the author supplied a title/);
   assert.doesNotMatch(newSetup, /`--manuscript-root <selected-project-relative-path>` when supplied/);
+  assert.match(newSetup, /Use the author's stated language for subsequent author-visible progress and summaries, defaulting to the selected language when no preference is stated/);
+  assert.match(newSetup, /preserve machine identifiers, enum values, and verbatim CLI output/);
   assert.match(newSetup, /Finish this selection step with a dedicated author-visible progress message naming the `new` branch, selected language and manuscript root, selected shared-state paths, and the upcoming scaffold, `AGENTS.md` and `CLAUDE.md` installation, and create-only `START_HERE.md`/);
   assert.match(newSetup, /Continue to scaffold after sending the update, without waiting for an additional confirmation/);
   const progress = newSetup.indexOf("Finish this selection step with a dedicated author-visible progress message");
@@ -234,7 +236,7 @@ test("author-facing entries use host-independent skill invocation", async () => 
   }
   assert.match(setup, /current host's skill command or skill picker/);
   assert.match(setup, /Do not add a qualifier to these unqualified registered skill names/);
-  assert.match(setup, /For the parallel table read, locate \*\*Author-facing commands\*\* in `\.\.\/ask-author\/SKILL\.md` with a heading search and read only its table with a bounded line range; use the \*\*Need\*\* labels from the five strategy rows as their descriptions/);
+  assert.match(setup, /For the parallel table read, run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --file <setup-skill-root>\/\.\.\/ask-author\/SKILL\.md --section "Author-facing commands"`; use the \*\*Need\*\* labels from the five strategy rows as their descriptions/);
   assert.match(ask, /\| Need \| Registered skill \|/);
   assert.match(instructions, /current host's skill command or skill picker/);
   assert.match(instructions, /`write-fiction`/);

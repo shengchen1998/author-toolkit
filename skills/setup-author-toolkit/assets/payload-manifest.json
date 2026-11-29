@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "3122dfc4b02d794c5944b4748a507bf285fc4c747cba3f14b970dd65059842e6"
+      "sha256": "8148893a35b6f821297a71d657439da0783430fb994f1f88cf281af68e9f1126"
     },
     {
       "path": "assets/AGENTS.md",
@@ -104,7 +104,7 @@
     },
     {
       "path": "assets/setup/new-project.md",
-      "sha256": "baa10b652b08d89a0f39cee9fa1b3e3ee583d059a0f83f710bfeade9c5b3a558"
+      "sha256": "9f310ac27e4aaefda6e89af14a8e5cc517f8e4174784310586a089de22624b77"
     },
     {
       "path": "scripts/check.mjs",
