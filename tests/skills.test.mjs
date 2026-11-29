@@ -790,6 +790,10 @@ test("convergence gates run strict execution checks without gating ordinary insp
   assert.match(existingSetup, /a project-validation failure prevents the later status and execution-gate stages/);
   assert.match(existingSetup, /Apply the other conditions in \[Current-draft revision convergence\]\(\.\.\/\.\.\/\.\.\/revise-fiction\/references\/state-and-findings\.md#current-draft-revision-convergence\)/);
   assert.match(existingSetup, /does not block ordinary setup, a current-scope review, or unrelated read-only work/);
+  assert.match(existingSetup, /When project validation passes and the bounded projection returns a proposed current scope with a same-scope `intake` \/ `awaiting_author` pending action/);
+  assert.match(existingSetup, /mark `revise-draft` as `available` to resume that recorded scope-confirmation gate/);
+  assert.match(existingSetup, /a confirmed scope is not an entry precondition for this branch/);
+  assert.match(existingSetup, /`available` describes entry routing only and does not satisfy any operation's evidence gates/);
   assert.doesNotMatch(setup, /evidence-blocked|legacy-unverified/);
 
   for (const text of [readOperations, state]) {
@@ -1008,6 +1012,15 @@ test("revision strategies share one project and keep distinct evidence gates", a
     ?.split("   - Before asking for scope confirmation,")[0];
   assert.match(draft, /Read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure below explicitly excludes an entry file\./);
   assert.ok(firstScopeRoute);
+  const resumedScopeGate = draft
+    .split("   - Resume an existing gate when")[1]
+    ?.split("   - Before scope confirmation,")[0];
+  assert.ok(resumedScopeGate);
+  assert.match(resumedScopeGate, /`projection\.current_scope\.status` is `proposed`/);
+  assert.match(resumedScopeGate, /operation `intake`, status `awaiting_author`, and the same `scope_id`/);
+  assert.match(resumedScopeGate, /With no new author decision, present the exact recorded scope for confirmation and stop after the successful startup check/);
+  assert.match(resumedScopeGate, /do not rerun `intake-inventory`, `record-scope`, `set-pending`, the session-note write, or another navigation-cache refresh/);
+  assert.match(resumedScopeGate, /continue at `After explicit scope confirmation` below/);
   assert.match(firstScopeRoute, /Before scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
   assert.match(firstScopeRoute, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(firstScopeRoute, /once per reference below instead of heading searches and line-range calculations/);
