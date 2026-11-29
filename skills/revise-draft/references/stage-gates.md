@@ -4,6 +4,26 @@ Load only the current operation. Evidence comes from the shared project and is j
 
 At a stable operation gate, the author may switch to `write-fiction`, `revise-fiction`, `revise-increment`, or `revise-request` through its exact command; no entry starts automatically. Reuse a local coverage unit only when every path, hash, subcheck, and dependency matches. Reevaluate every applicable whole-book synthesis after relevant changes instead of carrying it forward with unchanged local units. Creation evidence does not satisfy `chapter-revision`. Before claiming current-draft revision convergence for a requested pass, apply the shared [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence) definition.
 
+## Operation routing
+
+For each diagnostic callee, supply the operation identifier, destination report path, named inputs and versions, `scope_id`, BCP 47 language, tracker path, and resolved `<setup-skill-root>`. Require `<setup-skill-root>/assets/references/workflow-reporting.md` and finding v2, and supply `../revise-fiction/references/state-and-findings.md` resolved from the callee's installed skill directory as the shared state reference. Record actual operation coverage and subchecks; unknown future story is not a finding by itself.
+
+| Operation | Delegation |
+|---|---|
+| `intake` | `author-project` with `intake-inventory`, current scope, and semantic intake fields |
+| `draft-baseline` | Execute the local [Draft baseline](#2-draft-baseline) procedure with `assets/draft-baseline-template.md`; optional editorial reference: [developmental editing](../../fiction-workshop/references/developmental-editing.md) |
+| `diagnostics` | `fiction-workshop` Developmental Editor, scene and chapter scope only |
+| `characters` | Character Consultant and Continuity Tracker; `character-archetypes` when requested or when profiles already exist |
+| `revision-plan` | Consolidate accepted findings using the shared plan template |
+| `chapter-revision` | `fiction-workshop`, scoped to the approved plan |
+| `prose` | `prose-mechanics`, audits 1-18 in upstream order |
+| `ai-cleanup` | Follow `<setup-skill-root>/assets/references/avoid-ai-writing-adapter.md` |
+| `current-scope-review` | `author-review` with `review_mode=current-scope` |
+
+`diagnostics` excludes full-book act-level landmark placement, percentage timing, ending completeness, and missing future beats. It may diagnose observable scene causality, chapter function, information release, local pacing, chapter transitions, and current climactic turns. Local split, merge, reorder, cut, or scene rewrite proposals are allowed after approval; describe their local purpose and uncertainty rather than claiming an optimal whole-book structure.
+
+`characters` uses the same character and continuity capabilities as `revise-fiction`, evaluated against current text. Motivation, voice, choices, current arc trends, timeline, relationships, knowledge states, and world facts are in scope. Future arc resolution and full-cast readiness are not prerequisites. Reports list actual subchecks so their evidence is not mistaken for full-book character coverage.
+
 ## 1. Intake
 
 **Inputs:** A v3 project root and at least one readable manuscript file.

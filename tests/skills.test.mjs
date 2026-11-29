@@ -790,8 +790,8 @@ test("convergence gates run strict execution checks without gating ordinary insp
   assert.match(existingSetup, /a project-validation failure prevents the later status and execution-gate stages/);
   assert.match(existingSetup, /Apply the other conditions in \[Current-draft revision convergence\]\(\.\.\/\.\.\/\.\.\/revise-fiction\/references\/state-and-findings\.md#current-draft-revision-convergence\)/);
   assert.match(existingSetup, /does not block ordinary setup, a current-scope review, or unrelated read-only work/);
-  assert.match(existingSetup, /When project validation passes and the bounded projection returns a proposed current scope with a same-scope `intake` \/ `awaiting_author` pending action/);
-  assert.match(existingSetup, /mark `revise-draft` as `available` to resume that recorded scope-confirmation gate/);
+  assert.match(existingSetup, /When project validation passes and the bounded projection returns a proposed current scope with no pending action or with a same-scope `intake` pending action/);
+  assert.match(existingSetup, /mark `revise-draft` as `available` to complete or resume that recorded scope-confirmation gate/);
   assert.match(existingSetup, /a confirmed scope is not an entry precondition for this branch/);
   assert.match(existingSetup, /`available` describes entry routing only and does not satisfy any operation's evidence gates/);
   assert.doesNotMatch(setup, /evidence-blocked|legacy-unverified/);
@@ -984,7 +984,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
       /intake`, `draft-baseline`, `diagnostics`, `characters`, `revision-plan`, `chapter-revision`, `prose`, `ai-cleanup`, and `current-scope-review/,
     );
   }
-  assert.match(draft, /unknown future story is not a finding/i);
+  assert.match(draftGates, /unknown future story is not a finding/i);
   const draftStartup = draft
     .split("3. Run `node <setup-skill-root>/scripts/check.mjs")[1]
     ?.split("4. On the first run for a new scope")[0];
@@ -1030,9 +1030,12 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.ok(resumedScopeGate);
   assert.match(resumedScopeGate, /`projection\.current_scope\.status` is `proposed`/);
   assert.match(resumedScopeGate, /operation `intake`, status `awaiting_author`, and the same `scope_id`/);
-  assert.match(resumedScopeGate, /With no new author decision, present the exact recorded scope for confirmation and stop after the successful startup check/);
+  assert.match(resumedScopeGate, /With no new author decision and no known missing session note, present the exact recorded scope for confirmation and stop after the successful startup check/);
   assert.match(resumedScopeGate, /do not rerun `intake-inventory`, `record-scope`, `set-pending`, the session-note write, or another navigation-cache refresh/);
   assert.match(resumedScopeGate, /continue at `After explicit scope confirmation` below/);
+  assert.match(resumedScopeGate, /Recover an interrupted proposal from its recorded state/);
+  assert.match(resumedScopeGate, /complete only the missing `set-pending`, session-note, and final cache-refresh writes instead of repeating `intake-inventory` or `record-scope`/);
+  assert.match(resumedScopeGate, /Use the prior stopping evidence to identify a missing session note/);
   assert.match(firstScopeRoute, /Before scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
   assert.match(firstScopeRoute, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(firstScopeRoute, /once per reference below instead of heading searches and line-range calculations/);
@@ -1100,10 +1103,13 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(afterScopeConfirmation, /including the baseline path in `pending_action\.artifacts`/);
   assert.match(afterScopeConfirmation, /write the session note with `Operation: draft-baseline` and refresh the navigation cache once/);
   assert.match(afterScopeConfirmation, /Then stop for baseline corrections and confirmation/);
-  const draftBaselineRoute = draft.match(/^\| `draft-baseline` \| (.+) \|$/m)?.[1];
+  assert.match(draft, /\[Operation routing\]\(references\/stage-gates\.md#operation-routing\)/);
+  assert.doesNotMatch(draft, /^\| `draft-baseline` \|/m);
+  assert.match(draftGates, /^## Operation routing$/m);
+  const draftBaselineRoute = draftGates.match(/^\| `draft-baseline` \| (.+) \|$/m)?.[1];
   assert.ok(draftBaselineRoute);
-  assert.match(draftBaselineRoute, /^Execute the local \[Draft baseline\]\(references\/stage-gates\.md#2-draft-baseline\) procedure with `assets\/draft-baseline-template\.md`/);
-  assert.match(draftBaselineRoute, /optional editorial reference: \[developmental editing\]\(\.\.\/fiction-workshop\/references\/developmental-editing\.md\)/);
+  assert.match(draftBaselineRoute, /^Execute the local \[Draft baseline\]\(#2-draft-baseline\) procedure with `assets\/draft-baseline-template\.md`/);
+  assert.match(draftBaselineRoute, /optional editorial reference: \[developmental editing\]\(\.\.\/\.\.\/fiction-workshop\/references\/developmental-editing\.md\)/);
   assert.doesNotMatch(draftBaselineRoute, /`fiction-workshop`/);
   assert.match(draftGates, /\*\*Inputs:\*\* The confirmed current scope, manuscript, and any existing Story Bible or earlier baseline\./);
   assert.match(draftGates, /\.author-toolkit\/proposals\/<scope-id>-draft-baseline\.md/);

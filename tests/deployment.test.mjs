@@ -1149,8 +1149,9 @@ test("shared workflows resolve installed setup references without project deploy
     "revise-increment",
     "revise-request",
   ];
-  const [operations, ...entries] = await Promise.all([
+  const [operations, draftRouting, ...entries] = await Promise.all([
     readFile(path.join(root, "skills", "author-project", "references", "read-operations.md"), "utf8"),
+    readFile(path.join(root, "skills", "revise-draft", "references", "stage-gates.md"), "utf8"),
     ...callers.map((skill) => readFile(path.join(root, "skills", skill, "SKILL.md"), "utf8")),
   ]);
 
@@ -1166,7 +1167,7 @@ test("shared workflows resolve installed setup references without project deploy
   }
 
   for (const skill of ["revise-fiction", "revise-draft", "revise-increment", "revise-request"]) {
-    const text = entries[callers.indexOf(skill)];
+    const text = skill === "revise-draft" ? draftRouting : entries[callers.indexOf(skill)];
     assert.match(text, /tracker path, and resolved `<setup-skill-root>`/, skill);
   }
   assert.match(
