@@ -264,6 +264,11 @@ test("project-aware draft baseline validation accepts exact, ellipsis, multiline
     "manuscript/chapter-01.md:3，「At 23:10...twelve years of voices.」",
     "manuscript/chapter-01.md:3-5，「At 23:10…Ning Lin did not hear」",
     "manuscript/chapter-01.md:3,5，「At 23:10」「Ning Lin did not hear」",
+    "manuscript/chapter-01.md:3, 「At 23:10」",
+    "manuscript/chapter-01.md:3， 「At 23:10」",
+    "manuscript/chapter-01.md:3,5, 「At 23:10」「Ning Lin did not hear」",
+    "manuscript/chapter-01.md:3，5， 「At 23:10」「Ning Lin did not hear」",
+    "manuscript/chapter-01.md:3. 「At 23:10」",
     "manuscript/chapter-01.md:3，「At 23:10」；manuscript/chapter-01.md:7，「There was salt」",
     "manuscript/chapter-01.md:3",
     "manuscript/chapter-01.md:3-5",
@@ -293,6 +298,29 @@ test("project-aware draft baseline validation leaves malformed bare selectors to
     assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
     const result = await validateDraftBaselineWithProject(markdown, project);
     assert.equal(result.valid, true, result.errors.map((error) => error.message).join("\n"));
+  }
+});
+
+test("project-aware draft baseline validation prevents comma-list prefix fallback", async (t) => {
+  const { project } = await copyProject(t);
+  const selectors = [
+    "3,4oops",
+    "3，4oops",
+    "3,4,5oops",
+    "3，4，5oops",
+    "3,4,,5",
+    "3，4，，5",
+    "3,4-5,6oops",
+    "3，4-5，6oops",
+  ];
+  for (const selector of selectors) {
+    const markdown = citationFixture([{
+      id: "O-001",
+      citation: `manuscript/chapter-01.md:${selector}，「not written in the source」`,
+    }]);
+    assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+    const result = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(result.valid, true, `${selector}: ${result.errors.map((error) => error.message).join("\n")}`);
   }
 });
 

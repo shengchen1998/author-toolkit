@@ -168,7 +168,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "da4a6406f1edca29440048add63afef9b4300bec77442d8d83ca8f5bf61554e1"
+      "sha256": "37ef59b6d3649b96c509376c44aa18453e575c9617614595bd4270f1069f5a91"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
