@@ -1085,7 +1085,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections linked here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
   assert.doesNotMatch(firstScopeRoute, /once in full/);
 
-  const links = [...firstScopeRoute.matchAll(/\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
+  const links = [...firstScopeRoute.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(links.length, 13);
   assert.ok(afterScopeConfirmation);
   assert.match(afterScopeConfirmation, /After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
@@ -1097,7 +1097,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   for (const section of [
     "Operation routing",
     "1. Intake",
-    "Draft baseline",
+    "2. Draft baseline",
     "opening project-operation rules",
     "Paths and manifest identity",
     "Shared scope and evidence",
@@ -1131,18 +1131,23 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.match(route, /does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation/);
   }
 
-  const postConfirmationLinks = [...afterScopeConfirmation.matchAll(/\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
+  const postConfirmationLinks = [...afterScopeConfirmation.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(postConfirmationLinks.length, 19);
   const targets = new Map();
   for (const link of [...links, ...postConfirmationLinks]) {
-    const targetPath = path.resolve(root, "skills/revise-draft/references", link[1]);
+    const targetPath = path.resolve(root, "skills/revise-draft/references", link[2]);
     if (!targets.has(targetPath)) targets.set(targetPath, await readFile(targetPath, "utf8"));
-    const headings = new Set(
-      [...targets.get(targetPath).matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)\r?$/gm)].map((heading) =>
-        heading[1].toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-")
-      ),
+    const headings = new Map(
+      [...targets.get(targetPath).matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)\r?$/gm)].map((heading) => [
+        heading[1],
+        heading[1].toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-"),
+      ]),
     );
-    assert.ok(headings.has(link[2]), `Missing ${link[1]} heading for #${link[2]}`);
+    const anchors = new Set(headings.values());
+    assert.ok(anchors.has(link[3]), `Missing ${link[2]} heading for #${link[3]}`);
+    if (link[1] === "opening project-operation rules") continue;
+    assert.ok(headings.has(link[1]), `Missing ${link[2]} exact ATX heading for [${link[1]}]`);
+    assert.equal(headings.get(link[1]), link[3], `${link[2]} link [${link[1]}] must target its exact ATX heading`);
   }
   const beforeScopeConfirmation = draft
     .split("   - Before asking for scope confirmation,")[1]
