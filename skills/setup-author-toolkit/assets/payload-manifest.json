@@ -372,7 +372,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "fd90c84477906b7fb78794e62cc67aaf6fff3019f5694eec3ffa16cacecdeead"
+      "sha256": "b4b9fda73f86e89b1391d6139ff04da1150079288c7823d989c796ba685ab72e"
     },
     {
       "path": "scripts/set-pending.mjs",

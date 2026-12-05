@@ -30,9 +30,11 @@ The body must not contain fenced code blocks; the CLI appends the single
 fenced report v2 \`json\` block. The envelope supplies report fields and findings;
 skill.name selects the installed sibling SKILL.md whose declared version fills
 skill.version. A conflicting supplied skill.version is rejected. The CLI defaults
-a missing findings field to []. created_at is optional. A stage preset supplies
-schema_version, stage, project language, current-scope SHA-256 inputs, and
-scope_id in engine.notes. Repeat --input to select scope files;
+a missing findings field to []. created_at is optional; when both --created-at
+and envelope.created_at are omitted, the CLI uses the current UTC time. Supply
+--created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
+preset supplies schema_version, stage, project language, current-scope SHA-256
+inputs, and scope_id in engine.notes. Repeat --input to select scope files;
 otherwise all are selected. envelope.inputs supplies additional non-scope inputs.
 For revise-draft with --preset intake, the body must contain every bullet label
 and level-two heading from the installed intake report template, in any order.
@@ -86,7 +88,7 @@ function options(args) {
     throw argumentError("--scope-id and --input require --preset");
   }
   if (result.createdAt && !Number.isFinite(Date.parse(result.createdAt))) {
-    throw argumentError("--created-at must be a valid timestamp");
+    throw argumentError("--created-at must be a valid timestamp; use an RFC 3339 date-time such as 2026-11-29T18:10:56Z");
   }
   return result;
 }
