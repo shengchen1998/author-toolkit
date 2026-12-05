@@ -178,12 +178,12 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
 
 ## Inferred from the text
 
-| Source ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |
+| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |
 |---|---|---|---|---|
 
 ## Unknown or unwritten
 
-| Source ID | Topic | Current status | Effect on current-text diagnosis |
+| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |
 |---|---|---|---|
 
 ## Source-fidelity review

@@ -498,8 +498,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(template, /A completed row without these semantic checks does not satisfy the review/);
   assert.match(template, /checks the required `Observed in the text` subsections/);
   assert.match(template, /does not establish that assertions are atomic or that citations support them/);
-  assert.match(template, /\| Source ID \| Interpretation \|/);
-  assert.match(template, /\| Source ID \| Topic \|/);
+  assert.match(template, /\| Moved assertion ID \| Interpretation \|/);
+  assert.match(template, /\| Moved assertion ID \| Topic \|/);
   assert.match(baselineGate, /The source-fidelity review and installed draft-baseline validator pass before the proposal is shown/);
   assert.match(baselineGate, /evaluates the baseline against the manuscript, rather than the manuscript against the baseline/);
   assert.match(baselineGate, /Every final assertion ID has exactly one review row/);

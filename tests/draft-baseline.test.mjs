@@ -8,8 +8,8 @@ import { validateDraftBaseline } from "../scripts/lib/index.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const validator = path.join(root, "scripts", "validate.mjs");
-const INFERRED_HEADINGS = "| Source ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |\n|---|---|---|---|---|";
-const UNKNOWN_HEADINGS = "| Source ID | Topic | Current status | Effect on current-text diagnosis |\n|---|---|---|---|";
+const INFERRED_HEADINGS = "| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |\n|---|---|---|---|---|";
+const UNKNOWN_HEADINGS = "| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |\n|---|---|---|---|";
 const REVIEW_HEADINGS = "| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |\n|---|---|---|---|---|";
 const CHAPTER_ORDER_SUBSECTION = "Chapter order and manuscript events";
 const LEGACY_CHAPTER_ORDER_SUBSECTION = "Chapter order and current turning points";
@@ -97,6 +97,9 @@ test("draft baseline validation accepts keep, revise, moves, and directly drafte
   const result = validateDraftBaseline(fixture());
   assert.deepEqual(result.errors, []);
   assert.equal(result.valid, true);
+
+  const legacy = fixture().replaceAll("Moved assertion ID", "Source ID");
+  assert.equal(validateDraftBaseline(legacy).valid, true, messages(legacy));
 });
 
 test("draft baseline validation accepts compact keep rows and requires change audit fields", () => {

@@ -21,17 +21,17 @@ Record only facts directly established by the current manuscript. Assign one sta
 
 ## Inferred from the text
 
-| Source ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |
+| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |
 |---|---|---|---|---|
 
-Use the original `O-NNN` as `Source ID` for an assertion moved from `Observed in the text`; use `—` for an interpretation drafted directly in this table rather than moved from `Observed in the text`. Interpretations are working assumptions until the author explicitly turns them into creative decisions.
+Use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`; use `—` for an interpretation drafted directly in this table rather than moved from `Observed in the text`. For example, `O-003` identifies a moved assertion; `—` identifies a direct interpretation even when it cites the same manuscript passage as an observed assertion. Interpretations are working assumptions until the author explicitly turns them into creative decisions.
 
 ## Unknown or unwritten
 
-| Source ID | Topic | Current status | Effect on current-text diagnosis |
+| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |
 |---|---|---|---|
 
-Use the original `O-NNN` as `Source ID` for an assertion moved from `Observed in the text`; use `—` for an unknown drafted directly in this table rather than moved from `Observed in the text`. Valid entries include future turns, total length, character outcomes, and ending. No entry requires immediate resolution by default.
+Use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`; use `—` for an unknown drafted directly in this table rather than moved from `Observed in the text`. For example, `O-003` identifies a moved assertion; `—` identifies a newly drafted unknown. Valid entries include future turns, total length, character outcomes, and ending. No entry requires immediate resolution by default.
 
 ## Source-fidelity review
 

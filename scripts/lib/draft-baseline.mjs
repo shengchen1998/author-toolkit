@@ -43,10 +43,13 @@ function section(lines, heading, errors) {
   return lines.slice(starts[0] + 1, end === -1 ? lines.length : end);
 }
 
-function table(lines, heading, headings, errors) {
+function table(lines, heading, headings, errors, aliases = []) {
+  const acceptedHeadings = [headings, ...aliases];
   const tableIndex = lines.findIndex((line) => {
     const cells = splitTrackerRow(line);
-    return cells?.length === headings.length && cells.every((cell, index) => cell === headings[index]);
+    return acceptedHeadings.some((candidate) => (
+      cells?.length === candidate.length && cells.every((cell, index) => cell === candidate[index])
+    ));
   });
   const separator = splitTrackerRow(lines[tableIndex + 1] ?? "");
   if (
@@ -116,12 +119,12 @@ function observedIds(lines, locations, errors) {
 }
 
 function destinationIds(lines, heading, headings, locations, errors) {
-  const rows = table(lines, heading, headings, errors);
+  const rows = table(lines, heading, headings, errors, [["Source ID", ...headings.slice(1)]]);
   for (const { cells, index } of rows) {
     const id = cleanTrackerCell(cells[0]);
     if (id === "—") continue;
     if (!ID_PATTERN.test(id)) {
-      errors.push(baselineError(`/${heading}/${index}/id`, "Source ID must be O-NNN for an assertion moved from Observed in the text or — for an entry drafted directly in this table"));
+      errors.push(baselineError(`/${heading}/${index}/id`, `${headings[0]} must be O-NNN for an assertion moved from Observed in the text or — for an entry drafted directly in this table`));
       continue;
     }
     if (!cleanTrackerCell(cells[1])) {
@@ -146,14 +149,14 @@ export function validateDraftBaseline(markdown) {
   observedSubsections(observed, errors);
   observedIds(observed, locations, errors);
   destinationIds(section(lines, INFERRED, errors), INFERRED, [
-    "Source ID",
+    "Moved assertion ID",
     "Interpretation",
     "Evidence paths",
     "Alternative or uncertainty",
     "Author decision",
   ], locations, errors);
   destinationIds(section(lines, UNKNOWN, errors), UNKNOWN, [
-    "Source ID",
+    "Moved assertion ID",
     "Topic",
     "Current status",
     "Effect on current-text diagnosis",
