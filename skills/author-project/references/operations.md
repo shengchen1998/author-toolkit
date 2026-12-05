@@ -45,6 +45,8 @@ A diagnostic proposes changes but does not create an approval. Creation acceptan
 
 An edit approval remains `approved` after its batch runs. Its post-write execution receipt proves completion; do not invent an `executed` approval status or treat a backup as execution evidence. A completed restoration record is the execution receipt for a restore approval.
 
+## Finding records and audit runs
+
 Before assigning IDs to different issues, allocate one consecutive block for the complete planned report or review-unit batch:
 
 ```bash

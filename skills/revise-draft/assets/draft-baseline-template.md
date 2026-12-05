@@ -39,6 +39,8 @@ Before showing the proposal, use one review row per ID drafted under `Observed i
 
 For each ID, reread the cited manuscript passage and verify both that the assertion is atomic and that the citation directly supports every clause. Use `keep` only when both checks pass; otherwise revise the assertion or move it to the applicable destination. A completed row without these semantic checks does not satisfy the review.
 
+File counts, scope membership, and hashes are intake metadata, not facts directly established by the manuscript; keep them out of `Observed in the text`. For example, revise `manuscript/1.md is the only manuscript file and has no chapter headings` to `manuscript/1.md has no chapter headings`.
+
 Directly established events and changes in a character's stated feelings, choices, or behavior remain under `Observed in the text`. Narrative-function judgments, including identifying a `first turning point`, `climax`, or character-arc trajectory, belong in `Inferred from the text` even when the underlying event is directly supported. For example, `She decides to try on the garment` can remain observed with a supporting citation; labeling that decision the `first turning point` or `climax` is an interpretation and requires an alternative or uncertainty.
 
 Run the installed draft-baseline validator after applying the review and before presentation. It checks the required `Observed in the text` subsections, final ID coverage, review rows, revision and move details, dispositions, and recorded locations; it does not establish that assertions are atomic or that citations support them. Those remain semantic review requirements.

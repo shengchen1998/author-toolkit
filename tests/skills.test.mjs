@@ -202,11 +202,14 @@ test("deterministic initialization and semantic skills have one implementation e
   assert.match(development, /no host-specific tool invocation is part of the runtime contract/);
   assert.match(instructions, /Read each semantic skill's installed `SKILL\.md` and applicable references, then execute its procedure directly/);
   assert.match(instructions, /no model-executed counterpart/);
-  for (const skill of ["write-fiction", "revise-fiction", "revise-draft", "revise-increment", "revise-request"]) {
+  for (const skill of ["write-fiction", "revise-fiction", "revise-increment", "revise-request"]) {
     const text = await readFile(path.join(root, "skills", skill, "SKILL.md"), "utf8");
     assert.match(text, /Read each needed callee's installed `SKILL\.md` and applicable references/, skill);
     assert.match(text, /Execute its procedure directly/, skill);
   }
+  const draft = await readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8");
+  assert.match(draft, /Then read each needed callee's installed `SKILL\.md` and applicable references/);
+  assert.match(draft, /Execute its procedure directly/);
 });
 
 test("skill procedure bodies contain no host-specific tool invocation", async () => {
@@ -485,6 +488,9 @@ test("draft baseline source fidelity produces an auditable review before present
     assert.ok(template.includes(disposition), `Missing source-fidelity disposition: ${disposition}`);
   }
   assert.match(template, /deleting an unsupported clause from a retained assertion is a revision, not a move/);
+  assert.match(template, /File counts, scope membership, and hashes are intake metadata/);
+  assert.match(template, /`manuscript\/1\.md is the only manuscript file and has no chapter headings`/);
+  assert.match(template, /to `manuscript\/1\.md has no chapter headings`/);
   assert.match(template, /place the same ID and resulting entry in the named destination table/);
   assert.match(template, /use `—` for an interpretation drafted directly in this table rather than moved from `Observed in the text`/);
   assert.match(template, /use `—` for an unknown drafted directly in this table rather than moved from `Observed in the text`/);
@@ -723,6 +729,21 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.ok(completeWriteRoute);
   for (const anchor of ["shared-scope-and-evidence", "tracker-and-approvals", "backup-and-creation-commit", "complete-write"]) {
     assert.ok(completeWriteRoute.includes(`#${anchor}`), `Complete write must read #${anchor}`);
+  }
+
+  const findingRecords = operations.split("## Finding records and audit runs\n")[1]?.split("\n## ")[0];
+  const trackerAndApprovals = operations.split("## Tracker and approvals\n")[1]?.split("\n## ")[0];
+  assert.ok(findingRecords);
+  assert.ok(trackerAndApprovals);
+  assert.match(findingRecords, /next-finding-id/);
+  assert.match(findingRecords, /record-findings/);
+  assert.match(findingRecords, /Audit runs/);
+  assert.doesNotMatch(trackerAndApprovals, /next-finding-id|record-findings|Audit runs/);
+  for (const operation of ["next-finding-id", "record-findings"]) {
+    const route = routes.split("\n").find((line) => line.startsWith(`| \`${operation}\` |`));
+    assert.ok(route);
+    assert.match(route, /#finding-records-and-audit-runs/);
+    assert.doesNotMatch(route, /#tracker-and-approvals/);
   }
 });
 
@@ -1023,7 +1044,9 @@ test("revision strategies share one project and keep distinct evidence gates", a
     .split("## First scope after confirmation\n")[1]
     ?.split("\n## ")[0];
   const firstScopePointer = draft.match(/^   - Before scope confirmation,.+$/m)?.[0];
-  assert.match(draft, /Read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure below explicitly excludes an entry file\./);
+  assert.match(draft, /Defer callee loading until the startup check and branch selection below identify the applicable procedure\./);
+  assert.match(draft, /Then read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure explicitly excludes an entry file\./);
+  assert.match(draft, /Each first-scope route is the complete callee contract for its branch and excludes callee entry `SKILL\.md` files/);
   assert.match(draft, /\[First scope after confirmation\]\(references\/stage-gates\.md#first-scope-after-confirmation\)/);
   for (const [heading, anchor] of [
     ["Direct entry and skips", "direct-entry-and-skips"],
@@ -1101,7 +1124,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
     "opening project-operation rules",
     "Paths and manifest identity",
     "Shared scope and evidence",
-    "Tracker and approvals",
+    "Finding records and audit runs",
     "Intake inventory",
     "Record scope",
     "Scaffold report",
@@ -1120,6 +1143,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   for (const operation of ["intake-inventory", "record-scope", "scaffold-report", "next-finding-id", "record-findings", "set-pending"]) {
     assert.ok(afterScopeConfirmation.includes(`\`${operation}\``), `Missing post-confirmation operation: ${operation}`);
   }
+  assert.doesNotMatch(afterScopeConfirmation, /\[Tracker and approvals\]\(/);
   assert.match(afterScopeConfirmation, /Read the complete \[intake report template\]\(\.\.\/assets\/intake-report-template\.md\) and \[draft baseline template\]\(\.\.\/assets\/draft-baseline-template\.md\), including every template section/);
   assert.match(afterScopeConfirmation, /Keep every extraction from these four references within the selected preambles and sections/);
   assert.match(afterScopeConfirmation, /defer Diagnostics and unrelated operation sections to their own branches/);
