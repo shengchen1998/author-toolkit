@@ -516,6 +516,21 @@ test("scaffold CLI rejects a conflicting explicit creation timestamp", async (t)
   await assert.rejects(readFile(path.join(values.project, "reports/current-scope-review/scaffold.md"), "utf8"), { code: "ENOENT" });
 });
 
+test("scaffold CLI explains how to fix a compact creation timestamp without publishing a report", async (t) => {
+  const values = await fixture(t);
+  const result = run(argumentsFor(values).map((argument) =>
+    argument === "2026-11-15T00:00:00Z" ? "2026-11-29T181056Z" : argument));
+
+  assert.equal(result.status, 2, result.stdout);
+  assert.match(result.stderr, /--created-at must be a valid timestamp/);
+  assert.match(result.stderr, /RFC 3339 date-time/);
+  assert.match(result.stderr, /2026-11-29T18:10:56Z/);
+  await assert.rejects(
+    readFile(path.join(values.project, "reports/current-scope-review/scaffold.md"), "utf8"),
+    { code: "ENOENT" },
+  );
+});
+
 test("scaffold CLI confines reports to the registered path and rejects special files", async (t) => {
   const values = await fixture(t);
   const outside = run(argumentsFor(values, "outside/report.md"));
@@ -553,6 +568,8 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /every bullet label\s+and level-two heading/);
   assert.match(result.stdout, /current-scope paths in\s+reading order/);
   assert.match(result.stdout, /checks scope currency and rejects --input/);
+  assert.match(result.stdout, /when both --created-at\s+and envelope\.created_at are omitted, the CLI uses the current UTC time/);
+  assert.match(result.stdout, /--created-at as an RFC 3339 date-time,\s+for example 2026-11-29T18:10:56Z/);
 });
 
 test("scaffold CLI uses exit 2 for argument errors", async (t) => {
