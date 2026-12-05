@@ -93,7 +93,7 @@ async function intakeArguments(values, skillName = "revise-draft", language = "e
   ];
 }
 
-async function intakeTableRows(values, formatPath = (file) => file) {
+async function intakeTableRows(values, formatPath = (file) => file, formatValue = (value) => value) {
   const inventory = await readIntakeInventory({
     projectRoot: values.project,
     manifest: values.manifest,
@@ -101,12 +101,12 @@ async function intakeTableRows(values, formatPath = (file) => file) {
   const currentFiles = new Map(inventory.files.map((file) => [file.path, file]));
   return values.manifest.current_scope.files.map((file, index) => {
     const current = currentFiles.get(file.path);
-    return `| ${index + 1} | ${formatPath(file.path)} | ${current.characters} | ${current.sha256} |`;
+    return `| ${index + 1} | ${formatPath(file.path)} | ${formatValue(current.characters)} | ${formatValue(current.sha256)} |`;
   });
 }
 
-async function completeIntakeBody(values, language = "en", formatPath) {
-  const rows = await intakeTableRows(values, formatPath);
+async function completeIntakeBody(values, language = "en", formatPath, formatValue) {
+  const rows = await intakeTableRows(values, formatPath, formatValue);
   return `# Intake
 
 - Scope ID: ${values.manifest.current_scope.scope_id}
@@ -224,6 +224,8 @@ test("scaffold CLI rejects incomplete, duplicate, extra, reordered, and inaccura
     ` | 0 | ${values.manifest.current_scope.files[0].sha256} |`,
   );
   const wrongHash = rows[0].replace(/[0-9a-f]{64} \|$/, `${"0".repeat(64)} |`);
+  const wrongCharactersCodeSpan = wrongCharacters.replace(" | 0 | ", " | `0` | ");
+  const wrongHashCodeSpan = wrongHash.replace(/[0-9a-f]{64} \|$/, `\`${"0".repeat(64)}\` |`);
   const extra = `| 4 | manuscript/extra.md | 0 | ${"0".repeat(64)} |`;
   const cases = [
     { rows: [], error: /row count does not match/ },
@@ -231,8 +233,10 @@ test("scaffold CLI rejects incomplete, duplicate, extra, reordered, and inaccura
     { rows: [rows[0], rows[0], rows[2]], error: /duplicate revise-draft intake manuscript row/ },
     { rows: [...rows, extra], error: /row count does not match/ },
     { rows: [rows[1], rows[0], rows[2]], error: /reading order and path/ },
-    { rows: [wrongCharacters, rows[1], rows[2]], error: /character count does not match/ },
-    { rows: [wrongHash, rows[1], rows[2]], error: /SHA-256 does not match/ },
+    { rows: [wrongCharacters, rows[1], rows[2]], error: /intake table character count does not match/ },
+    { rows: [wrongCharactersCodeSpan, rows[1], rows[2]], error: /intake table character count does not match/ },
+    { rows: [wrongHash, rows[1], rows[2]], error: /intake table SHA-256 does not match/ },
+    { rows: [wrongHashCodeSpan, rows[1], rows[2]], error: /intake table SHA-256 does not match/ },
   ];
   const destination = path.join(values.project, "reports/intake/scaffold.md");
   for (const item of cases) {
@@ -280,7 +284,7 @@ test("scaffold CLI accepts additional non-scope inputs for revise-draft intake",
   assert.deepEqual(inputs.at(-1), additionalInput);
 });
 
-test("scaffold CLI verifies escaped pipes and code spans in revise-draft intake paths", async (t) => {
+test("scaffold CLI verifies escaped pipes and code spans in revise-draft intake table cells", async (t) => {
   const values = await fixture(t);
   const specialPath = "manuscript/chap|`ter.md";
   for (const file of values.manifest.current_scope.files) {
@@ -299,12 +303,14 @@ test("scaffold CLI verifies escaped pipes and code spans in revise-draft intake 
   );
   const args = await intakeArguments(values);
   const formatPath = (file) => `\`\`${file.replaceAll("|", "\\|")}\`\``;
-  await writeFile(values.bodyPath, await completeIntakeBody(values, "en", formatPath), "utf8");
+  const formatValue = (value) => `\`${value}\``;
+  await writeFile(values.bodyPath, await completeIntakeBody(values, "en", formatPath, formatValue), "utf8");
 
   const result = run(args);
   assert.equal(result.status, 0, result.stderr);
   const report = await readFile(path.join(values.project, "reports/intake/scaffold.md"), "utf8");
   assert.match(report, /chap\\\|`ter\.md/);
+  assert.match(report, /\| `\d+` \| `[0-9a-f]{64}` \|/);
 });
 
 test("scaffold CLI does not apply the revise-draft intake template to revise-fiction", async (t) => {
