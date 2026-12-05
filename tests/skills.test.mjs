@@ -1016,9 +1016,13 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(state, /explicitly request batch handling/);
   assert.match(state, /Keep nonblocking unknowns labeled as unknown/);
   assert.match(state, /`pending_action\.reason`/);
-  const firstScopeRoute = draft
-    .split("4. On the first run for a new scope, follow this first-scope gate:")[1]
-    ?.split("   - Before asking for scope confirmation,")[0];
+  const firstScopeRoute = draftGates
+    .split("## First scope before confirmation\n")[1]
+    ?.split("\n## ")[0];
+  const afterScopeConfirmation = draftGates
+    .split("## First scope after confirmation\n")[1]
+    ?.split("\n## ")[0];
+  const firstScopePointer = draft.match(/^   - Before scope confirmation,.+$/m)?.[0];
   assert.match(draft, /Read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure below explicitly excludes an entry file\./);
   assert.match(draft, /\[First scope after confirmation\]\(references\/stage-gates\.md#first-scope-after-confirmation\)/);
   for (const [heading, anchor] of [
@@ -1031,6 +1035,10 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.match(draftGates, new RegExp(`^## ${heading}$`, "m"));
   }
   assert.ok(firstScopeRoute);
+  assert.ok(firstScopePointer);
+  assert.match(firstScopePointer, /read only \[First scope before confirmation\]\(references\/stage-gates\.md#first-scope-before-confirmation\) from `stage-gates\.md`/);
+  assert.match(firstScopePointer, /follow its bounded reading route instead of the general whole-reference rule for noncontiguous ranges/);
+  assert.doesNotMatch(firstScopePointer, /markdown-sections|operations\.md|state-and-findings\.md|1\. Intake/);
   const resumedScopeGate = draft
     .split("   - Resume an existing gate when")[1]
     ?.split("   - Before scope confirmation,")[0];
@@ -1048,12 +1056,12 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(firstScopeRoute, /once per reference below instead of heading searches and line-range calculations/);
   assert.match(firstScopeRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
   assert.match(firstScopeRoute, /omit it for `read-operations\.md`/);
-  assert.match(firstScopeRoute, /\[1\. Intake\]\(references\/stage-gates\.md#1-intake\)/);
-  assert.doesNotMatch(firstScopeRoute, /\[Draft baseline\]\(references\/stage-gates\.md#2-draft-baseline\)/);
-  assert.match(firstScopeRoute, /`\.\.\/author-project\/references\/operations\.md` for `intake-inventory`, `record-scope`, and `set-pending`/);
-  assert.match(firstScopeRoute, /`\.\.\/author-project\/references\/read-operations\.md` for writing the session note before the final cache refresh/);
-  assert.match(firstScopeRoute, /\[Digest\]\(\.\.\/author-project\/references\/read-operations\.md#digest\) only, following its linked session-note template/);
-  assert.match(firstScopeRoute, /`\.\.\/revise-fiction\/references\/state-and-findings\.md` for the author gate, scope record, and stopping point/);
+  assert.match(firstScopeRoute, /\[1\. Intake\]\(stage-gates\.md#1-intake\)/);
+  assert.doesNotMatch(firstScopeRoute, /#2-draft-baseline/);
+  assert.match(firstScopeRoute, /`\.\.\/\.\.\/author-project\/references\/operations\.md` for `intake-inventory`, `record-scope`, and `set-pending`/);
+  assert.match(firstScopeRoute, /`\.\.\/\.\.\/author-project\/references\/read-operations\.md` for writing the session note before the final cache refresh/);
+  assert.match(firstScopeRoute, /\[Digest\]\(\.\.\/\.\.\/author-project\/references\/read-operations\.md#digest\) only, following its linked session-note template/);
+  assert.match(firstScopeRoute, /`\.\.\/\.\.\/revise-fiction\/references\/state-and-findings\.md` for the author gate, scope record, and stopping point/);
   for (const section of [
     "opening project-operation rules",
     "Paths and manifest identity",
@@ -1071,7 +1079,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.ok(firstScopeRoute.includes(`[${section}]`), `Missing first-scope reading section: ${section}`);
   }
   assert.match(firstScopeRoute, /Keep every extraction from these four references within the selected preambles and sections/);
-  assert.match(firstScopeRoute, /Resolve every relative reference and template path below from the installed directory containing this `revise-draft\/SKILL\.md`/);
+  assert.match(firstScopeRoute, /Resolve every relative reference and template path below from the installed `revise-draft\/references` directory containing this `stage-gates\.md`/);
   assert.match(firstScopeRoute, /Pass each named section's exact target heading text as a `--section` value/);
   assert.match(firstScopeRoute, /This route is the complete pre-confirmation reading procedure/);
   assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections linked here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
@@ -1079,9 +1087,55 @@ test("revision strategies share one project and keep distinct evidence gates", a
 
   const links = [...firstScopeRoute.matchAll(/\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(links.length, 13);
+  assert.ok(afterScopeConfirmation);
+  assert.match(afterScopeConfirmation, /After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
+  assert.match(afterScopeConfirmation, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
+  assert.match(afterScopeConfirmation, /once per reference below instead of heading searches and line-range calculations/);
+  assert.match(afterScopeConfirmation, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
+  assert.match(afterScopeConfirmation, /omit it for `read-operations\.md`/);
+  assert.match(afterScopeConfirmation, /Pass each named section's exact target heading text as a `--section` value/);
+  for (const section of [
+    "Operation routing",
+    "1. Intake",
+    "Draft baseline",
+    "opening project-operation rules",
+    "Paths and manifest identity",
+    "Shared scope and evidence",
+    "Tracker and approvals",
+    "Intake inventory",
+    "Record scope",
+    "Scaffold report",
+    "Set pending",
+    "Digest",
+    "Task-based reading",
+    "Report envelope",
+    "Finding identity across reruns",
+    "Author decision loop",
+    "Author approvals",
+    "Scope and input currency",
+    "Pending actions and session writes",
+  ]) {
+    assert.ok(afterScopeConfirmation.includes(`[${section}]`), `Missing post-confirmation reading section: ${section}`);
+  }
+  for (const operation of ["intake-inventory", "record-scope", "scaffold-report", "next-finding-id", "record-findings", "set-pending"]) {
+    assert.ok(afterScopeConfirmation.includes(`\`${operation}\``), `Missing post-confirmation operation: ${operation}`);
+  }
+  assert.match(afterScopeConfirmation, /Read the complete \[intake report template\]\(\.\.\/assets\/intake-report-template\.md\) and \[draft baseline template\]\(\.\.\/assets\/draft-baseline-template\.md\), including every template section/);
+  assert.match(afterScopeConfirmation, /Keep every extraction from these four references within the selected preambles and sections/);
+  assert.match(afterScopeConfirmation, /defer Diagnostics and unrelated operation sections to their own branches/);
+  assert.match(afterScopeConfirmation, /later baseline publication and manuscript writes use their own approval and backup routes/);
+  assert.doesNotMatch(afterScopeConfirmation, /once in full/);
+  for (const route of [firstScopeRoute, afterScopeConfirmation]) {
+    assert.match(route, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route/);
+    assert.match(route, /This reuse does not cross invocations/);
+    assert.match(route, /does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation/);
+  }
+
+  const postConfirmationLinks = [...afterScopeConfirmation.matchAll(/\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
+  assert.equal(postConfirmationLinks.length, 19);
   const targets = new Map();
-  for (const link of links) {
-    const targetPath = path.resolve(root, "skills/revise-draft", link[1]);
+  for (const link of [...links, ...postConfirmationLinks]) {
+    const targetPath = path.resolve(root, "skills/revise-draft/references", link[1]);
     if (!targets.has(targetPath)) targets.set(targetPath, await readFile(targetPath, "utf8"));
     const headings = new Set(
       [...targets.get(targetPath).matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)\r?$/gm)].map((heading) =>
@@ -1093,11 +1147,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   const beforeScopeConfirmation = draft
     .split("   - Before asking for scope confirmation,")[1]
     ?.split("   - After explicit scope confirmation,")[0];
-  const afterScopeConfirmation = draftGates
-    .split("## First scope after confirmation\n")[1]
-    ?.split("\n## ")[0];
   assert.ok(beforeScopeConfirmation);
-  assert.ok(afterScopeConfirmation);
   assert.match(beforeScopeConfirmation, /record the proposed scope through `author-project` with `record-scope`/);
   assert.doesNotMatch(beforeScopeConfirmation, /baseline|draft-baseline/);
   assert.match(beforeScopeConfirmation, /Record the gate as `awaiting_author` through `set-pending` with `--operation intake`/);
