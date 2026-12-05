@@ -227,7 +227,7 @@ export function validateDraftBaseline(markdown) {
 }
 
 const CITATION_TEXT = /^(.+):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)$/;
-const BARE_CITATION = /(?:^|(?<=[\s()（）\[\]|，。；、]))([^\s`()（）\[\]|，。；、]+?):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)/g;
+const BARE_CITATION = /(?:^|(?<=[\s()（）\[\]|，。；、]))([^\s`()（）\[\]|，。；、]+?):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)(?=$|[\s`()（）\[\]|，。；、「」.,;!?])/g;
 
 function blankRange(text, start, end) {
   return `${text.slice(0, start)}${" ".repeat(end - start)}${text.slice(end)}`;

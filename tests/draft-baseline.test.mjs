@@ -283,6 +283,19 @@ test("project-aware draft baseline validation accepts exact, ellipsis, multiline
   assert.match(reversedResult.errors[0].message, /ordered ellipsis fragments/);
 });
 
+test("project-aware draft baseline validation leaves malformed bare selectors to semantic review", async (t) => {
+  const { project } = await copyProject(t);
+  for (const selector of ["3-4-1", "3oops"]) {
+    const markdown = citationFixture([{
+      id: "O-001",
+      citation: `manuscript/chapter-01.md:${selector}，「not written in the source」`,
+    }]);
+    assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+    const result = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(result.valid, true, result.errors.map((error) => error.message).join("\n"));
+  }
+});
+
 test("O-003, O-020, and O-026 regressions fail only in project-aware citation mode", async (t) => {
   const { project } = await copyProject(t);
   const lines = Array.from({ length: 57 }, (_, index) => `Line ${index + 1}.`);
@@ -323,6 +336,14 @@ test("O-003, O-020, and O-026 regressions fail only in project-aware citation mo
   const projectAware = runValidator(["--project-root", project, "--draft-baseline", "proposal.md"]);
   assert.equal(projectAware.status, 1);
   assert.equal(projectAware.stderr.match(/direct quotation 1 does not match/g)?.length, 3);
+  const combined = runValidator([
+    "--project-root", project,
+    "--manifest", path.join(project, ".author-toolkit", "project.json"),
+    "--draft-baseline", proposal,
+  ]);
+  assert.equal(combined.status, 1);
+  assert.match(combined.stdout, /11 checks, 1 failures/);
+  assert.equal(combined.stderr.match(/direct quotation 1 does not match/g)?.length, 3);
 });
 
 test("project-aware draft baseline validation rejects unsafe paths, non-scope files, and invalid lines", async (t) => {
@@ -372,7 +393,7 @@ test("draft baseline CLI validates Markdown and resolves project-relative paths"
   const help = runValidator(["--help"]);
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /With exactly one --project-root, draft-baseline Markdown also receives/);
-  assert.match(help.stdout, /standalone and --manifest modes stay structural/);
+  assert.match(help.stdout, /standalone and pure --manifest modes stay structural/);
 
   const project = path.join(directory, "project");
   await cp(exampleRoot(), project, { recursive: true });
