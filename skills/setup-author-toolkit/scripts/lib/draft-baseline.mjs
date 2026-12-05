@@ -1,3 +1,8 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+import { validateManifest } from "./manifest.mjs";
+import { validateRelativePath } from "./schemas.mjs";
 import { cleanTrackerCell, splitTrackerRow } from "./tracker.mjs";
 
 const ID_PATTERN = /^O-\d{3,}$/;
@@ -219,4 +224,157 @@ export function validateDraftBaseline(markdown) {
     }
   }
   return { valid: errors.length === 0, errors };
+}
+
+const CITATION_TEXT = /^(.+):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)$/;
+const BARE_CITATION = /(?:^|(?<=[\s()（）\[\]|，。；、]))([^\s`()（）\[\]|，。；、]+?):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)(?!(?:,|，)[\p{L}\p{N}_,，-])(?=$|[\s`()（）\[\]|，。；、「」.,;!?])/gu;
+
+function blankRange(text, start, end) {
+  return `${text.slice(0, start)}${" ".repeat(end - start)}${text.slice(end)}`;
+}
+
+function parseCitationText(text) {
+  const match = CITATION_TEXT.exec(text);
+  if (!match || !/\.(?:md|markdown|txt)$/i.test(match[1])) return null;
+  return { path: match[1], selection: match[2] };
+}
+
+function lineCitations(line) {
+  const quotations = [];
+  let withoutQuotations = line;
+  for (const match of line.matchAll(/「([^」]*)」/g)) {
+    quotations.push({ text: match[1], start: match.index });
+    withoutQuotations = blankRange(withoutQuotations, match.index, match.index + match[0].length);
+  }
+
+  const citations = [];
+  let withoutCodeSpans = withoutQuotations;
+  for (const match of withoutQuotations.matchAll(/`([^`\r\n]+)`/g)) {
+    const citation = parseCitationText(match[1]);
+    if (citation) {
+      citations.push({ ...citation, start: match.index, end: match.index + match[0].length });
+    }
+    withoutCodeSpans = blankRange(withoutCodeSpans, match.index, match.index + match[0].length);
+  }
+  for (const match of withoutCodeSpans.matchAll(BARE_CITATION)) {
+    const citation = parseCitationText(`${match[1]}:${match[2]}`);
+    if (citation) {
+      citations.push({ ...citation, start: match.index, end: match.index + match[0].length });
+    }
+  }
+  citations.sort((left, right) => left.start - right.start);
+  for (const [index, citation] of citations.entries()) {
+    const nextStart = citations[index + 1]?.start ?? line.length + 1;
+    citation.quotations = quotations.filter((quotation) => (
+      quotation.start >= citation.end && quotation.start < nextStart
+    ));
+  }
+  return citations;
+}
+
+function citedRanges(selection) {
+  const ranges = [];
+  for (const item of selection.replaceAll("，", ",").split(",")) {
+    const [startText, endText] = item.split("-");
+    const start = Number(startText);
+    const end = Number(endText ?? startText);
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 1 ||
+      end < start
+    ) {
+      return null;
+    }
+    ranges.push({ start, end });
+  }
+  return ranges;
+}
+
+function manuscriptLines(text) {
+  const content = text.startsWith(String.fromCodePoint(0xfeff)) ? text.slice(1) : text;
+  const lines = content.split("\n").map((line) => line.endsWith("\r") ? line.slice(0, -1) : line);
+  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+function selectedSource(lines, ranges) {
+  const selected = new Set();
+  for (const range of ranges) {
+    for (let line = range.start; line <= range.end; line += 1) selected.add(line);
+  }
+  return [...selected].sort((left, right) => left - right).map((line) => lines[line - 1]).join("\n");
+}
+
+function quotationMatches(source, quotation) {
+  if (!/[…]|\.\.\./.test(quotation)) return source.includes(quotation);
+  const fragments = quotation.split(/…|\.\.\./).filter((fragment) => fragment.length > 0);
+  if (fragments.length === 0) return false;
+  let offset = 0;
+  for (const fragment of fragments) {
+    const index = source.indexOf(fragment, offset);
+    if (index === -1) return false;
+    offset = index + fragment.length;
+  }
+  return true;
+}
+
+async function validateProjectCitations(markdown, projectRoot) {
+  const manifest = JSON.parse(await readFile(path.join(projectRoot, ".author-toolkit", "project.json"), "utf8"));
+  if (!validateManifest(manifest).valid) {
+    return [baselineError("/project", "project-aware citation validation requires a valid v3.1 project manifest")];
+  }
+  if (manifest.current_scope?.status !== "confirmed") {
+    return [baselineError("/current_scope", "project-aware citation validation requires a confirmed current scope")];
+  }
+
+  const scopePaths = new Set(manifest.current_scope.files.map((file) => file.path));
+  const sources = new Map();
+  const errors = [];
+  let citationIndex = 0;
+  for (const [lineIndex, line] of markdown.split(/\r?\n/).entries()) {
+    for (const citation of lineCitations(line)) {
+      const instancePath = `/citations/${citationIndex}`;
+      citationIndex += 1;
+      const location = `${citation.path}:${citation.selection}`;
+      if (!validateRelativePath(citation.path).valid) {
+        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: citation path must be a portable project-relative path: ${citation.path}`));
+        continue;
+      }
+      if (!scopePaths.has(citation.path)) {
+        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: citation path is not a current-scope manuscript: ${citation.path}`));
+        continue;
+      }
+      const ranges = citedRanges(citation.selection);
+      if (!ranges) {
+        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: cited lines must be 1-based inclusive ranges: ${location}`));
+        continue;
+      }
+      if (!sources.has(citation.path)) {
+        sources.set(citation.path, readFile(path.resolve(projectRoot, citation.path), "utf8").then(manuscriptLines));
+      }
+      const lines = await sources.get(citation.path);
+      const lastLine = Math.max(...ranges.map((range) => range.end));
+      if (lastLine > lines.length) {
+        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: cited line ${lastLine} is outside ${citation.path} (${lines.length} lines)`));
+        continue;
+      }
+      const source = selectedSource(lines, ranges);
+      for (const [quotationIndex, quotation] of citation.quotations.entries()) {
+        if (!quotationMatches(source, quotation.text)) {
+          errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: direct quotation ${quotationIndex + 1} does not match ${location} verbatim or as ordered ellipsis fragments`));
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+export async function validateDraftBaselineWithProject(markdown, projectRoot) {
+  const structural = validateDraftBaseline(markdown);
+  const citationErrors = await validateProjectCitations(markdown, projectRoot);
+  return {
+    valid: structural.valid && citationErrors.length === 0,
+    errors: [...structural.errors, ...citationErrors],
+  };
 }

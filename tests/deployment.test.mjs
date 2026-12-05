@@ -205,6 +205,30 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(draftBaselineValidation.status, 0, draftBaselineValidation.stderr);
   assert.match(draftBaselineValidation.stdout, /1 checks, 0 failures/);
 
+  const projectDraftBaseline = path.join(temporaryRoot, "project-draft-baseline.md");
+  await writeFile(
+    projectDraftBaseline,
+    (await readFile(draftBaseline, "utf8")).replace(
+      "(`manuscript/1.md:3`)",
+      "(manuscript/chapter-01.md:3，「At 23:10」)",
+    ),
+    "utf8",
+  );
+  const projectDraftBaselineValidation = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "validate.mjs"),
+      "--project-root",
+      path.join(root, "examples", "fiction-revision-en"),
+      "--draft-baseline",
+      projectDraftBaseline,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(projectDraftBaselineValidation.status, 0, projectDraftBaselineValidation.stderr);
+  assert.match(projectDraftBaselineValidation.stdout, /6 checks, 0 failures/);
+
   const projection = spawnSync(
     process.execPath,
     [

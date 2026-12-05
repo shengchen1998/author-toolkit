@@ -41,7 +41,7 @@ export {
   validateCoverageRegistration,
 } from "./coverage-index.mjs";
 export { validateManifest } from "./manifest.mjs";
-export { validateDraftBaseline } from "./draft-baseline.mjs";
+export { validateDraftBaseline, validateDraftBaselineWithProject } from "./draft-baseline.mjs";
 export { readIntakeInventory } from "./intake-inventory.mjs";
 export { readMarkdownSections, selectMarkdownSections } from "./markdown-sections.mjs";
 export { recordScope } from "./scope.mjs";
