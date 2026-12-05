@@ -235,18 +235,22 @@ function intakeInventoryRows(body) {
   });
 }
 
-function intakeInventoryPath(cell) {
+function intakeInventoryValue(cell, label) {
   const trimmed = cell.trim();
   const delimiter = trimmed.match(/^`+/)?.[0];
-  if (!delimiter) return trimmed.replace(/\\\|/g, "|");
+  if (!delimiter) return trimmed;
   if (!trimmed.endsWith(delimiter) || trimmed.length < delimiter.length * 2) {
-    throw reportError("revise-draft intake manuscript inventory has an unclosed path code span");
+    throw reportError(`revise-draft intake manuscript inventory has an unclosed ${label} code span`);
   }
   let value = trimmed.slice(delimiter.length, -delimiter.length);
   if (delimiter.length > 1 && value.startsWith(" ") && value.endsWith(" ")) {
     value = value.slice(1, -1);
   }
-  return value.replace(/\\\|/g, "|");
+  return value;
+}
+
+function intakeInventoryPath(cell) {
+  return intakeInventoryValue(cell, "path").replace(/\\\|/g, "|");
 }
 
 async function assertReviseDraftIntakeInventory({
@@ -292,11 +296,11 @@ async function assertReviseDraftIntakeInventory({
     if (row[0].trim() !== `${index + 1}` || actualPath !== expected.path) {
       throw reportError(`revise-draft intake manuscript row ${index + 1} does not match current-scope reading order and path: ${expected.path}`);
     }
-    if (row[2].trim() !== `${current.characters}`) {
-      throw reportError(`revise-draft intake character count does not match current manuscript: ${expected.path}`);
+    if (intakeInventoryValue(row[2], "character count") !== `${current.characters}`) {
+      throw reportError(`revise-draft intake table character count does not match current manuscript: ${expected.path}`);
     }
-    if (row[3].trim() !== current.sha256) {
-      throw reportError(`revise-draft intake SHA-256 does not match current manuscript: ${expected.path}`);
+    if (intakeInventoryValue(row[3], "SHA-256") !== current.sha256) {
+      throw reportError(`revise-draft intake table SHA-256 does not match current manuscript: ${expected.path}`);
     }
   }
 }
