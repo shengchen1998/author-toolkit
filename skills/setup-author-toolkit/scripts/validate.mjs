@@ -10,6 +10,7 @@ import {
   validateCreationBatch,
   validateCreationCommit,
   validateDraftBaseline,
+  validateDraftBaselineWithProject,
   validateEvidenceReport,
   inspectProjectManifest,
   validateManifest,
@@ -74,7 +75,9 @@ function usage() {
 With no options, all schemas, example manifests, and reports are checked.
 With one selected project, relative artifact and tracker paths resolve against
 its root; standalone inputs resolve against the current working directory.
-Manifest and project-root arguments always resolve against the current directory.`);
+Manifest and project-root arguments always resolve against the current directory.
+With exactly one --project-root, draft-baseline Markdown also receives
+current-scope citation checks; standalone and --manifest modes stay structural.`);
 }
 
 async function readJson(file) {
@@ -136,6 +139,9 @@ async function main() {
   ));
   const selectedProjectRoot = selection.manifests.length === 1
     ? projectRootFromManifest(selection.manifests[0])
+    : null;
+  const draftBaselineProjectRoot = selection.projectRoots.length === 1 && selection.manifests.length === 1
+    ? selection.projectRoots[0]
     : null;
   for (const key of ["reports", "trackers", ...artifactTypes.map(({ key }) => key)]) {
     selection[key] = selection[key].map((file) => selectedProjectRoot
@@ -262,12 +268,18 @@ async function main() {
     for (const file of selection[type.key]) {
       try {
         const isMarkdown = type.validateMarkdown && /\.(?:md|markdown)$/i.test(file);
-        const result = isMarkdown
-          ? type.validateMarkdown(
-              await readFile(file, "utf8"),
-              ...(type.key === "reviewBriefs" ? [await readFile(selection.trackers[0], "utf8")] : []),
-            )
-          : type.validate(await readJson(file));
+        let result;
+        if (isMarkdown) {
+          const markdown = await readFile(file, "utf8");
+          result = type.key === "draftBaselines" && draftBaselineProjectRoot
+            ? await validateDraftBaselineWithProject(markdown, draftBaselineProjectRoot)
+            : type.validateMarkdown(
+                markdown,
+                ...(type.key === "reviewBriefs" ? [await readFile(selection.trackers[0], "utf8")] : []),
+              );
+        } else {
+          result = type.validate(await readJson(file));
+        }
         check(displayPath(file), result);
       } catch (error) {
         check(displayPath(file), {

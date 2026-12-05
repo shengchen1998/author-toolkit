@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { validateDraftBaseline } from "../scripts/lib/index.mjs";
+import { validateDraftBaseline, validateDraftBaselineWithProject } from "../scripts/lib/index.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const validator = path.join(root, "scripts", "validate.mjs");
@@ -77,6 +78,21 @@ ${values.review.join("\n")}
 `;
 }
 
+function projectFixture(overrides = {}) {
+  return fixture(overrides).replaceAll("manuscript/1.md", "manuscript/chapter-01.md");
+}
+
+function citationFixture(entries) {
+  return fixture({
+    observed: entries.map(({ id, citation, assertion = "A cited fact." }) => (
+      `- [${id}] ${assertion} (${citation})`
+    )),
+    inferred: [],
+    unknown: [],
+    review: entries.map(({ id }) => `| ${id} | — | — | keep | — |`),
+  });
+}
+
 function messages(markdown) {
   return validateDraftBaseline(markdown).errors.map((error) => error.message).join("\n");
 }
@@ -91,6 +107,23 @@ async function temporaryDirectory(t) {
   const directory = await mkdtemp(path.join(output, "draft-baseline-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
+}
+
+async function copyProject(t) {
+  const directory = await temporaryDirectory(t);
+  const project = path.join(directory, "project");
+  await cp(exampleRoot(), project, { recursive: true });
+  return { directory, project };
+}
+
+async function setChapterLines(project, lines) {
+  const chapter = "manuscript/chapter-01.md";
+  const contents = `${lines.join("\n")}\n`;
+  await writeFile(path.join(project, chapter), contents, "utf8");
+  const manifestFile = path.join(project, ".author-toolkit", "project.json");
+  const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
+  manifest.current_scope.files.find((file) => file.path === chapter).sha256 = createHash("sha256").update(contents).digest("hex");
+  await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 }
 
 test("draft baseline validation accepts keep, revise, moves, and directly drafted destination rows", () => {
@@ -223,6 +256,96 @@ test("draft baseline validation requires identified single-line observed asserti
   assert.match(messages(duplicate), /only a destination entry for a recorded move may retain O-NNN; use — for an entry drafted directly in this table/);
 });
 
+test("project-aware draft baseline validation accepts exact, ellipsis, multiline, and path-only citations", async (t) => {
+  const { project } = await copyProject(t);
+  const citations = [
+    "`manuscript/chapter-01.md:3`，「At 23:10」",
+    "manuscript/chapter-01.md:3，「At 23:10…twelve years of voices.」",
+    "manuscript/chapter-01.md:3，「At 23:10...twelve years of voices.」",
+    "manuscript/chapter-01.md:3-5，「At 23:10…Ning Lin did not hear」",
+    "manuscript/chapter-01.md:3,5，「At 23:10」「Ning Lin did not hear」",
+    "manuscript/chapter-01.md:3，「At 23:10」；manuscript/chapter-01.md:7，「There was salt」",
+    "manuscript/chapter-01.md:3",
+    "manuscript/chapter-01.md:3-5",
+  ];
+  for (const citation of citations) {
+    const markdown = citationFixture([{ id: "O-001", citation }]);
+    const result = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(result.valid, true, result.errors.map((error) => error.message).join("\n"));
+  }
+
+  const reversed = citationFixture([{
+    id: "O-001",
+    citation: "manuscript/chapter-01.md:3，「twelve years of voices.…At 23:10」",
+  }]);
+  const reversedResult = await validateDraftBaselineWithProject(reversed, project);
+  assert.equal(reversedResult.valid, false);
+  assert.match(reversedResult.errors[0].message, /ordered ellipsis fragments/);
+});
+
+test("O-003, O-020, and O-026 regressions fail only in project-aware citation mode", async (t) => {
+  const { project } = await copyProject(t);
+  const lines = Array.from({ length: 57 }, (_, index) => `Line ${index + 1}.`);
+  lines[2] = "我也只是帮经理做做笔记。";
+  lines[8] = "浴室里有一面大镜子。";
+  lines[10] = "我冲出浴室，来到衣柜前。";
+  lines[56] = "我就开始享受到了受虐的痛苦。";
+  await setChapterLines(project, lines);
+
+  const markdown = citationFixture([
+    { id: "O-003", citation: "manuscript/chapter-01.md:3，「我只是帮经理做做笔记」" },
+    { id: "O-020", citation: "manuscript/chapter-01.md:57，「我开始享受到了受虐的痛苦」" },
+    { id: "O-026", citation: "manuscript/chapter-01.md:7,11，「浴室里有一面大镜子」「来到衣柜前」" },
+  ]);
+  assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+  const projectResult = await validateDraftBaselineWithProject(markdown, project);
+  assert.equal(projectResult.valid, false);
+  assert.equal(projectResult.errors.length, 3);
+  for (const id of ["O-003", "O-020", "O-026"]) {
+    const baselineLine = markdown.split("\n").findIndex((line) => line.includes(`[${id}]`)) + 1;
+    assert.ok(
+      projectResult.errors.some((error) => error.message.includes(`baseline line ${baselineLine}: direct quotation 1`)),
+      `Missing ${id} citation failure`,
+    );
+  }
+
+  const proposal = path.join(project, "proposal.md");
+  await writeFile(proposal, markdown, "utf8");
+  const standalone = runValidator(["--draft-baseline", proposal]);
+  assert.equal(standalone.status, 0, standalone.stderr);
+  assert.match(standalone.stdout, /1 checks, 0 failures/);
+  const manifest = runValidator([
+    "--manifest", path.join(project, ".author-toolkit", "project.json"),
+    "--draft-baseline", proposal,
+  ]);
+  assert.equal(manifest.status, 0, manifest.stderr);
+  assert.match(manifest.stdout, /6 checks, 0 failures/);
+  const projectAware = runValidator(["--project-root", project, "--draft-baseline", "proposal.md"]);
+  assert.equal(projectAware.status, 1);
+  assert.equal(projectAware.stderr.match(/direct quotation 1 does not match/g)?.length, 3);
+});
+
+test("project-aware draft baseline validation rejects unsafe paths, non-scope files, and invalid lines", async (t) => {
+  const { project } = await copyProject(t);
+  const cases = [
+    ["/tmp/outside.md:1", /portable project-relative path/],
+    ["../outside.md:1", /portable project-relative path/],
+    ["~/outside.md:1", /portable project-relative path/],
+    ["file:///tmp/outside.md:1", /portable project-relative path/],
+    ["C:\\outside.md:1", /portable project-relative path/],
+    ["manuscript/missing.md:1", /not a current-scope manuscript/],
+    ["manuscript/chapter-01.md:0", /1-based inclusive ranges/],
+    ["manuscript/chapter-01.md:3-1", /1-based inclusive ranges/],
+    ["manuscript/chapter-01.md:92", /cited line 92 is outside/],
+  ];
+  for (const [citation, expected] of cases) {
+    const markdown = citationFixture([{ id: "O-001", citation }]);
+    const result = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(result.valid, false, citation);
+    assert.match(result.errors.map((error) => error.message).join("\n"), expected, citation);
+  }
+});
+
 test("draft baseline CLI validates Markdown and resolves project-relative paths", async (t) => {
   const directory = await temporaryDirectory(t);
   const validFile = path.join(directory, "valid.md");
@@ -246,10 +369,14 @@ test("draft baseline CLI validates Markdown and resolves project-relative paths"
   assert.match(duplicate.stderr, /only a destination entry for a recorded move may retain O-NNN; use — for an entry drafted directly in this table/);
 
   assert.equal(runValidator(["--draft-baseline"]).status, 2);
+  const help = runValidator(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /With exactly one --project-root, draft-baseline Markdown also receives/);
+  assert.match(help.stdout, /standalone and --manifest modes stay structural/);
 
   const project = path.join(directory, "project");
   await cp(exampleRoot(), project, { recursive: true });
-  await writeFile(path.join(project, "proposal.md"), fixture(), "utf8");
+  await writeFile(path.join(project, "proposal.md"), projectFixture(), "utf8");
   const fromProject = runValidator([
     "--project-root", project,
     "--draft-baseline", "proposal.md",
