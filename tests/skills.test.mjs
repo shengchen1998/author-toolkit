@@ -506,7 +506,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(template, /A completed row without these semantic checks does not satisfy the review/);
   assert.match(template, /After drafting the complete proposal and before showing it, run a fresh-context Source-fidelity pass/);
   assert.match(template, /only the confirmed-scope manuscript, proposed baseline, and this review standard as inputs/);
-  assert.match(template, /An independent reviewer returns the existing per-ID review rows/);
+  assert.match(template, /When the host provides subagent capability, a read-only subagent may perform this pass as the independent reviewer/);
+  assert.match(template, /The independent reviewer returns only the existing per-ID review rows and writes to neither the manuscript nor project state/);
   assert.match(template, /main drafting flow applies every correction and move, then reruns the installed validator/);
   assert.match(template, /not an `author-review` operation or a separate evidence artifact/);
   assert.match(template, /disclose that fallback in the invocation summary/);
@@ -1063,10 +1064,14 @@ test("revision strategies share one project and keep distinct evidence gates", a
     .split("## First scope after confirmation\n")[1]
     ?.split("\n## ")[0];
   const firstScopePointer = draft.match(/^   - Before scope confirmation,.+$/m)?.[0];
+  const afterScopeConfirmationPointer = draft.match(/^   - After explicit scope confirmation,.+$/m)?.[0];
   assert.match(draft, /Defer callee loading until the startup check and branch selection below identify the applicable procedure\./);
   assert.match(draft, /Then read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure explicitly excludes an entry file\./);
   assert.match(draft, /Each first-scope route is the complete callee contract for its branch and excludes callee entry `SKILL\.md` files/);
-  assert.match(draft, /\[First scope after confirmation\]\(references\/stage-gates\.md#first-scope-after-confirmation\)/);
+  assert.ok(afterScopeConfirmationPointer);
+  assert.match(afterScopeConfirmationPointer, /\[First scope after confirmation\]\(references\/stage-gates\.md#first-scope-after-confirmation\)/);
+  assert.match(afterScopeConfirmationPointer, /The first routing tool call that reads this section is this step's completion condition/);
+  assert.match(afterScopeConfirmationPointer, /send any confirmation receipt in the same turn as that call/);
   for (const [heading, anchor] of [
     ["Direct entry and skips", "direct-entry-and-skips"],
     ["Strategy switching and evidence reuse", "strategy-switching-and-evidence-reuse"],
