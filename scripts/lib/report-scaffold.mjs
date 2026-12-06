@@ -197,6 +197,16 @@ async function assertReviseDraftIntakeBody(body, setupRoot) {
   if (missing.length > 0) {
     throw reportError(`revise-draft intake body is missing required template markers: ${missing.join("; ")}`);
   }
+
+  const templateParagraphs = template.replaceAll("\r\n", "\n").split("\n\n").map((paragraph) => paragraph.trim());
+  const guidance = templateParagraphs.filter((paragraph) => paragraph && !/^(?:#|[-|])/.test(paragraph));
+  const bodyParagraphs = new Set(
+    body.replaceAll("\r\n", "\n").split("\n\n").map((paragraph) => paragraph.trim()),
+  );
+  const retained = guidance.filter((paragraph) => bodyParagraphs.has(paragraph));
+  if (retained.length > 0) {
+    throw reportError(`revise-draft intake body retains template author guidance: ${retained.join("; ")}`);
+  }
 }
 
 function intakeInventoryRows(body) {
