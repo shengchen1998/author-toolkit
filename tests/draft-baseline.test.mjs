@@ -245,6 +245,64 @@ test("draft baseline validation checks disposition locations and revision result
   assert.match(messages(unsupported), /unsupported disposition: drop/);
 });
 
+test("draft baseline validation checks revise results only at explicit citation boundaries", () => {
+  const mismatched = fixture({
+    review: defaultReview().map((row) => row.startsWith("| O-002")
+      ? row.replace("She returned at 18:00.", "She returned at 17:00.")
+      : row),
+  });
+  assert.match(messages(mismatched), /revise resulting statement does not match the final Observed assertion/);
+
+  const freeForm = fixture({
+    observed: [
+      "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+      "- [O-002] A different final assertion. See the opening passage.",
+    ],
+  });
+  assert.equal(validateDraftBaseline(freeForm).valid, true, messages(freeForm));
+  assert.doesNotMatch(messages(freeForm), /resulting statement does not match/);
+});
+
+test("draft baseline revision comparison uses existing table escape and code-span handling", () => {
+  const cases = [
+    {
+      assertion: String.raw`She returned \| left.`,
+      result: String.raw`She returned \| left.`,
+    },
+    {
+      assertion: "She returned | left.",
+      result: "`She returned | left.`",
+    },
+    {
+      assertion: "She returned `briefly | immediately`.",
+      result: "She returned `briefly | immediately`.",
+    },
+  ];
+  for (const { assertion, result } of cases) {
+    const markdown = fixture({
+      observed: [
+        "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+        `- [O-002] ${assertion} (\`manuscript/1.md:5\`)`,
+      ],
+      review: defaultReview().map((row) => row.startsWith("| O-002")
+        ? `| O-002 | Today is the first meeting day. | No direct support for first day. | revise | ${result} |`
+        : row),
+    });
+    assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+  }
+
+  const mismatchedCodeSpan = fixture({
+    observed: [
+      "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+      "- [O-002] She returned `briefly | immediately`. (`manuscript/1.md:5`)",
+    ],
+    review: defaultReview().map((row) => row.startsWith("| O-002")
+      ? "| O-002 | Today is the first meeting day. | No direct support for first day. | revise | She returned `briefly | later`. |"
+      : row),
+  });
+  assert.match(messages(mismatchedCodeSpan), /revise resulting statement does not match the final Observed assertion/);
+});
+
 test("draft baseline validation requires identified single-line observed assertions and unique final IDs", () => {
   const unidentified = fixture({ observed: ["- The meeting lasts three days."] });
   assert.match(messages(unidentified), /each assertion must be one single-line bullet/);

@@ -78,12 +78,12 @@ function table(lines, heading, headings, errors, aliases = []) {
   return rows;
 }
 
-function registerLocation(locations, id, heading, index, errors, duplicateHint = "") {
+function registerLocation(locations, id, heading, index, errors, duplicateHint = "", assertion = null) {
   if (locations.has(id)) {
     errors.push(baselineError(`/${heading}/${index}/id`, `duplicate final assertion ID: ${id}${duplicateHint}`));
     return;
   }
-  locations.set(id, { heading, index });
+  locations.set(id, { heading, index, assertion });
 }
 
 function observedSubsections(lines, errors) {
@@ -119,7 +119,15 @@ function observedIds(lines, locations, errors) {
       ));
       continue;
     }
-    registerLocation(locations, match[1], OBSERVED, index, errors);
+    registerLocation(
+      locations,
+      match[1],
+      OBSERVED,
+      index,
+      errors,
+      "",
+      assertionBeforeCitation(match[2]),
+    );
   }
 }
 
@@ -197,7 +205,7 @@ export function validateDraftBaseline(markdown) {
     if (disposition !== "keep" && (!result || result === "—")) {
       errors.push(baselineError(`${instancePath}/result`, "revise and move require a resulting statement or destination"));
     }
-    reviewed.set(id, { disposition, index });
+    reviewed.set(id, { disposition, result, index });
   }
 
   for (const id of locations.keys()) {
@@ -220,6 +228,19 @@ export function validateDraftBaseline(markdown) {
       errors.push(baselineError(
         `/${REVIEW}/${review.index}/disposition`,
         `${review.disposition} does not match the recorded location ${location.heading}`,
+      ));
+    }
+    if (
+      review.disposition === "revise" &&
+      location.heading === OBSERVED &&
+      typeof location.assertion === "string" &&
+      review.result &&
+      review.result !== "—" &&
+      review.result !== location.assertion
+    ) {
+      errors.push(baselineError(
+        `/${REVIEW}/${review.index}/result`,
+        "revise resulting statement does not match the final Observed assertion",
       ));
     }
   }
@@ -270,6 +291,16 @@ function lineCitations(line) {
     ));
   }
   return citations;
+}
+
+function assertionBeforeCitation(text) {
+  const citation = lineCitations(text)[0];
+  if (!citation) return null;
+  let assertion = text.slice(0, citation.start).trimEnd();
+  if (assertion.endsWith("(") || assertion.endsWith("（")) {
+    assertion = assertion.slice(0, -1).trimEnd();
+  }
+  return assertion;
 }
 
 function citedRanges(selection) {

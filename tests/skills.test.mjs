@@ -480,7 +480,11 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(baselineWork, /use its diagnostics to correct the proposal/);
   assert.match(baselineWork, /rerun it until it passes before showing the proposal/);
   assert.match(baselineWork, /Read CLI internals only when diagnosing a validator defect/);
-  assert.match(baselineWork, /checks structure and the template's explicit citation forms, not atomicity or semantic manuscript support/);
+  assert.match(baselineWork, /checks structure, the template's explicit citation forms, and `revise` result consistency only where a parsed path-and-line citation identifies the assertion boundary/);
+  assert.match(baselineWork, /does not check atomicity, semantic manuscript support, or result consistency for free-form citations/);
+  assert.match(baselineGate, /For each `revise` row with that machine-readable boundary, the resulting statement matches the final Observed assertion/);
+  assert.match(template, /For a `revise` row whose final Observed bullet has such a parsed citation, the validator compares the resulting statement with the assertion text before that citation/);
+  assert.match(template, /a free-form citation without this boundary skips the comparison and remains subject to semantic review/);
   assert.match(template, /one stable `O-NNN` ID to each atomic factual or temporal assertion/);
   assert.match(template, /Within each `###` subsection, every nonempty line must be one of these single-line assertion bullets/);
   assert.match(template, /one review row per ID drafted under `Observed in the text`/);
@@ -1189,7 +1193,24 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.match(route, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route/);
     assert.match(route, /This reuse does not cross invocations/);
     assert.match(route, /does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation/);
+    const reuse = route.indexOf("Within one invocation,");
+    const selections = route.indexOf("Read exactly these selections,");
+    assert.ok(reuse >= 0 && selections >= 0 && reuse < selections, "Same-invocation reuse must precede the selection list");
   }
+  const sameInvocationContinuation = afterScopeConfirmation.match(/^For a same-invocation continuation from the before-confirmation route,.+$/m)?.[0];
+  assert.ok(sameInvocationContinuation);
+  for (const section of [
+    "Operation routing",
+    "2. Draft baseline",
+    "Finding records and audit runs",
+    "Scaffold report",
+    "Report envelope",
+    "Finding identity across reruns",
+  ]) {
+    assert.ok(sameInvocationContinuation.includes(`\`${section}\``), `Missing same-invocation incremental section: ${section}`);
+  }
+  assert.match(sameInvocationContinuation, /A new invocation uses the complete selections below/);
+  assert.match(sameInvocationContinuation, /Both templates below still require complete reads/);
 
   const postConfirmationLinks = [...afterScopeConfirmation.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(postConfirmationLinks.length, 19);
