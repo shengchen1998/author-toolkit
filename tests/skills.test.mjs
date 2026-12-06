@@ -483,8 +483,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(baselineWork, /checks structure, the template's explicit citation forms, and `revise` result consistency only where a parsed path-and-line citation identifies the assertion boundary/);
   assert.match(baselineWork, /does not check atomicity, semantic manuscript support, or result consistency for free-form citations/);
   assert.match(baselineGate, /For each `revise` row with that machine-readable boundary, the resulting statement matches the final Observed assertion/);
-  assert.match(template, /For a `revise` row whose final Observed bullet has such a parsed citation, the validator compares the resulting statement with the assertion text before that citation/);
-  assert.match(template, /a free-form citation without this boundary skips the comparison and remains subject to semantic review/);
+  assert.match(template, /the validator makes this comparison only when a parsed citation and all following citation-support syntax identify the assertion boundary, applying the same cell cleanup to both sides/);
+  assert.match(template, /A free-form citation, text after a parsed citation, or another uncertain boundary skips the comparison and remains subject to semantic review/);
   assert.match(template, /one stable `O-NNN` ID to each atomic factual or temporal assertion/);
   assert.match(template, /Within each `###` subsection, every nonempty line must be one of these single-line assertion bullets/);
   assert.match(template, /one review row per ID drafted under `Observed in the text`/);

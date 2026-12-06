@@ -190,6 +190,7 @@ export function validateDraftBaseline(markdown) {
     }
     const disposition = cleanTrackerCell(cells[3]);
     const result = cleanTrackerCell(cells[4]);
+    const normalizedResult = normalizedAssertionText(cells[4]);
     const assertion = cleanTrackerCell(cells[1]);
     const support = cleanTrackerCell(cells[2]);
     const compactKeep = disposition === "keep" && assertion === "—" && support === "—";
@@ -205,7 +206,7 @@ export function validateDraftBaseline(markdown) {
     if (disposition !== "keep" && (!result || result === "—")) {
       errors.push(baselineError(`${instancePath}/result`, "revise and move require a resulting statement or destination"));
     }
-    reviewed.set(id, { disposition, result, index });
+    reviewed.set(id, { disposition, result, normalizedResult, index });
   }
 
   for (const id of locations.keys()) {
@@ -236,7 +237,7 @@ export function validateDraftBaseline(markdown) {
       typeof location.assertion === "string" &&
       review.result &&
       review.result !== "—" &&
-      review.result !== location.assertion
+      review.normalizedResult !== location.assertion
     ) {
       errors.push(baselineError(
         `/${REVIEW}/${review.index}/result`,
@@ -293,14 +294,33 @@ function lineCitations(line) {
   return citations;
 }
 
+const CITATION_SUPPORT_ONLY = /^[\s()（）\[\]|，。；、.,;!?]*$/;
+
+function normalizedAssertionText(text) {
+  return cleanTrackerCell(text).replaceAll("\\|", "|");
+}
+
+function hasOnlyCitationSupport(text, citations) {
+  const offset = citations[0].start;
+  let suffix = text.slice(offset);
+  for (const citation of citations) {
+    suffix = blankRange(suffix, citation.start - offset, citation.end - offset);
+    for (const quotation of citation.quotations) {
+      const start = quotation.start - offset;
+      suffix = blankRange(suffix, start, start + quotation.text.length + 2);
+    }
+  }
+  return CITATION_SUPPORT_ONLY.test(suffix);
+}
+
 function assertionBeforeCitation(text) {
-  const citation = lineCitations(text)[0];
-  if (!citation) return null;
-  let assertion = text.slice(0, citation.start).trimEnd();
-  if (assertion.endsWith("(") || assertion.endsWith("（")) {
+  const citations = lineCitations(text);
+  if (citations.length === 0 || !hasOnlyCitationSupport(text, citations)) return null;
+  let assertion = text.slice(0, citations[0].start).trimEnd();
+  if (["(", "（", "["].includes(assertion.at(-1))) {
     assertion = assertion.slice(0, -1).trimEnd();
   }
-  return assertion;
+  return normalizedAssertionText(assertion);
 }
 
 function citedRanges(selection) {
