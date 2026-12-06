@@ -504,12 +504,24 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(template, /Use `keep` only when both checks pass/);
   assert.match(template, /otherwise revise the assertion or move it to the applicable destination/);
   assert.match(template, /A completed row without these semantic checks does not satisfy the review/);
-  assert.match(template, /After drafting the complete proposal and before showing it, run a fresh-context Source-fidelity pass/);
-  assert.match(template, /only the confirmed-scope manuscript, proposed baseline, and this review standard as inputs/);
-  assert.match(template, /When the host provides subagent capability, a read-only subagent may perform this pass as the independent reviewer/);
-  assert.match(template, /The independent reviewer returns only the existing per-ID review rows and writes to neither the manuscript nor project state/);
-  assert.match(template, /main drafting flow applies every correction and move, then reruns the installed validator/);
-  assert.match(template, /not an `author-review` operation or a separate evidence artifact/);
+  const freshContextPass = template
+    .split("After drafting the complete proposal and before showing it,")[1]
+    ?.split("Across every ID,")[0];
+  assert.ok(freshContextPass);
+  assert.match(freshContextPass, /run a fresh-context Source-fidelity pass/);
+  assert.match(freshContextPass, /Its only inputs are the confirmed-scope manuscript, the pre-review per-ID assertion, citation, and classification drafts, and this review standard/);
+  assert.doesNotMatch(freshContextPass, /proposed baseline/);
+  assert.match(freshContextPass, /When the host provides subagent capability, a read-only subagent may perform this pass as the independent reviewer/);
+  assert.match(freshContextPass, /The independent reviewer returns only the existing per-ID review rows/);
+  assert.match(freshContextPass, /one complete row for every ID/);
+  assert.match(freshContextPass, /independently chosen `keep`, `revise`, or applicable move disposition/);
+  assert.match(freshContextPass, /every required cell completed/);
+  assert.match(freshContextPass, /The reviewer writes to neither the manuscript nor project state/);
+  assert.match(freshContextPass, /main drafting flow transfers those independent rows into the existing per-ID table/);
+  assert.match(freshContextPass, /applies every correction and move, then reruns the installed validator/);
+  assert.match(freshContextPass, /proposal retains the complete auditable review/);
+  assert.match(freshContextPass, /not an `author-review` operation or a separate evidence artifact/);
+  assert.match(template, /\| Assertion ID \| Drafted observed assertion \|/);
   assert.match(template, /disclose that fallback in the invocation summary/);
   assert.match(template, /preserve epistemic uncertainty, beliefs, intentions or plans, negation, and event completion exactly as written/);
   assert.match(template, /a belief into an established fact/);
