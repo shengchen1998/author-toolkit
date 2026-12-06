@@ -93,6 +93,18 @@ function citationFixture(entries) {
   });
 }
 
+function revisionFixture(observed, result) {
+  return fixture({
+    observed: [
+      "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+      `- [O-002] ${observed}`,
+    ],
+    review: defaultReview().map((row) => row.startsWith("| O-002")
+      ? `| O-002 | Today is the first meeting day. | No direct support for first day. | revise | ${result} |`
+      : row),
+  });
+}
+
 function messages(markdown) {
   return validateDraftBaseline(markdown).errors.map((error) => error.message).join("\n");
 }
@@ -243,6 +255,112 @@ test("draft baseline validation checks disposition locations and revision result
       : row),
   });
   assert.match(messages(unsupported), /unsupported disposition: drop/);
+});
+
+test("draft baseline validation checks revise results only at explicit citation boundaries", () => {
+  const mismatched = fixture({
+    review: defaultReview().map((row) => row.startsWith("| O-002")
+      ? row.replace("She returned at 18:00.", "She returned at 17:00.")
+      : row),
+  });
+  assert.match(messages(mismatched), /revise resulting statement does not match the final Observed assertion/);
+
+  const freeForm = fixture({
+    observed: [
+      "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+      "- [O-002] A different final assertion. See the opening passage.",
+    ],
+  });
+  assert.equal(validateDraftBaseline(freeForm).valid, true, messages(freeForm));
+  assert.doesNotMatch(messages(freeForm), /resulting statement does not match/);
+});
+
+test("draft baseline revision comparison skips text after a parsed citation", () => {
+  const cases = [
+    {
+      observed: "She returned. (`manuscript/1.md:5`) before midnight.",
+      result: "She returned.",
+    },
+    {
+      observed: "She returned (`manuscript/1.md:5`) before midnight.",
+      result: "She returned before midnight.",
+    },
+  ];
+  for (const { observed, result } of cases) {
+    const markdown = revisionFixture(observed, result);
+    assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+    assert.doesNotMatch(messages(markdown), /resulting statement does not match/);
+  }
+});
+
+test("draft baseline revision comparison accepts terminal citation support and square brackets", () => {
+  for (const observed of [
+    "She returned. [manuscript/1.md:5]",
+    "She returned. manuscript/1.md:5，「She returned.」",
+    "She returned. manuscript/1.md:3；manuscript/1.md:5",
+  ]) {
+    const markdown = revisionFixture(observed, "She returned.");
+    assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+  }
+
+  const mismatch = revisionFixture("She returned. [manuscript/1.md:5]", "She left.");
+  assert.match(messages(mismatch), /revise resulting statement does not match the final Observed assertion/);
+});
+
+test("draft baseline revision comparison uses existing table escape and code-span handling", () => {
+  const cases = [
+    {
+      assertion: String.raw`She returned \| left.`,
+      result: String.raw`She returned \| left.`,
+    },
+    {
+      assertion: "She returned | left.",
+      result: "`She returned | left.`",
+    },
+    {
+      assertion: "She returned | left.",
+      result: String.raw`She returned \| left.`,
+    },
+    {
+      assertion: String.raw`She returned \| left.`,
+      result: "`She returned | left.`",
+    },
+    {
+      assertion: "`She returned | left.`",
+      result: String.raw`She returned \| left.`,
+    },
+    {
+      assertion: "`She returned \\| left.`",
+      result: "`She returned | left.`",
+    },
+    {
+      assertion: "She returned `briefly | immediately`.",
+      result: "She returned `briefly | immediately`.",
+    },
+  ];
+  for (const { assertion, result } of cases) {
+    const markdown = fixture({
+      observed: [
+        "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+        `- [O-002] ${assertion} (\`manuscript/1.md:5\`)`,
+      ],
+      review: defaultReview().map((row) => row.startsWith("| O-002")
+        ? `| O-002 | Today is the first meeting day. | No direct support for first day. | revise | ${result} |`
+        : row),
+    });
+    assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+  }
+
+  const mismatchedCodeSpan = fixture({
+    observed: [
+      "- [O-001] The meeting lasts three days. (`manuscript/1.md:3`)",
+      "- [O-002] She returned `briefly | immediately`. (`manuscript/1.md:5`)",
+    ],
+    review: defaultReview().map((row) => row.startsWith("| O-002")
+      ? "| O-002 | Today is the first meeting day. | No direct support for first day. | revise | She returned `briefly | later`. |"
+      : row),
+  });
+  assert.match(messages(mismatchedCodeSpan), /revise resulting statement does not match the final Observed assertion/);
 });
 
 test("draft baseline validation requires identified single-line observed assertions and unique final IDs", () => {
