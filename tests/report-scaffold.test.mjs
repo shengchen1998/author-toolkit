@@ -176,6 +176,45 @@ test("scaffold CLI requires every revise-draft intake template label and level-t
   }
 });
 
+test("scaffold CLI rejects retained revise-draft intake template guidance and accepts a cleaned body", async (t) => {
+  const values = await fixture(t);
+  const template = await readFile(
+    path.join(root, "skills/revise-draft/assets/intake-report-template.md"),
+    "utf8",
+  );
+  const guidance = template.replaceAll("\r\n", "\n").split("\n\n")
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph && !/^(?:#|[-|])/.test(paragraph));
+  assert.equal(guidance.length, 2);
+  const inventoryGuidance = guidance.find((paragraph) =>
+    paragraph.startsWith("Count Unicode code points in each decoded file"));
+  assert.ok(inventoryGuidance);
+  const body = await completeIntakeBody(values);
+  const args = await intakeArguments(values);
+  const destination = path.join(values.project, "reports/intake/scaffold.md");
+
+  for (const paragraph of guidance) {
+    const heading = paragraph === inventoryGuidance ? "## Manuscript inventory" : "## Language coverage";
+    await writeFile(
+      values.bodyPath,
+      body.replace(`${heading}\n`, `${heading}\n\n${paragraph}\n`),
+      "utf8",
+    );
+    const result = run(args);
+    assert.equal(result.status, 1, `intake body retaining template guidance should fail: ${paragraph}`);
+    assert.match(result.stderr, /revise-draft intake body retains template author guidance/);
+    assert.ok(result.stderr.includes(paragraph), result.stderr);
+    await assert.rejects(readFile(destination, "utf8"), { code: "ENOENT" });
+  }
+
+  await writeFile(values.bodyPath, body, "utf8");
+  const cleaned = run(args);
+  assert.equal(cleaned.status, 0, cleaned.stderr);
+  const markdown = await readFile(destination, "utf8");
+  assert.equal(validateMarkdownReport(markdown).valid, true);
+  for (const paragraph of guidance) assert.equal(markdown.includes(paragraph), false);
+});
+
 test("scaffold CLI accepts reordered revise-draft intake headings and Chinese content", async (t) => {
   const values = await fixture(t);
   const manifest = { ...values.manifest, language: "zh-CN" };

@@ -256,7 +256,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "3a41735940f2d3f7c7d31d9fd2119edc5bc378b5c21efc8acbfccddd5e2de1f4"
+      "sha256": "7665ad1878a7cb6b70cea93c4755632ee53fe74eef04ce27fde44a38c665da95"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
