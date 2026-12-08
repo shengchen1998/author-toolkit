@@ -53,9 +53,17 @@ After explicit scope confirmation, use this bounded first-scope reading route in
 
 Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation.
 
-For a same-invocation continuation from the before-confirmation route, the only incremental named sections are `Operation routing`, `2. Draft baseline`, `Finding records and audit runs`, `Scaffold report`, `Report envelope`, and `Finding identity across reruns`; reuse the other complete, unchanged selections, including `Digest`. A new invocation uses the complete selections below. Both templates below still require complete reads.
+### Same-invocation continuation
 
-Read exactly these selections, using parallel calls for the four files:
+For a same-invocation continuation from the before-confirmation route, run only these three incremental extraction commands in parallel; reuse the earlier complete, unchanged preambles and sections, including `Digest`, without another extraction call:
+
+- `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section "Operation routing" --section "2. Draft baseline"`
+- `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section "Finding records and audit runs" --section "Scaffold report"`
+- `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section "Report envelope" --section "Finding identity across reruns"`
+
+### New invocation
+
+Read exactly these selections for a new invocation, using parallel calls for the four files:
 
 - `stage-gates.md` for operation delegation, semantic intake, and the proposed baseline: [Operation routing](stage-gates.md#operation-routing), [1. Intake](stage-gates.md#1-intake), and [2. Draft baseline](stage-gates.md#2-draft-baseline).
 - `../../author-project/references/operations.md` for `intake-inventory`, `record-scope`, `scaffold-report`, `next-finding-id`, `record-findings`, and `set-pending`: [opening project-operation rules](../../author-project/references/operations.md#project-operations), [Paths and manifest identity](../../author-project/references/operations.md#paths-and-manifest-identity), [Shared scope and evidence](../../author-project/references/operations.md#shared-scope-and-evidence), [Finding records and audit runs](../../author-project/references/operations.md#finding-records-and-audit-runs), [Intake inventory](../../author-project/references/operations.md#intake-inventory), [Record scope](../../author-project/references/operations.md#record-scope), [Scaffold report](../../author-project/references/operations.md#scaffold-report), and [Set pending](../../author-project/references/operations.md#set-pending).

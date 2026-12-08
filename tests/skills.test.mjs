@@ -1168,6 +1168,14 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections selected here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
   assert.doesNotMatch(firstScopeRoute, /once in full/);
   assert.ok(afterScopeConfirmation);
+  const sameInvocationContinuation = afterScopeConfirmation
+    .split("### Same-invocation continuation\n")[1]
+    ?.split("\n### New invocation\n")[0];
+  const newInvocation = afterScopeConfirmation
+    .split("### New invocation\n")[1]
+    ?.split("\nRead the complete [intake report template]")[0];
+  assert.ok(sameInvocationContinuation);
+  assert.ok(newInvocation);
   assert.match(afterScopeConfirmation, /After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
   assert.match(afterScopeConfirmation, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(afterScopeConfirmation, /once per reference below instead of heading searches and line-range calculations/);
@@ -1195,10 +1203,10 @@ test("revision strategies share one project and keep distinct evidence gates", a
     "Scope and input currency",
     "Pending actions and session writes",
   ]) {
-    assert.ok(afterScopeConfirmation.includes(`[${section}]`), `Missing post-confirmation reading section: ${section}`);
+    assert.ok(newInvocation.includes(`[${section}]`), `Missing new-invocation reading section: ${section}`);
   }
   for (const operation of ["intake-inventory", "record-scope", "scaffold-report", "next-finding-id", "record-findings", "set-pending"]) {
-    assert.ok(afterScopeConfirmation.includes(`\`${operation}\``), `Missing post-confirmation operation: ${operation}`);
+    assert.ok(newInvocation.includes(`\`${operation}\``), `Missing new-invocation operation: ${operation}`);
   }
   assert.doesNotMatch(afterScopeConfirmation, /\[Tracker and approvals\]\(/);
   assert.match(afterScopeConfirmation, /Read the complete \[intake report template\]\(\.\.\/assets\/intake-report-template\.md\) and \[draft baseline template\]\(\.\.\/assets\/draft-baseline-template\.md\), including every template section/);
@@ -1213,26 +1221,26 @@ test("revision strategies share one project and keep distinct evidence gates", a
     const reuse = route.indexOf("Within one invocation,");
     const selectionIntro = route === firstScopeRoute
       ? "Run these four commands in parallel;"
-      : "Read exactly these selections,";
+      : "Read exactly these selections for a new invocation,";
     const selections = route.indexOf(selectionIntro);
     assert.ok(reuse >= 0 && selections >= 0 && reuse < selections, "Same-invocation reuse must precede the selection list");
   }
-  const sameInvocationContinuation = afterScopeConfirmation.match(/^For a same-invocation continuation from the before-confirmation route,.+$/m)?.[0];
-  assert.ok(sameInvocationContinuation);
-  for (const section of [
-    "Operation routing",
-    "2. Draft baseline",
-    "Finding records and audit runs",
-    "Scaffold report",
-    "Report envelope",
-    "Finding identity across reruns",
-  ]) {
-    assert.ok(sameInvocationContinuation.includes(`\`${section}\``), `Missing same-invocation incremental section: ${section}`);
-  }
-  assert.match(sameInvocationContinuation, /A new invocation uses the complete selections below/);
-  assert.match(sameInvocationContinuation, /Both templates below still require complete reads/);
+  const sameInvocationCommands = [
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"Operation routing\" --section \"2. Draft baseline\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Finding records and audit runs\" --section \"Scaffold report\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section \"Report envelope\" --section \"Finding identity across reruns\"",
+  ];
+  const deliveredSameInvocationCommands = [
+    ...sameInvocationContinuation.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
+  ].map((match) => match[1]);
+  assert.deepEqual(deliveredSameInvocationCommands, sameInvocationCommands);
+  assert.match(sameInvocationContinuation, /For a same-invocation continuation from the before-confirmation route, run only these three incremental extraction commands in parallel/);
+  assert.match(sameInvocationContinuation, /reuse the earlier complete, unchanged preambles and sections, including `Digest`, without another extraction call/);
+  assert.doesNotMatch(sameInvocationContinuation, /--preamble|read-operations\.md/);
+  assert.doesNotMatch(sameInvocationContinuation, /\[[^\]]+\]\([^)]+\.md#/);
+  assert.match(newInvocation, /Read exactly these selections for a new invocation, using parallel calls for the four files:/);
 
-  const postConfirmationLinks = [...afterScopeConfirmation.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
+  const postConfirmationLinks = [...newInvocation.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(postConfirmationLinks.length, 19);
   const targets = new Map();
   for (const link of postConfirmationLinks) {
