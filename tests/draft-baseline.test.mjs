@@ -267,12 +267,21 @@ test("draft baseline validation checks disposition locations and revision result
 });
 
 test("draft baseline validation checks revise results only at explicit citation boundaries", () => {
+  const matching = fixture();
+  assert.equal(validateDraftBaseline(matching).valid, true, messages(matching));
+
   const mismatched = fixture({
     review: defaultReview().map((row) => row.startsWith("| O-002")
       ? row.replace("She returned at 18:00.", "She returned at 17:00.")
       : row),
   });
-  assert.match(messages(mismatched), /revise resulting statement does not match the final Observed assertion/);
+  const mismatchedResult = validateDraftBaseline(mismatched);
+  assert.equal(mismatchedResult.valid, false);
+  assert.equal(mismatchedResult.errors.length, 1, messages(mismatched));
+  assert.equal(
+    mismatchedResult.errors[0].message,
+    "revise resulting statement does not match the final Observed assertion; expected=\"She returned at 18:00.\" actual=\"She returned at 17:00.\"",
+  );
 
   const freeForm = fixture({
     observed: [
@@ -282,6 +291,21 @@ test("draft baseline validation checks revise results only at explicit citation 
   });
   assert.equal(validateDraftBaseline(freeForm).valid, true, messages(freeForm));
   assert.doesNotMatch(messages(freeForm), /resulting statement does not match/);
+});
+
+test("draft baseline revision mismatch diagnostics expose Chinese punctuation differences", () => {
+  const observed = "断言（引用）。 (`manuscript/1.md:5`)";
+  const mismatched = revisionFixture(observed, "断言。");
+  const mismatchedResult = validateDraftBaseline(mismatched);
+  assert.equal(mismatchedResult.valid, false);
+  assert.equal(mismatchedResult.errors.length, 1, messages(mismatched));
+  assert.equal(
+    mismatchedResult.errors[0].message,
+    "revise resulting statement does not match the final Observed assertion; expected=\"断言（引用）。\" actual=\"断言。\"",
+  );
+
+  const matching = revisionFixture(observed, "断言（引用）。");
+  assert.equal(validateDraftBaseline(matching).valid, true, messages(matching));
 });
 
 test("draft baseline revision comparison skips text after a parsed citation", () => {

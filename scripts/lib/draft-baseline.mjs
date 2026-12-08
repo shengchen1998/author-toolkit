@@ -257,7 +257,7 @@ export function validateDraftBaseline(markdown) {
     ) {
       errors.push(baselineError(
         `/${REVIEW}/${review.index}/result`,
-        "revise resulting statement does not match the final Observed assertion",
+        `revise resulting statement does not match the final Observed assertion; expected=${JSON.stringify(location.assertion)} actual=${JSON.stringify(review.normalizedResult)}`,
       ));
     }
   }
