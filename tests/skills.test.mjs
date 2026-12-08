@@ -1173,9 +1173,11 @@ test("revision strategies share one project and keep distinct evidence gates", a
     ?.split("\n### New invocation\n")[0];
   const newInvocation = afterScopeConfirmation
     .split("### New invocation\n")[1]
-    ?.split("\nRead the complete [intake report template]")[0];
+    ?.split("\n### Both routes\n")[0];
+  const bothRoutes = afterScopeConfirmation.split("### Both routes\n")[1];
   assert.ok(sameInvocationContinuation);
   assert.ok(newInvocation);
+  assert.ok(bothRoutes);
   assert.match(afterScopeConfirmation, /After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
   assert.match(afterScopeConfirmation, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(afterScopeConfirmation, /once per reference below instead of heading searches and line-range calculations/);
@@ -1209,10 +1211,10 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.ok(newInvocation.includes(`\`${operation}\``), `Missing new-invocation operation: ${operation}`);
   }
   assert.doesNotMatch(afterScopeConfirmation, /\[Tracker and approvals\]\(/);
-  assert.match(afterScopeConfirmation, /Read the complete \[intake report template\]\(\.\.\/assets\/intake-report-template\.md\) and \[draft baseline template\]\(\.\.\/assets\/draft-baseline-template\.md\), including every template section/);
-  assert.match(afterScopeConfirmation, /Keep every extraction from these four references within the selected preambles and sections/);
-  assert.match(afterScopeConfirmation, /defer Diagnostics and unrelated operation sections to their own branches/);
-  assert.match(afterScopeConfirmation, /later baseline publication and manuscript writes use their own approval and backup routes/);
+  assert.match(bothRoutes, /Read the complete \[intake report template\]\(\.\.\/assets\/intake-report-template\.md\) and \[draft baseline template\]\(\.\.\/assets\/draft-baseline-template\.md\), including every template section; the bounded reference selections do not truncate either template\./);
+  assert.match(bothRoutes, /Keep every extraction from these four references within the selected preambles and sections/);
+  assert.match(bothRoutes, /defer Diagnostics and unrelated operation sections to their own branches/);
+  assert.match(bothRoutes, /later baseline publication and manuscript writes use their own approval and backup routes/);
   assert.doesNotMatch(afterScopeConfirmation, /once in full/);
   for (const route of [firstScopeRoute, afterScopeConfirmation]) {
     assert.match(route, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route/);
@@ -1236,6 +1238,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.deepEqual(deliveredSameInvocationCommands, sameInvocationCommands);
   assert.match(sameInvocationContinuation, /For a same-invocation continuation from the before-confirmation route, run only these three incremental extraction commands in parallel/);
   assert.match(sameInvocationContinuation, /reuse the earlier complete, unchanged preambles and sections, including `Digest`, without another extraction call/);
+  assert.match(sameInvocationContinuation, /After these extractions, follow \[Both routes\]\(#both-routes\): read the complete intake report and draft baseline templates, then complete the shared confirmation, reporting, validation, and stopping steps\./);
   assert.doesNotMatch(sameInvocationContinuation, /--preamble|read-operations\.md/);
   assert.doesNotMatch(sameInvocationContinuation, /\[[^\]]+\]\([^)]+\.md#/);
   assert.match(newInvocation, /Read exactly these selections for a new invocation, using parallel calls for the four files:/);
@@ -1268,12 +1271,13 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(beforeScopeConfirmation, /write the session note with `Operation: intake` and refresh the navigation cache once/);
   assert.match(beforeScopeConfirmation, /Then stop for confirmation of the proposed scope/);
   assert.match(beforeScopeConfirmation, /Defer the intake-report template and all intake-report preparation, including the Report envelope, until after explicit scope confirmation/);
-  assert.match(afterScopeConfirmation, /Confirm that exact unchanged record through `record-scope`/);
-  assert.match(afterScopeConfirmation, /persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation/);
-  assert.match(afterScopeConfirmation, /Record the baseline gate as `awaiting_author` through `set-pending` with `--operation draft-baseline`/);
-  assert.match(afterScopeConfirmation, /including the baseline path in `pending_action\.artifacts`/);
-  assert.match(afterScopeConfirmation, /write the session note with `Operation: draft-baseline` and refresh the navigation cache once/);
-  assert.match(afterScopeConfirmation, /Then stop for baseline corrections and confirmation/);
+  assert.match(bothRoutes, /Confirm that exact unchanged record through `record-scope`/);
+  assert.match(bothRoutes, /Follow the Writing a report route and Intake procedure with the complete intake report template, and publish the intake report through `scaffold-report`/);
+  assert.match(bothRoutes, /persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation/);
+  assert.match(bothRoutes, /Record the baseline gate as `awaiting_author` through `set-pending` with `--operation draft-baseline`/);
+  assert.match(bothRoutes, /including the baseline path in `pending_action\.artifacts`/);
+  assert.match(bothRoutes, /write the session note with `Operation: draft-baseline` and refresh the navigation cache once/);
+  assert.match(bothRoutes, /Then stop for baseline corrections and confirmation/);
   assert.match(draft, /\[Operation routing\]\(references\/stage-gates\.md#operation-routing\)/);
   assert.doesNotMatch(draft, /^\| `draft-baseline` \|/m);
   assert.match(draftGates, /^## Operation routing$/m);

@@ -61,6 +61,8 @@ For a same-invocation continuation from the before-confirmation route, run only 
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section "Finding records and audit runs" --section "Scaffold report"`
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section "Report envelope" --section "Finding identity across reruns"`
 
+After these extractions, follow [Both routes](#both-routes): read the complete intake report and draft baseline templates, then complete the shared confirmation, reporting, validation, and stopping steps.
+
 ### New invocation
 
 Read exactly these selections for a new invocation, using parallel calls for the four files:
@@ -69,6 +71,8 @@ Read exactly these selections for a new invocation, using parallel calls for the
 - `../../author-project/references/operations.md` for `intake-inventory`, `record-scope`, `scaffold-report`, `next-finding-id`, `record-findings`, and `set-pending`: [opening project-operation rules](../../author-project/references/operations.md#project-operations), [Paths and manifest identity](../../author-project/references/operations.md#paths-and-manifest-identity), [Shared scope and evidence](../../author-project/references/operations.md#shared-scope-and-evidence), [Finding records and audit runs](../../author-project/references/operations.md#finding-records-and-audit-runs), [Intake inventory](../../author-project/references/operations.md#intake-inventory), [Record scope](../../author-project/references/operations.md#record-scope), [Scaffold report](../../author-project/references/operations.md#scaffold-report), and [Set pending](../../author-project/references/operations.md#set-pending).
 - `../../author-project/references/read-operations.md` for writing the session note before the final cache refresh: [Digest](../../author-project/references/read-operations.md#digest) only, following its linked session-note template.
 - `../../revise-fiction/references/state-and-findings.md` for the author gates, scope record, report, and stopping point: [Task-based reading](../../revise-fiction/references/state-and-findings.md#task-based-reading), [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope), [Finding identity across reruns](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns), [Author decision loop](../../revise-fiction/references/state-and-findings.md#author-decision-loop), [Author approvals](../../revise-fiction/references/state-and-findings.md#author-approvals), [Scope and input currency](../../revise-fiction/references/state-and-findings.md#scope-and-input-currency), and [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes).
+
+### Both routes
 
 Read the complete [intake report template](../assets/intake-report-template.md) and [draft baseline template](../assets/draft-baseline-template.md), including every template section; the bounded reference selections do not truncate either template.
 
