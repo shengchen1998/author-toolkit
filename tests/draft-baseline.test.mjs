@@ -9,6 +9,7 @@ import { validateDraftBaseline, validateDraftBaselineWithProject } from "../scri
 import { exampleRoot, root } from "./helpers.mjs";
 
 const validator = path.join(root, "scripts", "validate.mjs");
+const draftBaselineTemplate = path.join(root, "skills", "revise-draft", "assets", "draft-baseline-template.md");
 const INFERRED_HEADINGS = "| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |\n|---|---|---|---|---|";
 const UNKNOWN_HEADINGS = "| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |\n|---|---|---|---|";
 const REVIEW_HEADINGS = "| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |\n|---|---|---|---|---|";
@@ -121,20 +122,27 @@ async function temporaryDirectory(t) {
   return directory;
 }
 
-async function copyProject(t) {
+async function copyProject(t, language = "en") {
   const directory = await temporaryDirectory(t);
   const project = path.join(directory, "project");
-  await cp(exampleRoot(), project, { recursive: true });
+  await cp(exampleRoot(language), project, { recursive: true });
   return { directory, project };
 }
 
-async function setChapterLines(project, lines) {
-  const chapter = "manuscript/chapter-01.md";
+async function setChapterLines(project, lines, chapter = "manuscript/chapter-01.md", isolated = false) {
   const contents = `${lines.join("\n")}\n`;
   await writeFile(path.join(project, chapter), contents, "utf8");
   const manifestFile = path.join(project, ".author-toolkit", "project.json");
   const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
-  manifest.current_scope.files.find((file) => file.path === chapter).sha256 = createHash("sha256").update(contents).digest("hex");
+  const scopeFile = {
+    path: chapter,
+    sha256: createHash("sha256").update(contents).digest("hex"),
+  };
+  if (isolated) {
+    manifest.current_scope.files = [scopeFile];
+  } else {
+    manifest.current_scope.files.find((file) => file.path === chapter).sha256 = scopeFile.sha256;
+  }
   await writeFile(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 }
 
@@ -404,6 +412,50 @@ test("project-aware draft baseline validation accepts exact, ellipsis, multiline
   const reversedResult = await validateDraftBaselineWithProject(reversed, project);
   assert.equal(reversedResult.valid, false);
   assert.match(reversedResult.errors[0].message, /ordered ellipsis fragments/);
+});
+
+test("project-aware draft baseline validation accepts the raw shipped template outside manuscript/1.md scope", async (t) => {
+  const { project } = await copyProject(t, "zh");
+  const template = await readFile(draftBaselineTemplate, "utf8");
+  assert.equal(validateDraftBaseline(template).valid, true, messages(template));
+  const result = await validateDraftBaselineWithProject(template, project);
+  assert.equal(result.valid, true, result.errors.map((error) => error.message).join("\n"));
+});
+
+test("project-aware draft baseline validation accepts the raw shipped template with isolated manuscript/1.md scope", async (t) => {
+  const { project } = await copyProject(t, "zh");
+  const lines = Array.from({ length: 31 }, (_, index) => `Line ${index + 1}.`);
+  await setChapterLines(project, lines, "manuscript/1.md", true);
+  const template = await readFile(draftBaselineTemplate, "utf8");
+  assert.equal(validateDraftBaseline(template).valid, true, messages(template));
+  const result = await validateDraftBaselineWithProject(template, project);
+  assert.equal(result.valid, true, result.errors.map((error) => error.message).join("\n"));
+});
+
+test("project-aware draft baseline validation checks injected citations only in shipped-template data rows", async (t) => {
+  const { project } = await copyProject(t);
+  const template = await readFile(draftBaselineTemplate, "utf8");
+  const citation = "manuscript/chapter-01.md:3，「not written in the source」";
+  const observed = `- [O-001] A cited fact. (${citation})`;
+  const inferred = `| — | An interpretation. | ${citation} | It may be unrelated. | Undecided |`;
+  const unknown = `| — | A future turn (${citation}) | Unwritten | Does not block diagnosis |`;
+  const review = `| O-001 | A cited fact. | ${citation} | keep | — |`;
+  const markdown = template
+    .replace("### Premise and current conflict\n", `### Premise and current conflict\n\n${observed}\n`)
+    .replace(INFERRED_HEADINGS, `${INFERRED_HEADINGS}\n${inferred}`)
+    .replace(UNKNOWN_HEADINGS, `${UNKNOWN_HEADINGS}\n${unknown}`)
+    .replace(REVIEW_HEADINGS, `${REVIEW_HEADINGS}\n${review}`);
+  assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
+  const result = await validateDraftBaselineWithProject(markdown, project);
+  assert.equal(result.valid, false);
+  assert.equal(result.errors.length, 4, result.errors.map((error) => error.message).join("\n"));
+  for (const row of [observed, inferred, unknown, review]) {
+    const baselineLine = markdown.split("\n").findIndex((line) => line === row) + 1;
+    assert.ok(
+      result.errors.some((error) => error.message === `baseline line ${baselineLine}: direct quotation 1 does not match manuscript/chapter-01.md:3 verbatim or as ordered ellipsis fragments`),
+      `Missing citation failure for baseline line ${baselineLine}`,
+    );
+  }
 });
 
 test("project-aware draft baseline validation leaves malformed bare selectors to semantic review", async (t) => {
