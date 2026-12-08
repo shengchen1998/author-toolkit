@@ -474,7 +474,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(baselineWork, /Complete the template's `Source-fidelity review`/);
   assert.match(baselineWork, /including its fresh-context pass after drafting and before presentation/);
   assert.match(baselineWork, /apply every correction and move in the main drafting flow/);
-  assert.match(baselineWork, /Disclose any same-context fallback in the invocation summary/);
+  assert.match(baselineWork, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent rather than same-context review; if that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
+  assert.match(baselineWork, /Use same-context review only when no fresh context can be obtained, and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
   assert.match(baselineWork, /This section and the template are the complete authoring contract/);
   assert.match(baselineWork, /validate\.mjs --project-root <project-root> --draft-baseline \.author-toolkit\/proposals\/<scope-id>-draft-baseline\.md/);
   assert.match(baselineWork, /use its diagnostics to correct the proposal/);
@@ -515,7 +516,10 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /run a fresh-context Source-fidelity pass/);
   assert.match(freshContextPass, /Its only inputs are the confirmed-scope manuscript, the pre-review per-ID assertion, citation, and classification drafts, and this review standard/);
   assert.doesNotMatch(freshContextPass, /proposed baseline/);
-  assert.match(freshContextPass, /When the host provides subagent capability, a read-only subagent may perform this pass as the independent reviewer/);
+  assert.match(freshContextPass, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent as the independent reviewer rather than same-context review/);
+  assert.match(freshContextPass, /If that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
+  assert.match(freshContextPass, /Perform the same pass in the current context only when no fresh context can be obtained, and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
+  assert.doesNotMatch(freshContextPass, /a read-only subagent may perform this pass/);
   assert.match(freshContextPass, /The independent reviewer returns only the existing per-ID review rows/);
   assert.match(freshContextPass, /one complete row for every ID/);
   assert.match(freshContextPass, /independently chosen `keep`, `revise`, or applicable move disposition/);
@@ -526,7 +530,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /proposal retains the complete auditable review/);
   assert.match(freshContextPass, /not an `author-review` operation or a separate evidence artifact/);
   assert.match(template, /\| Assertion ID \| Drafted observed assertion \|/);
-  assert.match(template, /disclose that fallback in the invocation summary/);
+
   assert.match(template, /preserve epistemic uncertainty, beliefs, intentions or plans, negation, and event completion exactly as written/);
   assert.match(template, /a belief into an established fact/);
   assert.match(template, /an intention into a completed action/);
@@ -542,7 +546,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(template, /does not establish assertion atomicity, support from free-form citations or paraphrases/);
   assert.match(template, /\| Moved assertion ID \| Interpretation \|/);
   assert.match(template, /\| Moved assertion ID \| Topic \|/);
-  assert.match(baselineGate, /The source-fidelity review, including its fresh-context pass or disclosed same-context fallback, and installed draft-baseline validator pass before the proposal is shown/);
+  assert.match(baselineGate, /The source-fidelity review, including its required fresh-context pass or, only when no fresh context can be obtained, its same-context fallback with the concrete reason disclosed in the invocation summary, and installed draft-baseline validator pass before the proposal is shown/);
   assert.match(baselineGate, /evaluates the baseline against the manuscript, rather than the manuscript against the baseline/);
   assert.match(baselineGate, /Every final assertion ID has exactly one review row/);
   assert.match(baselineGate, /every move ID occurs in its named destination/);
@@ -1119,37 +1123,25 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(firstScopeRoute, /once per reference below instead of heading searches and line-range calculations/);
   assert.match(firstScopeRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
   assert.match(firstScopeRoute, /omit it for `read-operations\.md`/);
-  assert.match(firstScopeRoute, /\[1\. Intake\]\(stage-gates\.md#1-intake\)/);
+  assert.match(firstScopeRoute, /The `operations\.md` preamble supplies the opening project-operation rules/);
   assert.doesNotMatch(firstScopeRoute, /#2-draft-baseline/);
-  assert.match(firstScopeRoute, /`\.\.\/\.\.\/author-project\/references\/operations\.md` for `intake-inventory`, `record-scope`, and `set-pending`/);
-  assert.match(firstScopeRoute, /`\.\.\/\.\.\/author-project\/references\/read-operations\.md` for writing the session note before the final cache refresh/);
-  assert.match(firstScopeRoute, /\[Digest\]\(\.\.\/\.\.\/author-project\/references\/read-operations\.md#digest\) only, following its linked session-note template/);
-  assert.match(firstScopeRoute, /`\.\.\/\.\.\/revise-fiction\/references\/state-and-findings\.md` for the author gate, scope record, and stopping point/);
-  for (const section of [
-    "opening project-operation rules",
-    "Paths and manifest identity",
-    "Shared scope and evidence",
-    "Intake inventory",
-    "Record scope",
-    "Set pending",
-    "Digest",
-    "Task-based reading",
-    "Author decision loop",
-    "Author approvals",
-    "Scope and input currency",
-    "Pending actions and session writes",
-  ]) {
-    assert.ok(firstScopeRoute.includes(`[${section}]`), `Missing first-scope reading section: ${section}`);
-  }
+  const firstScopeCommands = [
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"1. Intake\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --preamble --section \"Paths and manifest identity\" --section \"Shared scope and evidence\" --section \"Intake inventory\" --section \"Record scope\" --section \"Set pending\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/read-operations.md --section \"Digest\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section \"Task-based reading\" --section \"Author decision loop\" --section \"Author approvals\" --section \"Scope and input currency\" --section \"Pending actions and session writes\"",
+  ];
+  const deliveredFirstScopeCommands = [
+    ...firstScopeRoute.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
+  ].map((match) => match[1]);
+  assert.deepEqual(deliveredFirstScopeCommands, firstScopeCommands);
+  assert.match(firstScopeRoute, /Run these four commands in parallel; their returns complete this route without `--help`, directory listing, or heading searches:/);
   assert.match(firstScopeRoute, /Keep every extraction from these four references within the selected preambles and sections/);
   assert.match(firstScopeRoute, /Resolve every relative reference and template path below from the installed `revise-draft\/references` directory containing this `stage-gates\.md`/);
   assert.match(firstScopeRoute, /Pass each named section's exact target heading text as a `--section` value/);
   assert.match(firstScopeRoute, /This route is the complete pre-confirmation reading procedure/);
-  assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections linked here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
+  assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections selected here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
   assert.doesNotMatch(firstScopeRoute, /once in full/);
-
-  const links = [...firstScopeRoute.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
-  assert.equal(links.length, 13);
   assert.ok(afterScopeConfirmation);
   assert.match(afterScopeConfirmation, /After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
   assert.match(afterScopeConfirmation, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
@@ -1194,7 +1186,10 @@ test("revision strategies share one project and keep distinct evidence gates", a
     assert.match(route, /This reuse does not cross invocations/);
     assert.match(route, /does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation/);
     const reuse = route.indexOf("Within one invocation,");
-    const selections = route.indexOf("Read exactly these selections,");
+    const selectionIntro = route === firstScopeRoute
+      ? "Run these four commands in parallel;"
+      : "Read exactly these selections,";
+    const selections = route.indexOf(selectionIntro);
     assert.ok(reuse >= 0 && selections >= 0 && reuse < selections, "Same-invocation reuse must precede the selection list");
   }
   const sameInvocationContinuation = afterScopeConfirmation.match(/^For a same-invocation continuation from the before-confirmation route,.+$/m)?.[0];
@@ -1215,7 +1210,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   const postConfirmationLinks = [...afterScopeConfirmation.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(postConfirmationLinks.length, 19);
   const targets = new Map();
-  for (const link of [...links, ...postConfirmationLinks]) {
+  for (const link of postConfirmationLinks) {
     const targetPath = path.resolve(root, "skills/revise-draft/references", link[2]);
     if (!targets.has(targetPath)) targets.set(targetPath, await readFile(targetPath, "utf8"));
     const headings = new Map(
