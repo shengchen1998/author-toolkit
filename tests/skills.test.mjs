@@ -1114,7 +1114,8 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draft, /Then read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure explicitly excludes an entry file\./);
   assert.match(draft, /Each first-scope route is the complete callee contract for its branch and excludes callee entry `SKILL\.md` files/);
   assert.ok(afterScopeConfirmationPointer);
-  assert.match(afterScopeConfirmationPointer, /\[First scope after confirmation\]\(references\/stage-gates\.md#first-scope-after-confirmation\)/);
+  assert.match(afterScopeConfirmationPointer, /After explicit scope confirmation, when the same `\/revise-draft` activation completed the before-confirmation route/);
+  assert.match(afterScopeConfirmationPointer, /\[Same-invocation continuation\]\(references\/stage-gates\.md#same-invocation-continuation\)/);
   assert.match(afterScopeConfirmationPointer, /The first routing tool call that reads this section is this step's completion condition/);
   assert.match(afterScopeConfirmationPointer, /send any confirmation receipt in the same turn as that call/);
   for (const [heading, anchor] of [
@@ -1139,7 +1140,8 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(resumedScopeGate, /operation `intake`, status `awaiting_author`, and the same `scope_id`/);
   assert.match(resumedScopeGate, /With no new author decision and no known missing session note, present the exact recorded scope for confirmation and stop after the successful startup check/);
   assert.match(resumedScopeGate, /do not rerun `intake-inventory`, `record-scope`, `set-pending`, the session-note write, or another navigation-cache refresh/);
-  assert.match(resumedScopeGate, /continue at `After explicit scope confirmation` below/);
+  assert.match(resumedScopeGate, /When the author has just confirmed that exact record in this new invocation, including after restarting `\/revise-draft` or resuming in a new session/);
+  assert.match(resumedScopeGate, /continue at \[New invocation\]\(references\/stage-gates\.md#new-invocation\)/);
   assert.match(resumedScopeGate, /Recover an interrupted proposal from its recorded state/);
   assert.match(resumedScopeGate, /complete only the missing `set-pending`, session-note, and final cache-refresh writes instead of repeating `intake-inventory` or `record-scope`/);
   assert.match(resumedScopeGate, /Use the prior stopping evidence to identify a missing session note/);
@@ -1227,6 +1229,9 @@ test("revision strategies share one project and keep distinct evidence gates", a
     const selections = route.indexOf(selectionIntro);
     assert.ok(reuse >= 0 && selections >= 0 && reuse < selections, "Same-invocation reuse must precede the selection list");
   }
+  assert.match(afterScopeConfirmation, /A later author-confirmation turn in the same `\/revise-draft` activation is a same-invocation continuation only when that activation completed the before-confirmation route/);
+  assert.match(afterScopeConfirmation, /restarting `\/revise-draft` or resuming in a new session is a new invocation/);
+  assert.match(afterScopeConfirmation, /Without that complete before-confirmation route in the current activation, follow \[New invocation\]\(#new-invocation\) rather than incremental reuse/);
   const sameInvocationCommands = [
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"Operation routing\" --section \"2. Draft baseline\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Finding records and audit runs\" --section \"Scaffold report\"",
@@ -1341,6 +1346,15 @@ test("revise-draft intake uses a stable human-readable report template", async (
 
   assert.match(gates, /assets\/intake-report-template\.md` as the `--body` input/);
   assert.match(gates, /`scaffold-report` and `--preset intake`/);
+  const intake = gates.split("## 1. Intake\n")[1]?.split("\n## ")[0];
+  assert.ok(intake);
+  for (const paragraph of [
+    "Count Unicode code points in each decoded file, including whitespace and Markdown markup. Use `intake-inventory` values and current-scope reading order. Escape a literal `|` in a path as `\\|`; code spans may enclose paths containing backticks.",
+    "Record `full`, `partial`, or `skipped`, the BCP 47 language, actual inventory and readability coverage, and reasons for any gaps.",
+  ]) {
+    assert.ok(intake.includes(paragraph), `Missing intake guidance: ${paragraph}`);
+    assert.equal(template.includes(paragraph), false);
+  }
   assert.match(template, /\| Order \| Path \| Characters \| SHA-256 \|/);
   assert.match(template, /Reading order:/);
   assert.match(template, /Chapter identifiers:/);
