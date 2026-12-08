@@ -466,50 +466,57 @@ test("draft baseline source fidelity produces an auditable review before present
     readFile(path.join(root, "skills/revise-draft/assets/draft-baseline-template.md"), "utf8"),
   ]);
   const baselineSection = stageGates.split("## 2. Draft baseline")[1]?.split("## 3. Diagnostics")[0];
-  const baselineWork = baselineSection?.split("**Work:**")[1]?.split("**Gate:**")[0];
+  const baselineWork = baselineSection?.split("**Work:**")[1]?.split("### Authoring contract")[0];
+  const authoringContract = baselineSection?.split("### Authoring contract")[1]?.split("### Source-fidelity review")[0];
+  const sourceFidelityContract = baselineSection?.split("### Source-fidelity review")[1]?.split("### Author confirmation and revision history")[0];
+  const confirmationContract = baselineSection?.split("### Author confirmation and revision history")[1]?.split("**Gate:**")[0];
   const baselineGate = baselineSection?.split("**Gate:**")[1];
 
+  assert.ok(baselineSection);
   assert.ok(baselineWork);
+  assert.ok(authoringContract);
+  assert.ok(sourceFidelityContract);
+  assert.ok(confirmationContract);
   assert.ok(baselineGate);
-  assert.match(baselineWork, /Complete the template's `Source-fidelity review`/);
+  assert.match(baselineWork, /Complete the `Source-fidelity review` contract below/);
   assert.match(baselineWork, /including its fresh-context pass after drafting and before presentation/);
   assert.match(baselineWork, /apply every correction and move in the main drafting flow/);
-  assert.match(baselineWork, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent rather than same-context review; if that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
-  assert.match(baselineWork, /Use same-context review only when no fresh context can be obtained, and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
-  assert.match(baselineWork, /This section and the template are the complete authoring contract/);
+  assert.doesNotMatch(baselineWork, /read-only subagent capability is available and authorized/);
+  assert.doesNotMatch(baselineWork, /same-context review only when no fresh context can be obtained/);
+  assert.match(baselineWork, /This section and the structural template are the complete authoring contract/);
   assert.match(baselineWork, /validate\.mjs --project-root <project-root> --draft-baseline \.author-toolkit\/proposals\/<scope-id>-draft-baseline\.md/);
   assert.match(baselineWork, /use its diagnostics to correct the proposal/);
   assert.match(baselineWork, /rerun it until it passes before showing the proposal/);
   assert.match(baselineWork, /Read CLI internals only when diagnosing a validator defect/);
-  assert.match(baselineWork, /checks structure, the template's explicit citation forms, and `revise` result consistency only where a parsed path-and-line citation identifies the assertion boundary/);
+  assert.match(baselineWork, /checks structure, the explicit citation forms in this authoring contract, and `revise` result consistency only where a parsed path-and-line citation identifies the assertion boundary/);
   assert.match(baselineWork, /does not check atomicity, semantic manuscript support, or result consistency for free-form citations/);
   assert.match(baselineGate, /For each `revise` row with that machine-readable boundary, the resulting statement matches the final Observed assertion/);
-  assert.match(template, /the validator makes this comparison only when a parsed citation and all following citation-support syntax identify the assertion boundary, applying the same cell cleanup to both sides/);
-  assert.match(template, /A free-form citation, text after a parsed citation, or another uncertain boundary skips the comparison and remains subject to semantic review/);
-  assert.match(template, /one stable `O-NNN` ID to each atomic factual or temporal assertion/);
-  assert.match(template, /Within each `###` subsection, every nonempty line must be one of these single-line assertion bullets/);
-  assert.match(template, /one review row per ID drafted under `Observed in the text`/);
-  assert.match(template, /For `keep`, use `—` for both the drafted assertion and manuscript support cells/);
-  assert.match(template, /For `revise` and moves, record the original assertion and direct manuscript support or its absence/);
+  assert.match(sourceFidelityContract, /the validator makes this comparison only when a parsed citation and all following citation-support syntax identify the assertion boundary, applying the same cell cleanup to both sides/);
+  assert.match(sourceFidelityContract, /A free-form citation, text after a parsed citation, or another uncertain boundary skips the comparison and remains subject to semantic review/);
+  assert.match(authoringContract, /one stable `O-NNN` ID to each atomic factual or temporal assertion/);
+  assert.match(authoringContract, /Within each `###` subsection, every nonempty line must be one of these single-line assertion bullets/);
+  assert.match(sourceFidelityContract, /one review row per ID drafted under `Observed in the text`/);
+  assert.match(sourceFidelityContract, /For `keep`, use `—` for both the drafted assertion and manuscript support cells/);
+  assert.match(sourceFidelityContract, /For `revise` and moves, record the original assertion and direct manuscript support or its absence/);
   for (const disposition of ["`keep`", "`revise`", "`move to Inferred from the text`", "`move to Unknown or unwritten`"]) {
-    assert.ok(template.includes(disposition), `Missing source-fidelity disposition: ${disposition}`);
+    assert.ok(sourceFidelityContract.includes(disposition), `Missing source-fidelity disposition: ${disposition}`);
   }
-  assert.match(template, /deleting an unsupported clause from a retained assertion is a revision, not a move/);
-  assert.match(template, /File counts, scope membership, and hashes are intake metadata/);
-  assert.match(template, /`manuscript\/1\.md is the only manuscript file and has no chapter headings`/);
-  assert.match(template, /to `manuscript\/1\.md has no chapter headings`/);
-  assert.match(template, /place the same ID and resulting entry in the named destination table/);
-  assert.match(template, /use `—` for an interpretation drafted directly in this table rather than moved from `Observed in the text`/);
-  assert.match(template, /use `—` for an unknown drafted directly in this table rather than moved from `Observed in the text`/);
-  assert.match(template, /same character, object, event, or timeline across all three sections/);
-  assert.match(template, /apply every correction and move before presentation/);
-  assert.match(template, /A summary claim does not replace the review rows/);
-  assert.match(template, /For each ID, reread the cited manuscript passage/);
-  assert.match(template, /the assertion is atomic and that the citation directly supports every clause/);
-  assert.match(template, /Use `keep` only when both checks pass/);
-  assert.match(template, /otherwise revise the assertion or move it to the applicable destination/);
-  assert.match(template, /A completed row without these semantic checks does not satisfy the review/);
-  const freshContextPass = template
+  assert.match(sourceFidelityContract, /deleting an unsupported clause from a retained assertion is a revision, not a move/);
+  assert.match(authoringContract, /File counts, scope membership, and hashes are intake metadata/);
+  assert.match(authoringContract, /`manuscript\/1\.md is the only manuscript file and has no chapter headings`/);
+  assert.match(authoringContract, /to `manuscript\/1\.md has no chapter headings`/);
+  assert.match(sourceFidelityContract, /place the same ID and resulting entry in the named destination table/);
+  assert.match(authoringContract, /use `—` for an interpretation drafted directly in this table rather than moved from `Observed in the text`/);
+  assert.match(authoringContract, /use `—` for an unknown drafted directly in this table rather than moved from `Observed in the text`/);
+  assert.match(sourceFidelityContract, /same character, object, event, or timeline across all three sections/);
+  assert.match(sourceFidelityContract, /apply every correction and move before presentation/);
+  assert.match(sourceFidelityContract, /A summary claim does not replace the review rows/);
+  assert.match(sourceFidelityContract, /For each ID, reread the cited manuscript passage/);
+  assert.match(sourceFidelityContract, /the assertion is atomic and that the citation directly supports every clause/);
+  assert.match(sourceFidelityContract, /Use `keep` only when both checks pass/);
+  assert.match(sourceFidelityContract, /otherwise revise the assertion or move it to the applicable destination/);
+  assert.match(sourceFidelityContract, /A completed row without these semantic checks does not satisfy the review/);
+  const freshContextPass = sourceFidelityContract
     .split("After drafting the complete proposal and before showing it,")[1]
     ?.split("Across every ID,")[0];
   assert.ok(freshContextPass);
@@ -529,23 +536,20 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /applies every correction and move, then reruns the installed validator/);
   assert.match(freshContextPass, /proposal retains the complete auditable review/);
   assert.match(freshContextPass, /not an `author-review` operation or a separate evidence artifact/);
-  assert.match(template, /\| Assertion ID \| Drafted observed assertion \|/);
 
-  assert.match(template, /preserve epistemic uncertainty, beliefs, intentions or plans, negation, and event completion exactly as written/);
-  assert.match(template, /a belief into an established fact/);
-  assert.match(template, /an intention into a completed action/);
-  assert.match(template, /equivalents in the manuscript's language/);
-  assert.match(template, /Run the installed draft-baseline validator with `--project-root`/);
-  assert.match(template, /checks the required `Observed in the text` subsections/);
-  assert.match(template, /portable manuscript path with 1-based lines, comma-separated lines, or an inclusive range/);
-  assert.match(template, /`manuscript\/1\.md:3,5`, or `manuscript\/1\.md:23-31`/);
-  assert.match(template, /nearest preceding path-and-line citation/);
-  assert.match(template, /verbatim within the union of the cited lines/);
-  assert.match(template, /`…` or `\.\.\.` separates nonempty fragments that must match in order/);
-  assert.match(template, /A path and lines without a quotation remain valid/);
-  assert.match(template, /does not establish assertion atomicity, support from free-form citations or paraphrases/);
-  assert.match(template, /\| Moved assertion ID \| Interpretation \|/);
-  assert.match(template, /\| Moved assertion ID \| Topic \|/);
+  assert.match(sourceFidelityContract, /preserve epistemic uncertainty, beliefs, intentions or plans, negation, and event completion exactly as written/);
+  assert.match(sourceFidelityContract, /a belief into an established fact/);
+  assert.match(sourceFidelityContract, /an intention into a completed action/);
+  assert.match(sourceFidelityContract, /equivalents in the manuscript's language/);
+  assert.match(sourceFidelityContract, /Run the installed draft-baseline validator with `--project-root`/);
+  assert.match(sourceFidelityContract, /checks the required `Observed in the text` subsections/);
+  assert.match(sourceFidelityContract, /portable manuscript path with 1-based lines, comma-separated lines, or an inclusive range/);
+  assert.match(sourceFidelityContract, /`manuscript\/1\.md:3,5`, or `manuscript\/1\.md:23-31`/);
+  assert.match(sourceFidelityContract, /nearest preceding path-and-line citation/);
+  assert.match(sourceFidelityContract, /verbatim within the union of the cited lines/);
+  assert.match(sourceFidelityContract, /`…` or `\.\.\.` separates nonempty fragments that must match in order/);
+  assert.match(sourceFidelityContract, /A path and lines without a quotation remain valid/);
+  assert.match(sourceFidelityContract, /does not establish assertion atomicity, support from free-form citations or paraphrases/);
   assert.match(baselineGate, /The source-fidelity review, including its required fresh-context pass or, only when no fresh context can be obtained, its same-context fallback with the concrete reason disclosed in the invocation summary, and installed draft-baseline validator pass before the proposal is shown/);
   assert.match(baselineGate, /evaluates the baseline against the manuscript, rather than the manuscript against the baseline/);
   assert.match(baselineGate, /Every final assertion ID has exactly one review row/);
@@ -555,16 +559,37 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(baselineGate, /`yesterday`, `today`, `arrival`, `check-in`, and their equivalents/);
   assert.match(baselineGate, /Premise, timeline, and other observed statements do not contradict one another/);
   assert.match(baselineGate, /corrected or moved to `Inferred from the text` or `Unknown or unwritten` before presentation/);
+  assert.match(authoringContract, /Cite the supporting manuscript path and line or short passage for every assertion\./);
+  assert.match(authoringContract, /Narrative-function judgments/);
+  assert.match(authoringContract, /`first turning point`, `climax`, or character-arc trajectory/);
+  assert.match(authoringContract, /can remain observed with a supporting citation/);
+  assert.match(confirmationContract, /Record only completed author confirmations and revisions here/);
+  assert.match(confirmationContract, /awaited scope or baseline decision in `pending_action\.reason`/);
+
+  assert.match(template, /\| Assertion ID \| Drafted observed assertion \|/);
+  assert.match(template, /\| Moved assertion ID \| Interpretation \|/);
+  assert.match(template, /\| Moved assertion ID \| Topic \|/);
   assert.match(template, /^## Source-fidelity review$/m);
-  assert.match(template, /Cite the supporting manuscript path and line or short passage for every assertion\./);
   assert.doesNotMatch(template, /source paths where useful/);
   assert.match(template, /^### Chapter order and manuscript events$/m);
   assert.doesNotMatch(template, /^### Chapter order and current turning points$/m);
-  assert.match(template, /Narrative-function judgments/);
-  assert.match(template, /`first turning point`, `climax`, or character-arc trajectory/);
-  assert.match(template, /can remain observed with a supporting citation/);
-  assert.match(template, /Record only completed author confirmations and revisions here/);
-  assert.match(template, /awaited scope or baseline decision in `pending_action\.reason`/);
+  for (const paragraphStart of [
+    "Record only facts directly established by the current manuscript.",
+    "Use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`; use `—` for an interpretation",
+    "Use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`; use `—` for an unknown",
+    "Before showing the proposal, use one review row per ID",
+    "For each ID, reread the cited manuscript passage",
+    "After drafting the complete proposal and before showing it,",
+    "Across every ID, preserve epistemic uncertainty",
+    "File counts, scope membership, and hashes are intake metadata",
+    "Directly established events and changes in a character's stated feelings",
+    "Run the installed draft-baseline validator with `--project-root`",
+    "Record only completed author confirmations and revisions here",
+  ]) {
+    assert.ok(baselineSection.includes(paragraphStart), `Missing migrated authoring paragraph: ${paragraphStart}`);
+    assert.ok(!template.includes(paragraphStart), `Template retains authoring prose: ${paragraphStart}`);
+  }
+  assert.doesNotMatch(template, /fresh-context|same-context|read-only subagent/);
 });
 
 test("setup and routine navigation keep operational history listings bounded", async () => {
