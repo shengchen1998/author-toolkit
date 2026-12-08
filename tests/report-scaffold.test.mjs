@@ -10,7 +10,7 @@ import {
   validateEvidenceReport,
   validateMarkdownReport,
 } from "../scripts/lib/index.mjs";
-import { scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
+import { scaffoldReport, writeScaffoldedReport } from "../scripts/lib/report-scaffold.mjs";
 import { clone, readReport, root } from "./helpers.mjs";
 
 const tool = path.join(root, "scripts", "scaffold-report.mjs");
@@ -128,6 +128,12 @@ full (${language}): every manuscript file is readable.
 `;
 }
 
+function standaloneTemplateGuidance(template) {
+  return template.replaceAll("\r\n", "\n").split("\n\n")
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph && !/^(?:#|[-|])/.test(paragraph));
+}
+
 test("scaffold defaults omitted findings and preserves supplied finding v2 objects", async () => {
   const source = extractReportEnvelope(await readReport());
   delete source.created_at;
@@ -161,6 +167,7 @@ test("scaffold CLI requires every revise-draft intake template label and level-t
     return label ? [label] : /^## \S/.test(line) ? [line] : [];
   });
   assert.equal(markers.length, 8);
+  assert.deepEqual(standaloneTemplateGuidance(template), []);
   const lines = (await completeIntakeBody(values)).split("\n");
   const args = await intakeArguments(values);
   const destination = path.join(values.project, "reports/intake/scaffold.md");
@@ -176,40 +183,73 @@ test("scaffold CLI requires every revise-draft intake template label and level-t
   }
 });
 
-test("scaffold CLI rejects retained revise-draft intake template guidance and accepts a cleaned body", async (t) => {
+test("scaffold reporting rejects synthetic sibling intake guidance and accepts a cleaned body", async (t) => {
   const values = await fixture(t);
   const template = await readFile(
     path.join(root, "skills/revise-draft/assets/intake-report-template.md"),
     "utf8",
   );
-  const guidance = template.replaceAll("\r\n", "\n").split("\n\n")
-    .map((paragraph) => paragraph.trim())
-    .filter((paragraph) => paragraph && !/^(?:#|[-|])/.test(paragraph));
-  assert.equal(guidance.length, 2);
-  const inventoryGuidance = guidance.find((paragraph) =>
-    paragraph.startsWith("Count Unicode code points in each decoded file"));
-  assert.ok(inventoryGuidance);
+  const installation = path.join(values.directory, "installation");
+  const setupRoot = path.join(installation, "setup-author-toolkit");
+  const skillRoot = path.join(installation, "revise-draft");
+  await Promise.all([
+    mkdir(setupRoot, { recursive: true }),
+    mkdir(path.join(skillRoot, "assets"), { recursive: true }),
+  ]);
+  await cp(
+    path.join(root, "skills/revise-draft/SKILL.md"),
+    path.join(skillRoot, "SKILL.md"),
+  );
+  const guidance = [
+    "Synthetic inventory author guidance for the rejection path.",
+    "Synthetic language author guidance for the rejection path.",
+  ];
+  const syntheticTemplate = template
+    .replace("## Manuscript inventory\n", `## Manuscript inventory\n\n${guidance[0]}\n`)
+    .replace("## Language coverage\n", `## Language coverage\n\n${guidance[1]}\n`);
+  assert.deepEqual(standaloneTemplateGuidance(syntheticTemplate), guidance);
+  await writeFile(
+    path.join(skillRoot, "assets/intake-report-template.md"),
+    syntheticTemplate,
+    "utf8",
+  );
+  await intakeArguments(values);
   const body = await completeIntakeBody(values);
-  const args = await intakeArguments(values);
   const destination = path.join(values.project, "reports/intake/scaffold.md");
+  const writeOptions = {
+    projectRoot: values.project,
+    manifestPath: path.join(values.project, ".author-toolkit", "project.json"),
+    setupRoot,
+    manifest: values.manifest,
+    destination: "reports/intake/scaffold.md",
+    bodyFile: values.bodyPath,
+    envelopeFile: values.envelopePath,
+    createdAt: "2026-11-15T00:00:00Z",
+    preset: "intake",
+    scopeId: values.manifest.current_scope.scope_id,
+    inputPaths: [],
+  };
 
-  for (const paragraph of guidance) {
-    const heading = paragraph === inventoryGuidance ? "## Manuscript inventory" : "## Language coverage";
+  for (const [heading, paragraph] of [
+    ["## Manuscript inventory", guidance[0]],
+    ["## Language coverage", guidance[1]],
+  ]) {
     await writeFile(
       values.bodyPath,
       body.replace(`${heading}\n`, `${heading}\n\n${paragraph}\n`),
       "utf8",
     );
-    const result = run(args);
-    assert.equal(result.status, 1, `intake body retaining template guidance should fail: ${paragraph}`);
-    assert.match(result.stderr, /revise-draft intake body retains template author guidance/);
-    assert.ok(result.stderr.includes(paragraph), result.stderr);
+    await assert.rejects(writeScaffoldedReport(writeOptions), (error) => {
+      assert.equal(error.code, "ERR_REPORT_SCAFFOLD");
+      assert.match(error.message, /revise-draft intake body retains template author guidance/);
+      assert.ok(error.message.includes(paragraph), error.message);
+      return true;
+    });
     await assert.rejects(readFile(destination, "utf8"), { code: "ENOENT" });
   }
 
   await writeFile(values.bodyPath, body, "utf8");
-  const cleaned = run(args);
-  assert.equal(cleaned.status, 0, cleaned.stderr);
+  await writeScaffoldedReport(writeOptions);
   const markdown = await readFile(destination, "utf8");
   assert.equal(validateMarkdownReport(markdown).valid, true);
   for (const paragraph of guidance) assert.equal(markdown.includes(paragraph), false);
