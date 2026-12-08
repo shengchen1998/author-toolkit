@@ -23,6 +23,19 @@ const REVIEW_HEADINGS = [
   "Disposition",
   "Resulting statement or destination",
 ];
+const INFERRED_HEADINGS = [
+  "Moved assertion ID",
+  "Interpretation",
+  "Evidence paths",
+  "Alternative or uncertainty",
+  "Author decision",
+];
+const UNKNOWN_HEADINGS = [
+  "Moved assertion ID",
+  "Topic",
+  "Current status",
+  "Effect on current-text diagnosis",
+];
 const OBSERVED_SUBSECTIONS = [
   "Premise and current conflict",
   "Principal characters and current choices",
@@ -38,14 +51,21 @@ function baselineError(instancePath, message) {
   return { instancePath, keyword: "draft-baseline", message, params: {} };
 }
 
-function section(lines, heading, errors) {
+function locatedSection(lines, heading, errors) {
   const starts = lines.flatMap((line, index) => line === `## ${heading}` ? [index] : []);
   if (starts.length !== 1) {
     errors.push(baselineError(`/${heading}`, `expected exactly one ## ${heading} heading; found ${starts.length}`));
-    return [];
+    return { lines: [], start: 0 };
   }
   const end = lines.findIndex((line, index) => index > starts[0] && /^## /.test(line));
-  return lines.slice(starts[0] + 1, end === -1 ? lines.length : end);
+  return {
+    lines: lines.slice(starts[0] + 1, end === -1 ? lines.length : end),
+    start: starts[0] + 1,
+  };
+}
+
+function section(lines, heading, errors) {
+  return locatedSection(lines, heading, errors).lines;
 }
 
 function table(lines, heading, headings, errors, aliases = []) {
@@ -73,7 +93,7 @@ function table(lines, heading, headings, errors, aliases = []) {
       errors.push(baselineError(`/${heading}/${index}`, `row must have ${headings.length} columns`));
       continue;
     }
-    rows.push({ cells, index });
+    rows.push({ cells, index, lineIndex: tableIndex + 2 + index });
   }
   return rows;
 }
@@ -103,7 +123,8 @@ function observedSubsections(lines, errors) {
   }
 }
 
-function observedIds(lines, locations, errors) {
+function observedRows(lines) {
+  const rows = [];
   let subsection = false;
   for (const [index, line] of lines.entries()) {
     if (/^### /.test(line)) {
@@ -111,7 +132,13 @@ function observedIds(lines, locations, errors) {
       continue;
     }
     if (!subsection || !line.trim()) continue;
-    const match = line.match(/^- \[(O-\d{3,})\]\s+(\S.*)$/);
+    rows.push({ index, match: line.match(/^- \[(O-\d{3,})\]\s+(\S.*)$/) });
+  }
+  return rows;
+}
+
+function observedIds(lines, locations, errors) {
+  for (const { index, match } of observedRows(lines)) {
     if (!match) {
       errors.push(baselineError(
         `/${OBSERVED}/${index}`,
@@ -161,19 +188,8 @@ export function validateDraftBaseline(markdown) {
   const observed = section(lines, OBSERVED, errors);
   observedSubsections(observed, errors);
   observedIds(observed, locations, errors);
-  destinationIds(section(lines, INFERRED, errors), INFERRED, [
-    "Moved assertion ID",
-    "Interpretation",
-    "Evidence paths",
-    "Alternative or uncertainty",
-    "Author decision",
-  ], locations, errors);
-  destinationIds(section(lines, UNKNOWN, errors), UNKNOWN, [
-    "Moved assertion ID",
-    "Topic",
-    "Current status",
-    "Effect on current-text diagnosis",
-  ], locations, errors);
+  destinationIds(section(lines, INFERRED, errors), INFERRED, INFERRED_HEADINGS, locations, errors);
+  destinationIds(section(lines, UNKNOWN, errors), UNKNOWN, UNKNOWN_HEADINGS, locations, errors);
 
   const reviewRows = table(section(lines, REVIEW, errors), REVIEW, REVIEW_HEADINGS, errors);
   const reviewed = new Map();
@@ -370,6 +386,23 @@ function quotationMatches(source, quotation) {
   return true;
 }
 
+function dataRowIndexes(lines) {
+  const indexes = [];
+  const observed = locatedSection(lines, OBSERVED, []);
+  for (const { index } of observedRows(observed.lines)) indexes.push(observed.start + index);
+
+  const addTableRows = (heading, headings, aliases = []) => {
+    const located = locatedSection(lines, heading, []);
+    for (const { lineIndex } of table(located.lines, heading, headings, [], aliases)) {
+      indexes.push(located.start + lineIndex);
+    }
+  };
+  addTableRows(INFERRED, INFERRED_HEADINGS, [["Source ID", ...INFERRED_HEADINGS.slice(1)]]);
+  addTableRows(UNKNOWN, UNKNOWN_HEADINGS, [["Source ID", ...UNKNOWN_HEADINGS.slice(1)]]);
+  addTableRows(REVIEW, REVIEW_HEADINGS);
+  return indexes.sort((left, right) => left - right);
+}
+
 async function validateProjectCitations(markdown, projectRoot) {
   const manifest = JSON.parse(await readFile(path.join(projectRoot, ".author-toolkit", "project.json"), "utf8"));
   if (!validateManifest(manifest).valid) {
@@ -383,8 +416,9 @@ async function validateProjectCitations(markdown, projectRoot) {
   const sources = new Map();
   const errors = [];
   let citationIndex = 0;
-  for (const [lineIndex, line] of markdown.split(/\r?\n/).entries()) {
-    for (const citation of lineCitations(line)) {
+  const lines = markdown.split(/\r?\n/);
+  for (const lineIndex of dataRowIndexes(lines)) {
+    for (const citation of lineCitations(lines[lineIndex])) {
       const instancePath = `/citations/${citationIndex}`;
       citationIndex += 1;
       const location = `${citation.path}:${citation.selection}`;
