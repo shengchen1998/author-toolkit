@@ -1333,6 +1333,37 @@ test("revise-draft baseline publication uses bounded existing approval and write
   ].map((match) => match[1]);
   assert.deepEqual(deliveredCommands, expectedCommands);
 
+  const operationsCommand = deliveredCommands.find((command) =>
+    command.includes(" --file <setup-skill-root>/../author-project/references/operations.md "),
+  );
+  assert.ok(operationsCommand);
+  const selectedOperationsSections = [...operationsCommand.matchAll(/--section "([^"]+)"/g)]
+    .map((match) => match[1]);
+  const operations = await readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8");
+  const operationSection = (heading) => {
+    assert.ok(selectedOperationsSections.includes(heading), `Baseline publication must select ${heading}`);
+    const section = operations.split(`## ${heading}\n`)[1]?.split("\n## ")[0];
+    assert.ok(section, `Missing operations.md section: ${heading}`);
+    return section;
+  };
+  const setPending = operationSection("Set pending");
+  const completeWrite = operationSection("Complete write");
+  const completeWriteLines = completeWrite.split("\n");
+  for (const command of [
+    "node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>",
+    "node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json",
+  ]) {
+    assert.ok(completeWriteLines.includes(command), `Complete write must include: ${command}`);
+  }
+  assert.match(completeWrite, /The approval remains `approved`, while the receipt supplies execution evidence\./);
+  for (const rule of [
+    "Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated.",
+    "Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists.",
+    "The CLI rejects missing artifact paths.",
+  ]) {
+    assert.ok(setPending.includes(rule), `Set pending must include: ${rule}`);
+  }
+
   const stateReference = "../../revise-fiction/references/state-and-findings.md";
   const projectOperations = "../../author-project/references/operations.md";
   const expectedLinks = [
