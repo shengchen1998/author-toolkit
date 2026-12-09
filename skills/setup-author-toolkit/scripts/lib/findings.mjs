@@ -157,7 +157,7 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
         target.cells[3] = location(finding);
         target.cells[5] = cell(report.path, true);
         lines[target.index] = `| ${target.cells.map((value) => value.trim()).join(" | ")} |`;
-        updated.push(finding.id);
+        if (!updated.includes(finding.id)) updated.push(finding.id);
       } else {
         const insertedRow = insertedRows.get(finding.id);
         if (insertedRow) {

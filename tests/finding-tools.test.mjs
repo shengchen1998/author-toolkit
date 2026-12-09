@@ -277,6 +277,64 @@ test("batch upsert merges a new finding ID introduced by local and synthesis rep
   }
 });
 
+test("batch upsert reports an existing finding ID once when two reports update it", async (t) => {
+  const { directory, report } = await fixture(t);
+  const envelope = extractReportEnvelope(await readFile(report, "utf8"));
+  const finding = envelope.findings[0];
+  assert.equal(finding.id, "STRUCT-001");
+  const local = path.join(directory, "evidence", "local.md");
+  const synthesis = path.join(directory, "evidence", "synthesis.md");
+  await Promise.all([
+    writeFile(local, markdown({
+      ...envelope,
+      report_id: "local-existing-finding",
+      findings: [finding],
+    }), "utf8"),
+    writeFile(synthesis, markdown({
+      ...envelope,
+      report_id: "synthesis-existing-finding",
+      created_at: "2026-01-18T18:00:00Z",
+      findings: [{
+        ...finding,
+        location: { file: "manuscript/chapter-02.md", scope: "passage", quote: "Synthesis location." },
+        recommendation: "Use the synthesis recommendation.",
+      }],
+    }), "utf8"),
+  ]);
+
+  const result = run([
+    "record-findings",
+    "--manifest",
+    path.join(directory, ".author-toolkit", "project.json"),
+    "--report",
+    local,
+    "--report",
+    synthesis,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    inserted: [],
+    updated: ["STRUCT-001"],
+    audit_runs: {
+      inserted: ["evidence/local.md", "evidence/synthesis.md"],
+      updated: [],
+    },
+  });
+  const tracker = await readFile(path.join(directory, "state", "custom-tracker.md"), "utf8");
+  const findingRows = tracker.split("\n").filter((line) => line.startsWith("| STRUCT-001 |"));
+  assert.equal(findingRows.length, 1, tracker);
+  assert.match(
+    findingRows[0],
+    /\| STRUCT-001 \| structure \| story-structure-audit \| `manuscript\/chapter-02\.md`, passage Synthesis location\. \| open \| `evidence\/synthesis\.md` \| 2026-01-17T18:00:00Z \| No author decision recorded\. \|/,
+  );
+  for (const reportPath of ["local", "synthesis"]) {
+    const auditRows = tracker.split("\n").filter((line) =>
+      line.startsWith(`| structure | scope-fixture | \`evidence/${reportPath}.md\` |`)
+    );
+    assert.equal(auditRows.length, 1, tracker);
+  }
+});
+
 test("batch upsert rejects conflicting new identities across reports atomically", async (t) => {
   const { directory, report } = await fixture(t);
   const envelope = extractReportEnvelope(await readFile(report, "utf8"));

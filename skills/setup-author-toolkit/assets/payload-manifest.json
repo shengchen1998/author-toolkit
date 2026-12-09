@@ -196,7 +196,7 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "727c3bfe251d293573831c75c9bdb7df18b71433f529200b0232a1d7d97ebd3f"
+      "sha256": "026e2533b611118d16b2400260e66127384a89a49c293dd84b623109c1f0e70e"
     },
     {
       "path": "scripts/lib/index.mjs",
