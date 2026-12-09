@@ -96,7 +96,7 @@
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "760cd6820f1d6430a2a48f55af2123da234dcb9910f150538cae71174b3e3761"
+      "sha256": "f7a05d714565f3a2bf6aed5d89c467e70e848f0bb7ee58ff4347e2b78e446c4b"
     },
     {
       "path": "assets/setup/existing-project.md",
@@ -196,7 +196,7 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "6617c7f599aeab5f21ab812a6b5c46f8bf4209da6eb6dca56856f29612f8ea0b"
+      "sha256": "727c3bfe251d293573831c75c9bdb7df18b71433f529200b0232a1d7d97ebd3f"
     },
     {
       "path": "scripts/lib/index.mjs",
@@ -292,7 +292,7 @@
     },
     {
       "path": "scripts/lib/terminology.mjs",
-      "sha256": "de3af773b02a95e0503f012ec5b1e2f58d816f079f25644ec0a90864880eec0c"
+      "sha256": "71514b5fccf3929161105a3f20ce5c869f264bbdfbb228b0280446b103f7b3a9"
     },
     {
       "path": "scripts/lib/test-hooks.mjs",
@@ -388,7 +388,7 @@
     },
     {
       "path": "scripts/terminology.mjs",
-      "sha256": "b1ba196237bbe52588114a2a85c01fb906b68d81573f398651a312eba600a123"
+      "sha256": "f05f80e6bdf51b9ac76a63110590124b993381ae9e5c6ca93560770c4f855a40"
     },
     {
       "path": "scripts/validate.mjs",

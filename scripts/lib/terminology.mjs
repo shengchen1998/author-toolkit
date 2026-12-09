@@ -60,6 +60,96 @@ const presetDefinitions = {
     ],
     contractValues: setupContractValues,
   },
+  reporting: {
+    coreTerms: [
+      "operation",
+      "shared project state",
+      "manuscript",
+      "current manuscript",
+      "manuscript inventory",
+      "scope",
+      "current scope",
+      "previous scope",
+      "base scope",
+      "target scope",
+      "full-manuscript scope",
+      "requested pass",
+      "narrowed requested pass",
+      "change set",
+      "request set",
+      "work set",
+      "operation gate",
+      "author gate",
+      "stable operation gate",
+      "current evidence",
+      "reusable evidence",
+      "stale evidence",
+      "whole-report evidence",
+      "coverage unit",
+      "full local coverage unit",
+      "coverage index",
+      "synthesis",
+      "full-target synthesis",
+      "operation coverage",
+      "language coverage",
+      "review coverage",
+      "subcheck",
+      "current-scope review",
+      "full-target current-scope review",
+      "base-scope review",
+      "final review",
+      "review job",
+      "request review",
+      "review brief",
+      "reader-state",
+      "fresh reader",
+      "finding",
+      "finding ID allocation",
+      "finding batch upsert",
+      "audit run",
+      "author decision",
+      "author decision loop",
+      "context-fit check",
+      "confirmation",
+      "approval",
+      "complete write",
+      "execution receipt",
+      "preserved post-write evidence",
+      "unverified approval",
+      "recorded blocker",
+      "Story Bible",
+      "request completion",
+      "current-draft revision convergence",
+      "operation completion",
+      "input version",
+      "skill version",
+      "immutable report",
+      "report scaffold",
+      "living artifact",
+      "pending action",
+      "report stage",
+      "no-edit skip",
+    ],
+    contractValues: [
+      "Scope `status`",
+      "Pending action `status`",
+      "Finding tracker `Status`",
+      "Approval `Status`",
+      "Coverage `coverage` and `synthesis_coverage`",
+      "Coverage unit `kind`",
+      "Review job `mode`",
+      "Review `perspective`",
+      "Review job `status`",
+      "Review unit `status`",
+      "Creation context `version_type` and report input `version_type`",
+      "Manuscript file `action`",
+      "Finding `severity`",
+      "Finding `location.scope`",
+      "Finding `confidence`",
+      "Report `engine.name`",
+    ],
+    writingRules: true,
+  },
 };
 
 function selectedSections(text, requested) {
@@ -68,7 +158,7 @@ function selectedSections(text, requested) {
 
 function selectedPreset(text, name) {
   const preset = presetDefinitions[name];
-  return [
+  const presetSections = [
     ["Core terms", preset.coreTerms.map((term) => `\`${term}\``)],
     ["Contract values", preset.contractValues],
   ].map(([sectionName, keys]) => {
@@ -91,6 +181,9 @@ function selectedPreset(text, name) {
     }
     return selected.join("\n").replace(/\n{3,}/g, "\n\n");
   });
+  return preset.writingRules
+    ? [...selectedSections(text, ["Writing rules"]), ...presetSections]
+    : presetSections;
 }
 
 export async function readTerminology({ terminologyPath, preset, sections = [] }) {
