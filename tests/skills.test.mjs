@@ -502,8 +502,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /use the third cell for the supporting evidence and its path-and-line citation and the fifth cell only for the complete replacement assertion text/);
   assert.match(sourceFidelityContract, /append the supporting citation to the final Observed bullet in the main drafting flow/);
   for (const example of [
-    "`| O-002 | She returned at 17:00. | \\`manuscript/1.md:5\\` records 18:00. | revise | She returned at 18:00. |`",
-    "`- [O-002] She returned at 18:00. (\\`manuscript/1.md:5\\`)`",
+    "``| O-002 | She returned at 17:00. | `manuscript/1.md:5` records 18:00. | revise | She returned at 18:00. |``",
+    "``- [O-002] She returned at 18:00. (`manuscript/1.md:5`)``",
   ]) {
     assert.ok(sourceFidelityContract.includes(example), `Missing revise handoff example: ${example}`);
   }
