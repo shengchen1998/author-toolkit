@@ -804,6 +804,14 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.match(findingRecords, /record-findings/);
   assert.match(findingRecords, /Audit runs/);
   assert.doesNotMatch(trackerAndApprovals, /next-finding-id|record-findings|Audit runs/);
+  assert.match(trackerAndApprovals, /append one row to the `## Approvals` table in the tracker registered through `paths\.audit_tracker`/);
+  assert.match(trackerAndApprovals, /there is no `record-approval` CLI/);
+  assert.match(trackerAndApprovals, /record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly/);
+  assert.ok(trackerAndApprovals.includes("| EDIT-001 | edit | draft-baseline | scope-001 | `draft-baseline.md` | approved | Author approved the exact baseline publication; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |"));
+  assert.ok(trackerAndApprovals.includes("escape a literal `|` as `\\|`"));
+  assert.match(trackerAndApprovals, /one more backtick than the path's longest backtick run/);
+  assert.match(trackerAndApprovals, /When a path starts or ends with a backtick, pad both inner edges of the code span with one space\./);
+  assert.match(trackerAndApprovals, /An edit approval remains `approved` after its batch runs\. Its post-write execution receipt proves completion/);
   for (const operation of ["next-finding-id", "record-findings"]) {
     const route = routes.split("\n").find((line) => line.startsWith(`| \`${operation}\` |`));
     assert.ok(route);
@@ -1309,19 +1317,58 @@ test("revise-draft baseline publication uses bounded existing approval and write
     .split("## Baseline publication after confirmation\n")[1]
     ?.split("\n## ")[0];
   assert.ok(publicationRoute);
+  const sameInvocationContinuation = publicationRoute
+    .split("### Same-invocation continuation\n")[1]
+    ?.split("\n### New invocation\n")[0];
+  const newInvocation = publicationRoute
+    .split("### New invocation\n")[1]
+    ?.split("\n### Both publication routes\n")[0];
+  const bothPublicationRoutes = publicationRoute.split("### Both publication routes\n")[1];
+  assert.ok(sameInvocationContinuation);
+  assert.ok(newInvocation);
+  assert.ok(bothPublicationRoutes);
   assert.match(draft, /When continuing after baseline content confirmation in the same activation, a new session, or a resumed gate, follow \[Baseline publication after confirmation\]\(references\/stage-gates\.md#baseline-publication-after-confirmation\)/);
   assert.match(draft, /Stop first at its separate exact `edit` approval gate/);
   assert.match(draft, /baseline content confirmation alone does not authorize `record-backup` or `complete-write`/);
   assert.match(publicationRoute, /use this bounded publication route instead of the general whole-reference rule for noncontiguous ranges/);
-  assert.match(publicationRoute, /Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:/);
   assert.match(publicationRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
   assert.match(publicationRoute, /omit it for `read-operations\.md`/);
   assert.match(publicationRoute, /Within one invocation, a preamble or named section already read completely and known to be unchanged/);
+  assert.match(publicationRoute, /only when that activation completed the preceding draft-baseline reading routes and those complete preambles and sections remain unchanged/);
+  assert.match(publicationRoute, /Restarting `\/revise-draft` or resuming in a new session is a new invocation/);
+  assert.match(publicationRoute, /Without those complete earlier reads in the current activation, follow \*\*New invocation\*\* rather than incremental reuse/);
   assert.match(publicationRoute, /This reuse does not cross invocations/);
   assert.match(publicationRoute, /This route is the complete baseline-publication callee contract/);
   assert.match(publicationRoute, /excludes the `author-project` and `revise-fiction` entry `SKILL\.md` files/);
   assert.doesNotMatch(publicationRoute, /once in full|writes\.mjs (?:record-backup|complete-write)/);
 
+  const sameInvocationCommands = [
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Tracker and approvals\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Backup and creation commit\" --section \"Complete write\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\"",
+  ];
+  const deliveredSameInvocationCommands = [
+    ...sameInvocationContinuation.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
+  ].map((match) => match[1]);
+  assert.deepEqual(deliveredSameInvocationCommands, sameInvocationCommands);
+  assert.match(sameInvocationContinuation, /For a same-invocation continuation, run only these three incremental extraction commands in parallel/);
+  assert.doesNotMatch(sameInvocationContinuation, /--preamble|read-operations\.md|Digest/);
+  for (const section of [
+    "Operation routing",
+    "Author confirmation and revision history",
+    "Paths and manifest identity",
+    "Shared scope and evidence",
+    "Set pending",
+    "Task-based reading",
+    "Author decision loop",
+    "Author approvals",
+    "Scope and input currency",
+    "Pending actions and session writes",
+  ]) {
+    assert.ok(!sameInvocationContinuation.includes(`"${section}"`), `Same-invocation continuation rereads ${section}`);
+  }
+
+  assert.match(newInvocation, /Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:/);
   const expectedCommands = [
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"Operation routing\" --section \"Author confirmation and revision history\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --preamble --section \"Paths and manifest identity\" --section \"Shared scope and evidence\" --section \"Tracker and approvals\" --section \"Set pending\" --section \"Backup and creation commit\" --section \"Complete write\"",
@@ -1329,7 +1376,7 @@ test("revise-draft baseline publication uses bounded existing approval and write
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section \"Task-based reading\" --section \"Author decision loop\" --section \"Author approvals\" --section \"Scope and input currency\" --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\" --section \"Pending actions and session writes\"",
   ];
   const deliveredCommands = [
-    ...publicationRoute.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
+    ...newInvocation.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
   ].map((match) => match[1]);
   assert.deepEqual(deliveredCommands, expectedCommands);
 
