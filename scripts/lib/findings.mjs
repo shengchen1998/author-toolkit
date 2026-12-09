@@ -137,6 +137,7 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
   const inserted = [];
   const updated = [];
   const rows = [];
+  const insertedRows = new Map();
   for (const report of reports) {
     for (const finding of report.envelope.findings) {
       const old = existing.find((candidate) => candidate.id === finding.id);
@@ -156,19 +157,28 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
         target.cells[3] = location(finding);
         target.cells[5] = cell(report.path, true);
         lines[target.index] = `| ${target.cells.map((value) => value.trim()).join(" | ")} |`;
-        updated.push(finding.id);
+        if (!updated.includes(finding.id)) updated.push(finding.id);
       } else {
-        rows.push(`| ${[
-          finding.id,
-          report.envelope.stage,
-          finding.audit,
-          location(finding),
-          "open",
-          cell(report.path, true),
-          report.envelope.created_at,
-          "No author decision recorded.",
-        ].join(" | ")} |`);
-        inserted.push(finding.id);
+        const insertedRow = insertedRows.get(finding.id);
+        if (insertedRow) {
+          insertedRow.cells[3] = location(finding);
+          insertedRow.cells[5] = cell(report.path, true);
+          rows[insertedRow.index] = `| ${insertedRow.cells.join(" | ")} |`;
+        } else {
+          const cells = [
+            finding.id,
+            report.envelope.stage,
+            finding.audit,
+            location(finding),
+            "open",
+            cell(report.path, true),
+            report.envelope.created_at,
+            "No author decision recorded.",
+          ];
+          insertedRows.set(finding.id, { index: rows.length, cells });
+          rows.push(`| ${cells.join(" | ")} |`);
+          inserted.push(finding.id);
+        }
       }
     }
   }

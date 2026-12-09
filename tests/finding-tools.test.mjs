@@ -218,6 +218,158 @@ test("batch upsert inserts new IDs with escaped Chinese paths", async (t) => {
   assert.match(tracker, /`passage 引用 \| 内容`/);
 });
 
+test("batch upsert merges a new finding ID introduced by local and synthesis reports", async (t) => {
+  const { directory, report } = await fixture(t);
+  const envelope = extractReportEnvelope(await readFile(report, "utf8"));
+  const finding = { ...envelope.findings[0], id: "STANDARD-777" };
+  const localEnvelope = {
+    ...envelope,
+    report_id: "local-shared-finding",
+    findings: [finding],
+  };
+  const synthesisEnvelope = {
+    ...envelope,
+    report_id: "synthesis-shared-finding",
+    created_at: "2026-01-18T18:00:00Z",
+    findings: [{
+      ...finding,
+      location: { file: "manuscript/chapter-02.md", scope: "passage", quote: "Synthesis location." },
+      recommendation: "Use the synthesis recommendation.",
+    }],
+  };
+  const local = path.join(directory, "evidence", "local.md");
+  const synthesis = path.join(directory, "evidence", "synthesis.md");
+  await Promise.all([
+    writeFile(local, markdown(localEnvelope), "utf8"),
+    writeFile(synthesis, markdown(synthesisEnvelope), "utf8"),
+  ]);
+
+  const result = run([
+    "record-findings",
+    "--manifest",
+    path.join(directory, ".author-toolkit", "project.json"),
+    "--report",
+    local,
+    "--report",
+    synthesis,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    inserted: ["STANDARD-777"],
+    updated: [],
+    audit_runs: {
+      inserted: ["evidence/local.md", "evidence/synthesis.md"],
+      updated: [],
+    },
+  });
+  const tracker = await readFile(path.join(directory, "state", "custom-tracker.md"), "utf8");
+  const findingRows = tracker.split("\n").filter((line) => line.startsWith("| STANDARD-777 |"));
+  assert.equal(findingRows.length, 1, tracker);
+  assert.match(
+    findingRows[0],
+    /\| STANDARD-777 \| structure \| story-structure-audit \| `manuscript\/chapter-02\.md`, passage Synthesis location\. \| open \| `evidence\/synthesis\.md` \| 2026-01-17T18:00:00Z \| No author decision recorded\. \|/,
+  );
+  for (const reportPath of ["local", "synthesis"]) {
+    const auditRows = tracker.split("\n").filter((line) =>
+      line.startsWith(`| structure | scope-fixture | \`evidence/${reportPath}.md\` |`)
+    );
+    assert.equal(auditRows.length, 1, tracker);
+  }
+});
+
+test("batch upsert reports an existing finding ID once when two reports update it", async (t) => {
+  const { directory, report } = await fixture(t);
+  const envelope = extractReportEnvelope(await readFile(report, "utf8"));
+  const finding = envelope.findings[0];
+  assert.equal(finding.id, "STRUCT-001");
+  const local = path.join(directory, "evidence", "local.md");
+  const synthesis = path.join(directory, "evidence", "synthesis.md");
+  await Promise.all([
+    writeFile(local, markdown({
+      ...envelope,
+      report_id: "local-existing-finding",
+      findings: [finding],
+    }), "utf8"),
+    writeFile(synthesis, markdown({
+      ...envelope,
+      report_id: "synthesis-existing-finding",
+      created_at: "2026-01-18T18:00:00Z",
+      findings: [{
+        ...finding,
+        location: { file: "manuscript/chapter-02.md", scope: "passage", quote: "Synthesis location." },
+        recommendation: "Use the synthesis recommendation.",
+      }],
+    }), "utf8"),
+  ]);
+
+  const result = run([
+    "record-findings",
+    "--manifest",
+    path.join(directory, ".author-toolkit", "project.json"),
+    "--report",
+    local,
+    "--report",
+    synthesis,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    inserted: [],
+    updated: ["STRUCT-001"],
+    audit_runs: {
+      inserted: ["evidence/local.md", "evidence/synthesis.md"],
+      updated: [],
+    },
+  });
+  const tracker = await readFile(path.join(directory, "state", "custom-tracker.md"), "utf8");
+  const findingRows = tracker.split("\n").filter((line) => line.startsWith("| STRUCT-001 |"));
+  assert.equal(findingRows.length, 1, tracker);
+  assert.match(
+    findingRows[0],
+    /\| STRUCT-001 \| structure \| story-structure-audit \| `manuscript\/chapter-02\.md`, passage Synthesis location\. \| open \| `evidence\/synthesis\.md` \| 2026-01-17T18:00:00Z \| No author decision recorded\. \|/,
+  );
+  for (const reportPath of ["local", "synthesis"]) {
+    const auditRows = tracker.split("\n").filter((line) =>
+      line.startsWith(`| structure | scope-fixture | \`evidence/${reportPath}.md\` |`)
+    );
+    assert.equal(auditRows.length, 1, tracker);
+  }
+});
+
+test("batch upsert rejects conflicting new identities across reports atomically", async (t) => {
+  const { directory, report } = await fixture(t);
+  const envelope = extractReportEnvelope(await readFile(report, "utf8"));
+  const finding = { ...envelope.findings[0], id: "STANDARD-778" };
+  const local = path.join(directory, "evidence", "local.md");
+  const synthesis = path.join(directory, "evidence", "synthesis.md");
+  await Promise.all([
+    writeFile(local, markdown({
+      ...envelope,
+      report_id: "local-conflicting-finding",
+      findings: [finding],
+    }), "utf8"),
+    writeFile(synthesis, markdown({
+      ...envelope,
+      report_id: "synthesis-conflicting-finding",
+      findings: [{ ...finding, issue: "A different issue in the synthesis." }],
+    }), "utf8"),
+  ]);
+  const trackerFile = path.join(directory, "state", "custom-tracker.md");
+  const before = await readFile(trackerFile, "utf8");
+
+  const result = run([
+    "record-findings",
+    "--manifest",
+    path.join(directory, ".author-toolkit", "project.json"),
+    "--report",
+    local,
+    "--report",
+    synthesis,
+  ]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /conflicting finding identity: STANDARD-778/);
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+});
+
 test("record-findings indexes a clean report without inventing finding rows", async (t) => {
   const { directory, report } = await fixture(t);
   const envelope = extractReportEnvelope(await readFile(report, "utf8"));

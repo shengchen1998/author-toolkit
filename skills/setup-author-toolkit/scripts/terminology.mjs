@@ -21,13 +21,15 @@ function usage() {
   node scripts/terminology.mjs --section NAME [--section NAME]...
   node scripts/terminology.mjs --preset setup
   node scripts/terminology.mjs --preset setup-report
+  node scripts/terminology.mjs --preset reporting
 
 Print selected level-two sections from the installed controlled workflow
 terminology, in document order, or select preset rows from Core terms and
 Contract values. The setup preset covers setup procedures; setup-report keeps
-only reporting and entry-routing rows. Each section includes its heading and
-ends before the next level-two heading. This helper writes nothing and does not
-inspect project state.`);
+only setup report interpretation and entry-routing rows. The reporting preset
+keeps complete Writing rules and report-related rows. Each section includes
+its heading and ends before the next level-two heading.
+This helper writes nothing and does not inspect project state.`);
 }
 
 function options(args) {
@@ -42,7 +44,7 @@ function options(args) {
       if (!name || name.startsWith("--")) {
         throw argumentError("--preset requires a name");
       }
-      if (!["setup", "setup-report"].includes(name)) {
+      if (!["setup", "setup-report", "reporting"].includes(name)) {
         throw argumentError(`unknown terminology preset: ${name}`);
       }
       preset = name;

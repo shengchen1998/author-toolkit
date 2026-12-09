@@ -77,6 +77,120 @@ test("prints only reporting and routing rows with the setup-report preset", () =
   assert.equal(contracts.split("\n").filter((line) => line.startsWith("| ")).length - 2, 6);
 });
 
+test("reporting preset keeps complete writing rules and only report rows in document order", () => {
+  const result = run(["--preset", "reporting"]);
+  assert.equal(result.status, 0, result.stderr);
+  const writingRules = run(["--section", "Writing rules"]);
+  assert.equal(writingRules.status, 0, writingRules.stderr);
+  const coreStart = result.stdout.indexOf("## Core terms\n");
+  const contractStart = result.stdout.indexOf("## Contract values\n");
+  assert.ok(coreStart > 0);
+  assert.ok(contractStart > coreStart);
+  assert.equal(result.stdout.slice(0, coreStart).trimEnd(), writingRules.stdout.trimEnd());
+  assert.doesNotMatch(result.stdout, /## Operation identifiers/);
+
+  const core = result.stdout.slice(coreStart, contractStart);
+  const contracts = result.stdout.slice(contractStart);
+  const coreKeys = core.split("\n")
+    .filter((line) => line.startsWith("| `"))
+    .map((line) => line.split("|")[1].trim().replaceAll("`", ""));
+  assert.deepEqual(coreKeys, [
+    "operation",
+    "shared project state",
+    "manuscript",
+    "current manuscript",
+    "manuscript inventory",
+    "scope",
+    "current scope",
+    "previous scope",
+    "base scope",
+    "target scope",
+    "full-manuscript scope",
+    "requested pass",
+    "narrowed requested pass",
+    "change set",
+    "request set",
+    "work set",
+    "operation gate",
+    "author gate",
+    "stable operation gate",
+    "current evidence",
+    "reusable evidence",
+    "stale evidence",
+    "whole-report evidence",
+    "coverage unit",
+    "full local coverage unit",
+    "coverage index",
+    "synthesis",
+    "full-target synthesis",
+    "operation coverage",
+    "language coverage",
+    "review coverage",
+    "subcheck",
+    "current-scope review",
+    "full-target current-scope review",
+    "base-scope review",
+    "final review",
+    "review job",
+    "request review",
+    "review brief",
+    "reader-state",
+    "fresh reader",
+    "finding",
+    "finding ID allocation",
+    "finding batch upsert",
+    "audit run",
+    "author decision",
+    "author decision loop",
+    "context-fit check",
+    "confirmation",
+    "approval",
+    "complete write",
+    "execution receipt",
+    "preserved post-write evidence",
+    "unverified approval",
+    "recorded blocker",
+    "request completion",
+    "current-draft revision convergence",
+    "operation completion",
+    "Story Bible",
+    "input version",
+    "skill version",
+    "immutable report",
+    "report scaffold",
+    "living artifact",
+    "pending action",
+    "report stage",
+    "no-edit skip",
+  ]);
+  assert.equal(new Set(coreKeys).size, coreKeys.length);
+
+  const contractKeys = contracts.split("\n")
+    .filter((line) => line.startsWith("| "))
+    .slice(2)
+    .map((line) => line.split("|")[1].trim().replaceAll("`", ""));
+  assert.deepEqual(contractKeys, [
+    "Scope status",
+    "Pending action status",
+    "Finding tracker Status",
+    "Approval Status",
+    "Coverage coverage and synthesis_coverage",
+    "Coverage unit kind",
+    "Review job mode",
+    "Review perspective",
+    "Review job status",
+    "Review unit status",
+    "Creation context version_type and report input version_type",
+    "Manuscript file action",
+    "Finding severity",
+    "Finding location.scope",
+    "Finding confidence",
+    "Report engine.name",
+  ]);
+  assert.equal(new Set(contractKeys).size, contractKeys.length);
+  assert.doesNotMatch(result.stdout, /`installation status`|`creation batch`|`execution recovery audit`|`navigation cache`/);
+});
+
 test("rejects unknown sections and invalid arguments", () => {
   const unknown = run(["--section", "Core terms", "--section", "Missing"]);
   assert.equal(unknown.status, 1);
@@ -93,6 +207,7 @@ test("rejects unknown sections and invalid arguments", () => {
     ["--preset", "setup", "--preset", "setup"],
     ["--preset", "setup", "--section", "Core terms"],
     ["--section", "Core terms", "--preset", "setup"],
+    ["--preset", "reporting", "--section", "Core terms"],
   ]) {
     const result = run(args);
     assert.equal(result.status, 2, args.join(" "));
@@ -106,5 +221,8 @@ test("exposes help without reading terminology", () => {
   assert.match(result.stdout, /--section NAME/);
   assert.match(result.stdout, /--preset setup/);
   assert.match(result.stdout, /--preset setup-report/);
+  assert.match(result.stdout, /--preset reporting/);
+  assert.match(result.stdout, /setup report interpretation/);
+  assert.match(result.stdout, /complete Writing rules/);
   assert.match(result.stdout, /writes nothing/);
 });
