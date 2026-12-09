@@ -1597,12 +1597,20 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     assert.ok(!sameInvocationCommandText.includes(`"${section}"`), `Diagnostics continuation rereads ${section}`);
   }
 
-  assert.match(bothRoutes, /Keep every extraction from these four references within the selected preambles and sections/);
+  assert.match(bothRoutes, /Keep every extraction from these four shared-state references within the selected preambles and sections/);
   assert.match(bothRoutes, /complete Diagnostics shared-state callee contract/);
   assert.match(bothRoutes, /excludes the `author-project` and `revise-fiction` entry `SKILL\.md` files/);
-  assert.match(bothRoutes, /complete \[fiction-workshop skill\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\)/);
+  const expectedEditorialCommands = [
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../fiction-workshop/SKILL.md --preamble --section \"Session Continuity\" --section \"Editorial Personas\" --section \"Stopping Points\" --section \"Finding Format\"",
+  ];
+  assert.deepEqual(literalCommands(bothRoutes), expectedEditorialCommands);
+  assert.match(bothRoutes, /Diagnostics editorial entry-file exception/);
+  assert.match(bothRoutes, /reads only the preamble and four named sections of \[fiction-workshop `SKILL\.md`\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\), not the complete entry file/);
+  assert.doesNotMatch(bothRoutes, /read the complete \[fiction-workshop skill\]/);
   assert.match(bothRoutes, /complete \[developmental editing reference\]\(\.\.\/\.\.\/fiction-workshop\/references\/developmental-editing\.md\)/);
   assert.match(bothRoutes, /apply the current-draft scene and chapter limits above instead of its act-level, percentage-timing, or completed-ending checks/);
+  assert.match(bothRoutes, /The selected `Finding Format` section retains the callee's existing responsibility to load `<setup-skill-root>\/assets\/references\/workflow-reporting\.md` when its workflow trigger applies/);
+  assert.match(bothRoutes, /the caller does not load that reference separately/);
   let previousStep = -1;
   for (const step of [
     "For diagnosis-only entry, apply [Direct entry and skips]",
@@ -1653,7 +1661,7 @@ test("revise-draft literal reading routes and exact-heading pointers execute thr
   const setupCommands = literalCommands(setup);
   const draftCommands = literalCommands(draftGates);
   assert.equal(setupCommands.length, 1);
-  assert.equal(draftCommands.length, 21);
+  assert.equal(draftCommands.length, 22);
 
   for (const command of [...setupCommands, ...draftCommands]) {
     const tokens = [...command.matchAll(/"([^"]*)"|(\S+)/g)]
