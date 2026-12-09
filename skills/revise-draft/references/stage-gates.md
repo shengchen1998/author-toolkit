@@ -55,9 +55,9 @@ Keep every extraction from these four references within the selected preambles a
 
 After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges. Resolve every relative reference and template path below from the installed `revise-draft/references` directory containing this `stage-gates.md`. Run `node <setup-skill-root>/scripts/markdown-sections.mjs --file <resolved-path> [--preamble] [--section <exact-heading>]...` once per reference below instead of heading searches and line-range calculations. Pass each named section's exact target heading text as a `--section` value; the CLI returns selected sections in document order through the next heading of the same or a higher level. Include `--preamble` for `stage-gates.md`, `operations.md`, and `state-and-findings.md` to read from the first line through the content before the first level-two heading; omit it for `read-operations.md`. The opening project-operation rules link identifies the `operations.md` preamble rather than another section argument.
 
-Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route. A later author-confirmation turn in the same `/revise-draft` activation is a same-invocation continuation only when that activation completed the before-confirmation route; restarting `/revise-draft` or resuming in a new session is a new invocation. Without that complete before-confirmation route in the current activation, follow [New invocation](#new-invocation) rather than incremental reuse. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation.
+Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route. A later author-confirmation turn in the same `/revise-draft` activation is a same-invocation continuation only when that activation completed the before-confirmation route; restarting `/revise-draft` or resuming in a new session is a new invocation. Without that complete before-confirmation route in the current activation, follow [First-scope new invocation](#first-scope-new-invocation) rather than incremental reuse. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation.
 
-### Same-invocation continuation
+### First-scope same-invocation continuation
 
 For a same-invocation continuation from the before-confirmation route, run only these three incremental extraction commands in parallel; reuse the earlier complete, unchanged preambles and sections, including `Digest`, without another extraction call:
 
@@ -67,7 +67,7 @@ For a same-invocation continuation from the before-confirmation route, run only 
 
 After these extractions, follow [Both routes](#both-routes): read the complete intake report and draft baseline templates, then complete the shared confirmation, reporting, validation, and stopping steps.
 
-### New invocation
+### First-scope new invocation
 
 Read exactly these selections for a new invocation, using parallel calls for the four files:
 
@@ -124,9 +124,9 @@ Record only completed author confirmations and revisions here, including the app
 
 After the author explicitly confirms baseline content under [Author confirmation and revision history](#author-confirmation-and-revision-history), use this bounded publication route instead of the general whole-reference rule for noncontiguous ranges. [Operation routing](#operation-routing) keeps the write under `draft-baseline`. Resolve every relative reference below from the installed `revise-draft/references` directory containing this `stage-gates.md`. Run `node <setup-skill-root>/scripts/markdown-sections.mjs --file <resolved-path> [--preamble] [--section <exact-heading>]...` with the exact selections below instead of heading searches and line-range calculations. Pass each named section's exact target heading text as a `--section` value; the CLI returns selected sections in document order through the next heading of the same or a higher level. Include `--preamble` for `stage-gates.md`, `operations.md`, and `state-and-findings.md` to read from the first line through the content before the first level-two heading; omit it for `read-operations.md`. The `operations.md` preamble supplies the opening project-operation rules.
 
-Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in this publication route. A later baseline-confirmation turn in the same `/revise-draft` activation is a same-invocation continuation only when that activation completed the preceding draft-baseline reading routes and those complete preambles and sections remain unchanged. Restarting `/revise-draft` or resuming in a new session is a new invocation. Without those complete earlier reads in the current activation, follow **New invocation** rather than incremental reuse. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, proposal, scope, or input verification, or runtime CLI validation.
+Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in this publication route. A later baseline-confirmation turn in the same `/revise-draft` activation is a same-invocation continuation only when that activation completed the preceding draft-baseline reading routes and those complete preambles and sections remain unchanged. Restarting `/revise-draft` or resuming in a new session is a new invocation. Without those complete earlier reads in the current activation, follow **Baseline-publication new invocation** rather than incremental reuse. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, proposal, scope, or input verification, or runtime CLI validation.
 
-### Same-invocation continuation
+### Baseline-publication same-invocation continuation
 
 For a same-invocation continuation, run only these three incremental extraction commands in parallel for approval recording, backup and write verification, and dependent-evidence updates; reuse every earlier complete, unchanged preamble and section without another extraction call:
 
@@ -134,7 +134,7 @@ For a same-invocation continuation, run only these three incremental extraction 
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section "Backup and creation commit" --section "Complete write"`
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section "Stale propagation" --section "Evidence reuse across skills" --section "Coverage units and synthesis"`
 
-### New invocation
+### Baseline-publication new invocation
 
 Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:
 
@@ -157,7 +157,7 @@ Apply [Stale propagation](../../revise-fiction/references/state-and-findings.md#
 
 **Inputs:** Current manuscript, draft-baseline, and scope.
 
-**Work:** Run `fiction-workshop` Developmental Editor for scene-level and local chapter diagnosis. Examine scene goal/conflict/outcome, causality, chapter function, information release, local pacing, transitions, and current climactic turns. Exclude act-level landmark placement, percentage timing, full-book ending completeness, and missing future beats. Never force the current last chapter into a climax or resolution role. Persist full local coverage units for independently covered chapters and record their dependencies for later incremental reuse.
+**Work:** Run `fiction-workshop` Developmental Editor for scene-level and local chapter diagnosis. Examine scene goal/conflict/outcome, causality, chapter function, information release, local pacing, transitions, and current climactic turns. Exclude act-level landmark placement, percentage timing, full-book ending completeness, and missing future beats. Never force the current last chapter into a climax or resolution role. Persist full local coverage units for independently covered chapters and record their dependencies for later incremental reuse. Register the decided coverage through [Coverage index](../../author-project/references/operations.md#coverage-index), and refresh the disposable decision summary after relevant tracker changes through [Review brief](../../author-project/references/operations.md#review-brief).
 
 **Gate:** Every selected chapter has local narrative coverage, findings reference existing text, assumptions and local structural risks are disclosed, and all findings have tracker decisions. A requested pass intended to establish current-draft revision convergence has full local coverage units for every target-scope chapter and a full-target synthesis. Unwritten future material remains an open question rather than a defect.
 
