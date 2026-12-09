@@ -1492,10 +1492,13 @@ test("revise-draft baseline publication uses bounded existing approval and write
 });
 
 test("revise-draft diagnostics bounds new invocations and same-invocation reuse", async () => {
-  const draftGates = await readFile(
-    path.join(root, "skills/revise-draft/references/stage-gates.md"),
-    "utf8",
-  );
+  const [draft, draftGates] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+  ]);
+  const laterRuns = draft
+    .split("   On later runs,")[1]
+    ?.split("\n5. Record the operation")[0];
   const diagnostics = draftGates.split("## 3. Diagnostics\n")[1]?.split("\n## 4. Characters")[0];
   const routeIntroduction = diagnostics
     ?.split("### Diagnostics reading route\n")[1]
@@ -1507,11 +1510,22 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     ?.split("### Diagnostics new invocation\n")[1]
     ?.split("\n### Both diagnostics routes")[0];
   const bothRoutes = diagnostics?.split("### Both diagnostics routes\n")[1];
+  assert.ok(laterRuns);
   assert.ok(diagnostics);
   assert.ok(routeIntroduction);
   assert.ok(sameInvocation);
   assert.ok(newInvocation);
   assert.ok(bothRoutes);
+
+  const diagnosticsTrigger = laterRuns.indexOf("When the author selects `diagnostics`");
+  const directRoute = laterRuns.indexOf("[Diagnostics reading route](references/stage-gates.md#diagnostics-reading-route)");
+  const genericSectionRead = laterRuns.indexOf("read only the relevant section in the same gates");
+  assert.ok(diagnosticsTrigger >= 0, "Missing author-selected Diagnostics branch");
+  assert.ok(directRoute > diagnosticsTrigger, "Diagnostics must point directly to its reading route");
+  assert.ok(genericSectionRead > directRoute, "Other operations must retain the generic relevant-section route");
+  const diagnosticsEntry = laterRuns.slice(diagnosticsTrigger, genericSectionRead);
+  assert.match(diagnosticsEntry, /same-invocation continuation or new invocation/);
+  assert.doesNotMatch(laterRuns.slice(0, directRoute), /read only the relevant section/);
 
   assert.match(routeIntroduction, /For `diagnostics`, use this bounded reading route instead of the general whole-reference rule for noncontiguous ranges/);
   assert.match(routeIntroduction, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
@@ -1536,7 +1550,8 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section \"Task-based reading\" --section \"Report envelope\" --section \"Finding identity across reruns\" --section \"Review brief and decision reuse\" --section \"Living tracker\" --section \"Author decision loop\" --section \"Scope and input currency\" --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\" --section \"Current-draft revision convergence\" --section \"Pending actions and session writes\"",
   ];
   assert.match(newInvocation, /Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:/);
-  assert.deepEqual(literalCommands(newInvocation), expectedNewCommands);
+  const deliveredNewInvocationCommands = literalCommands(newInvocation);
+  assert.deepEqual(deliveredNewInvocationCommands, expectedNewCommands);
 
   const expectedSameInvocationCommands = [
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"3. Diagnostics\" --section \"Direct entry and skips\" --section \"Strategy switching and evidence reuse\" --section \"Current-draft revision convergence and reports\"",
@@ -1548,6 +1563,18 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(sameInvocation, /reuse every earlier complete, unchanged path\+preamble or path\+section selection, including `Digest`, without another extraction call/);
   assert.match(sameInvocation, /After these extractions, follow \[Both diagnostics routes\]\(#both-diagnostics-routes\)/);
   assert.deepEqual(deliveredSameInvocationCommands, expectedSameInvocationCommands);
+  for (const [label, commands] of [
+    ["new invocation", deliveredNewInvocationCommands],
+    ["same-invocation continuation", deliveredSameInvocationCommands],
+  ]) {
+    const stageGateCommands = commands.filter((command) => command.includes("/revise-draft/references/stage-gates.md"));
+    assert.equal(stageGateCommands.length, 1, `${label} must have one combined stage-gates extraction`);
+    assert.equal(
+      stageGateCommands[0].match(/--section "3\. Diagnostics"/g)?.length,
+      1,
+      `${label} must read 3. Diagnostics exactly once`,
+    );
+  }
   const sameInvocationCommandText = deliveredSameInvocationCommands.join("\n");
   assert.doesNotMatch(sameInvocationCommandText, /--preamble|read-operations\.md|"Digest"/);
   for (const section of [
