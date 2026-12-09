@@ -179,6 +179,8 @@ Both forms reread the manifest after acquiring the shared lock and stop on a con
 
 The CLI reads the manifest internally immediately before each write. Use `node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--artifact <path>...]`. Status is `in_progress`, `awaiting_author`, or `blocked`; reason is always nonempty and identifies the decision, interruption, or dependency. Preserve `current_scope` and all historical records. The command removes duplicate artifact paths while preserving first occurrence, retains at most eight inline in `pending_action.artifacts`, and writes the complete list to `.author-toolkit/pending-artifacts.json` when longer. The index matches the pending operation, scope ID, pending timestamp, and top-level manifest timestamp, and `pending_action.artifact_index` points to it. Shorter lists stay inline without an index. Set both `pending_action.updated_at` and top-level `updated_at` to the same current UTC timestamp; validate both files through the installed validator. An interrupted two-file update requires reconciliation before relying on either file. The command always emits JSON without a `--json` option.
 
+Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated. Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists. The CLI rejects missing artifact paths.
+
 The index is the current pending action's living artifact index, not a history of completed operations. A subsequent pending action replaces it only as part of that state update. Preserve reports, sessions, batches, and other historical evidence at their original paths. An existing long inline list without `artifact_index` remains valid until an author-requested pending-action update; never migrate it as part of setup or read-only work.
 
 `pending_action` describes requested or interrupted work, not linear operation progress. Do not mark an operation complete, choose a following operation, or resume a write because another skill was invoked. The calling strategy supplies each explicit transition. If a write fails after the manifest was read, reread before retrying.
@@ -216,7 +218,14 @@ The command validates every approved path, action, input and output hash, conten
 
 The command generates evidence and its receipt in the same invocation, with `completed_at` from its completion timestamp. It does not compare historical receipt outputs with current manuscript after later edits. A failed preflight leaves manuscript unchanged. Per-file publication is atomic; the batch is not one filesystem transaction. Preserve an interrupted batch for explicit reconciliation. For creation, `--commit` verifies the journal and records written and verified transitions; it remains `in_progress` while story state and scope are published. Relative `--batch` and `--commit` paths resolve against the project root, and absolute paths remain accepted. After all targets are verified, evidence and receipt are retained even if scope publication is interrupted.
 
-Only one receipt is allowed per approval, and it must cite every backup belonging to that approval. Preserve all existing records. On receipt, existing-file records move from `pending_backups` to `backups`; create-only absence evidence is removed after its linked receipt is preserved. Run the installed manifest validator and `status.mjs`; the approval remains `approved`, while the receipt supplies execution evidence.
+Only one receipt is allowed per approval, and it must cite every backup belonging to that approval. Preserve all existing records. On receipt, existing-file records move from `pending_backups` to `backups`; create-only absence evidence is removed after its linked receipt is preserved. Run these installed post-write checks:
+
+```bash
+node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>
+node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json
+```
+
+The approval remains `approved`, while the receipt supplies execution evidence.
 
 Retry `complete-write` with the same exact batch after interruption. It verifies preserved evidence and journal state instead of republishing them; unchanged input targets still require the approved input hash. Ordinary revision retries reconcile scope currency before continuing. A `written` but unverified journal entry requires explicit reconciliation. For other preserved post-write evidence from interrupted or historical work, run:
 
