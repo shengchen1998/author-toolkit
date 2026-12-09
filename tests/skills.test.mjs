@@ -810,6 +810,7 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.ok(trackerAndApprovals.includes("| EDIT-001 | edit | draft-baseline | scope-001 | `draft-baseline.md` | approved | Author approved the exact baseline publication; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |"));
   assert.ok(trackerAndApprovals.includes("escape a literal `|` as `\\|`"));
   assert.match(trackerAndApprovals, /one more backtick than the path's longest backtick run/);
+  assert.match(trackerAndApprovals, /When a path starts or ends with a backtick, pad both inner edges of the code span with one space\./);
   assert.match(trackerAndApprovals, /An edit approval remains `approved` after its batch runs\. Its post-write execution receipt proves completion/);
   for (const operation of ["next-finding-id", "record-findings"]) {
     const route = routes.split("\n").find((line) => line.startsWith(`| \`${operation}\` |`));

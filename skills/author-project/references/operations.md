@@ -44,7 +44,7 @@ Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Rec
 
 After an explicit author decision, append one row to the `## Approvals` table in the tracker registered through `paths.audit_tracker`; there is no `record-approval` CLI. Keep the existing eight columns, and record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly, as in the example row above.
 
-Format `Paths` as comma-separated code spans with commas outside the spans, escape a literal `|` as `\|`, and use one more backtick than the path's longest backtick run as the code-span delimiter.
+Format `Paths` as comma-separated code spans with commas outside the spans, escape a literal `|` as `\|`, and use one more backtick than the path's longest backtick run as the code-span delimiter. When a path starts or ends with a backtick, pad both inner edges of the code span with one space.
 
 A diagnostic proposes changes but does not create an approval. Creation acceptance records manuscript and resulting-scope approvals separately. A restore always needs a separate approval ID. Backup, commit, and restoration records cite the applicable approval, scope, and input hashes.
 
