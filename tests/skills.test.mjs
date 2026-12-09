@@ -1300,6 +1300,110 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draft, /Publishing or changing `draft-baseline\.md`.*uses its own `edit` approval/);
 });
 
+test("revise-draft baseline publication uses bounded existing approval and write routes", async () => {
+  const [draft, draftGates] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+  ]);
+  const publicationRoute = draftGates
+    .split("## Baseline publication after confirmation\n")[1]
+    ?.split("\n## ")[0];
+  assert.ok(publicationRoute);
+  assert.match(draft, /When continuing after baseline content confirmation in the same activation, a new session, or a resumed gate, follow \[Baseline publication after confirmation\]\(references\/stage-gates\.md#baseline-publication-after-confirmation\)/);
+  assert.match(draft, /Stop first at its separate exact `edit` approval gate/);
+  assert.match(draft, /baseline content confirmation alone does not authorize `record-backup` or `complete-write`/);
+  assert.match(publicationRoute, /use this bounded publication route instead of the general whole-reference rule for noncontiguous ranges/);
+  assert.match(publicationRoute, /Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:/);
+  assert.match(publicationRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
+  assert.match(publicationRoute, /omit it for `read-operations\.md`/);
+  assert.match(publicationRoute, /Within one invocation, a preamble or named section already read completely and known to be unchanged/);
+  assert.match(publicationRoute, /This reuse does not cross invocations/);
+  assert.match(publicationRoute, /This route is the complete baseline-publication callee contract/);
+  assert.match(publicationRoute, /excludes the `author-project` and `revise-fiction` entry `SKILL\.md` files/);
+  assert.doesNotMatch(publicationRoute, /once in full|writes\.mjs (?:record-backup|complete-write)/);
+
+  const expectedCommands = [
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"Operation routing\" --section \"Author confirmation and revision history\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --preamble --section \"Paths and manifest identity\" --section \"Shared scope and evidence\" --section \"Tracker and approvals\" --section \"Set pending\" --section \"Backup and creation commit\" --section \"Complete write\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/read-operations.md --section \"Digest\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section \"Task-based reading\" --section \"Author decision loop\" --section \"Author approvals\" --section \"Scope and input currency\" --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\" --section \"Pending actions and session writes\"",
+  ];
+  const deliveredCommands = [
+    ...publicationRoute.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
+  ].map((match) => match[1]);
+  assert.deepEqual(deliveredCommands, expectedCommands);
+
+  const stateReference = "../../revise-fiction/references/state-and-findings.md";
+  const projectOperations = "../../author-project/references/operations.md";
+  const expectedLinks = [
+    ["Author confirmation and revision history", "stage-gates.md", "author-confirmation-and-revision-history"],
+    ["Operation routing", "stage-gates.md", "operation-routing"],
+    ["Task-based reading", stateReference, "task-based-reading"],
+    ["Author decision loop", stateReference, "author-decision-loop"],
+    ["Paths and manifest identity", projectOperations, "paths-and-manifest-identity"],
+    ["Shared scope and evidence", projectOperations, "shared-scope-and-evidence"],
+    ["Scope and input currency", stateReference, "scope-and-input-currency"],
+    ["2. Draft baseline", "stage-gates.md", "2-draft-baseline"],
+    ["Author approvals", stateReference, "author-approvals"],
+    ["Tracker and approvals", projectOperations, "tracker-and-approvals"],
+    ["Backup and creation commit", projectOperations, "backup-and-creation-commit"],
+    ["Complete write", projectOperations, "complete-write"],
+    ["Stale propagation", stateReference, "stale-propagation"],
+    ["Evidence reuse across skills", stateReference, "evidence-reuse-across-skills"],
+    ["Coverage units and synthesis", stateReference, "coverage-units-and-synthesis"],
+    ["Set pending", projectOperations, "set-pending"],
+    ["Pending actions and session writes", stateReference, "pending-actions-and-session-writes"],
+    ["Digest", "../../author-project/references/read-operations.md", "digest"],
+  ];
+  const publicationLinks = [...publicationRoute.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map((match) => {
+    const target = match[2].match(/^(?:(.*\.md))?#([a-z0-9-]+)$/);
+    assert.ok(target, `Baseline publication link must target an exact heading: ${match[2]}`);
+    return [match[1], target[1] ?? "stage-gates.md", target[2]];
+  });
+  assert.deepEqual(publicationLinks, expectedLinks);
+
+  const targets = new Map();
+  for (const [label, file, anchor] of publicationLinks) {
+    const targetPath = path.resolve(root, "skills/revise-draft/references", file);
+    if (!targets.has(targetPath)) targets.set(targetPath, await readFile(targetPath, "utf8"));
+    const headings = new Map(
+      [...targets.get(targetPath).matchAll(/^ {0,3}#{1,6}[ \t]+(.+?)\r?$/gm)].map((heading) => [
+        heading[1],
+        heading[1].toLowerCase().replace(/[^a-z0-9 -]/g, "").replace(/ /g, "-"),
+      ]),
+    );
+    assert.ok(headings.has(label), `Missing ${file} exact ATX heading for [${label}]`);
+    assert.equal(headings.get(label), anchor, `${file} link [${label}] must target its exact ATX heading`);
+  }
+
+  assert.match(publicationRoute, /the confirmed proposal is the exact content to publish/);
+  assert.match(publicationRoute, /still match the confirmed current scope and current manuscript/);
+  assert.match(publicationRoute, /verify the destination action and current input version/);
+  assert.match(publicationRoute, /baseline content confirmation alone does not authorize `record-backup` or `complete-write`/);
+  assert.match(publicationRoute, /Obtain a separate explicit `edit` approval/);
+  assert.match(publicationRoute, /operation `draft-baseline`, the exact destination path, action, and current input version/);
+  assert.match(publicationRoute, /preserve its execution evidence and linked receipt/);
+  assert.match(publicationRoute, /Keep the approval `approved`; the receipt proves execution/);
+  const publicationProcedure = publicationRoute.split("Follow [Task-based reading]")[1];
+  assert.ok(publicationProcedure);
+  let previousStep = -1;
+  for (const step of [
+    "Stop first at the write-approval gate",
+    "Obtain a separate explicit `edit` approval",
+    "follow [Backup and creation commit]",
+    "then [Complete write]",
+    "Apply [Stale propagation]",
+    "Record the resulting `awaiting_author` gate",
+    "write the session note",
+    "refresh the navigation cache once",
+    "then stop for the author's explicit next operation",
+  ]) {
+    const index = publicationProcedure.indexOf(step);
+    assert.ok(index > previousStep, `Baseline publication step missing or out of order: ${step}`);
+    previousStep = index;
+  }
+});
+
 test("revise-draft first scope separates mechanical scope proposal from semantic intake", async () => {
   const [draft, draftGates, operations, readme, zhReadme] = await Promise.all([
     readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
