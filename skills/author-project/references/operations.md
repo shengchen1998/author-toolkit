@@ -38,8 +38,13 @@ Use the registered shared tracker as the living index. Current scope and pending
 
 | Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |
 |---|---|---|---|---|---|---|---|
+| EDIT-001 | edit | draft-baseline | scope-001 | `draft-baseline.md` | approved | Author approved the exact baseline publication; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |
 
 Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Record only explicit author decisions with UTC timestamps and exact operation, scope, paths, and input versions. Only a current `approved` row matching the requested batch authorizes that batch. Mark an approval `superseded` when its batch changes; retain the row and create a new approval ID for the new decision. A deferred or cancelled row authorizes no write.
+
+After an explicit author decision, append one row to the `## Approvals` table in the tracker registered through `paths.audit_tracker`; there is no `record-approval` CLI. Keep the existing eight columns, and record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly, as in the example row above.
+
+Format `Paths` as comma-separated code spans with commas outside the spans, escape a literal `|` as `\|`, and use one more backtick than the path's longest backtick run as the code-span delimiter.
 
 A diagnostic proposes changes but does not create an approval. Creation acceptance records manuscript and resulting-scope approvals separately. A restore always needs a separate approval ID. Backup, commit, and restoration records cite the applicable approval, scope, and input hashes.
 

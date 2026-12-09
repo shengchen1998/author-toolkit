@@ -122,9 +122,19 @@ Record only completed author confirmations and revisions here, including the app
 
 ## Baseline publication after confirmation
 
-After the author explicitly confirms baseline content under [Author confirmation and revision history](#author-confirmation-and-revision-history), use this bounded publication route instead of the general whole-reference rule for noncontiguous ranges. [Operation routing](#operation-routing) keeps the write under `draft-baseline`. Resolve every relative reference below from the installed `revise-draft/references` directory containing this `stage-gates.md`. Run `node <setup-skill-root>/scripts/markdown-sections.mjs --file <resolved-path> [--preamble] [--section <exact-heading>]...` once per reference below instead of heading searches and line-range calculations. Pass each named section's exact target heading text as a `--section` value; the CLI returns selected sections in document order through the next heading of the same or a higher level. Include `--preamble` for `stage-gates.md`, `operations.md`, and `state-and-findings.md` to read from the first line through the content before the first level-two heading; omit it for `read-operations.md`. The `operations.md` preamble supplies the opening project-operation rules.
+After the author explicitly confirms baseline content under [Author confirmation and revision history](#author-confirmation-and-revision-history), use this bounded publication route instead of the general whole-reference rule for noncontiguous ranges. [Operation routing](#operation-routing) keeps the write under `draft-baseline`. Resolve every relative reference below from the installed `revise-draft/references` directory containing this `stage-gates.md`. Run `node <setup-skill-root>/scripts/markdown-sections.mjs --file <resolved-path> [--preamble] [--section <exact-heading>]...` with the exact selections below instead of heading searches and line-range calculations. Pass each named section's exact target heading text as a `--section` value; the CLI returns selected sections in document order through the next heading of the same or a higher level. Include `--preamble` for `stage-gates.md`, `operations.md`, and `state-and-findings.md` to read from the first line through the content before the first level-two heading; omit it for `read-operations.md`. The `operations.md` preamble supplies the opening project-operation rules.
 
-Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in this publication route. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, proposal, scope, or input verification, or runtime CLI validation.
+Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in this publication route. A later baseline-confirmation turn in the same `/revise-draft` activation is a same-invocation continuation only when that activation completed the preceding draft-baseline reading routes and those complete preambles and sections remain unchanged. Restarting `/revise-draft` or resuming in a new session is a new invocation. Without those complete earlier reads in the current activation, follow **New invocation** rather than incremental reuse. This reuse does not cross invocations and does not replace the startup `check`, current project-state inspection, proposal, scope, or input verification, or runtime CLI validation.
+
+### Same-invocation continuation
+
+For a same-invocation continuation, run only these three incremental extraction commands in parallel for approval recording, backup and write verification, and dependent-evidence updates; reuse every earlier complete, unchanged preamble and section without another extraction call:
+
+- `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section "Tracker and approvals"`
+- `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section "Backup and creation commit" --section "Complete write"`
+- `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section "Stale propagation" --section "Evidence reuse across skills" --section "Coverage units and synthesis"`
+
+### New invocation
 
 Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:
 
@@ -132,6 +142,8 @@ Run these four commands in parallel; their returns complete this reading route w
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --preamble --section "Paths and manifest identity" --section "Shared scope and evidence" --section "Tracker and approvals" --section "Set pending" --section "Backup and creation commit" --section "Complete write"`
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/read-operations.md --section "Digest"`
 - `node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section "Task-based reading" --section "Author decision loop" --section "Author approvals" --section "Scope and input currency" --section "Stale propagation" --section "Evidence reuse across skills" --section "Coverage units and synthesis" --section "Pending actions and session writes"`
+
+### Both publication routes
 
 Keep every extraction from these four references within the selected preambles and sections. This route is the complete baseline-publication callee contract and excludes the `author-project` and `revise-fiction` entry `SKILL.md` files; their selected shared reference sections are the only callee contracts for this branch. Defer unrelated operation sections to their own branches.
 
