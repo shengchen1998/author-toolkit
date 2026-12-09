@@ -499,6 +499,14 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /one review row per ID drafted under `Observed in the text`/);
   assert.match(sourceFidelityContract, /For `keep`, use `—` for both the drafted assertion and manuscript support cells/);
   assert.match(sourceFidelityContract, /For `revise` and moves, record the original assertion and direct manuscript support or its absence/);
+  assert.match(sourceFidelityContract, /use the third cell for the supporting evidence and its path-and-line citation and the fifth cell only for the complete replacement assertion text/);
+  assert.match(sourceFidelityContract, /append the supporting citation to the final Observed bullet in the main drafting flow/);
+  for (const example of [
+    "`| O-002 | She returned at 17:00. | \\`manuscript/1.md:5\\` records 18:00. | revise | She returned at 18:00. |`",
+    "`- [O-002] She returned at 18:00. (\\`manuscript/1.md:5\\`)`",
+  ]) {
+    assert.ok(sourceFidelityContract.includes(example), `Missing revise handoff example: ${example}`);
+  }
   for (const disposition of ["`keep`", "`revise`", "`move to Inferred from the text`", "`move to Unknown or unwritten`"]) {
     assert.ok(sourceFidelityContract.includes(disposition), `Missing source-fidelity disposition: ${disposition}`);
   }

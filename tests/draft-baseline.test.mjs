@@ -293,6 +293,18 @@ test("draft baseline validation checks revise results only at explicit citation 
   assert.doesNotMatch(messages(freeForm), /resulting statement does not match/);
 });
 
+test("draft baseline revise handoff keeps citations in final Observed bullets", () => {
+  const observed = "She returned at 18:00. (`manuscript/1.md:5`)";
+  const matching = revisionFixture(observed, "She returned at 18:00.");
+  assert.equal(validateDraftBaseline(matching).valid, true, messages(matching));
+
+  const duplicatedCitation = revisionFixture(observed, "She returned at 18:00. (`manuscript/1.md:5`)");
+  const duplicatedResult = validateDraftBaseline(duplicatedCitation);
+  assert.equal(duplicatedResult.valid, false);
+  assert.equal(duplicatedResult.errors.length, 1, messages(duplicatedCitation));
+  assert.match(duplicatedResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+});
+
 test("draft baseline revision mismatch diagnostics expose Chinese punctuation differences", () => {
   const observed = "断言（引用）。 (`manuscript/1.md:5`)";
   const mismatched = revisionFixture(observed, "断言。");
