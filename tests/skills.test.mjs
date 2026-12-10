@@ -750,8 +750,8 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(project, /\| `review-brief` \|/);
   assert.match(operations, /## Review brief/);
   assert.match(operations, /review-brief\.mjs --project-root/);
-  assert.match(operations, /The brief is not a navigation-cache input: the cache's latest-report selection excludes `review_brief\.md`, and its finding counts come from the tracker\./);
-  assert.match(operations, /Regenerating the brief therefore needs no additional Digest refresh; the single refresh after the logical shared-state operation that changed the tracker still applies\./);
+  assert.match(operations, /The default `<paths\.reports>\/review_brief\.md` is not a navigation-cache input: the cache's latest-report selection excludes that path, and its finding counts come from the tracker\./);
+  assert.match(operations, /Regenerating the brief at its default path therefore needs no additional Digest refresh; the single refresh after the logical shared-state operation that changed the tracker still applies\./);
   assert.match(operations, /reconcile-executions/);
   assert.match(operations, /including create-only batches/);
   assert.match(readOperations, /check\.mjs/);
