@@ -8,7 +8,7 @@
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "56de5d1a4c6ef3669020fb04deefc64d84df907d6c9609f9b4133406e65d7348"
+      "sha256": "31c1f03f87d3b7c99f90b3dee6ee921bec6f68158d89f9f9fbb7c472e672ab55"
     },
     {
       "path": "assets/START_HERE.md",
@@ -100,7 +100,7 @@
     },
     {
       "path": "assets/setup/existing-project.md",
-      "sha256": "87e8ee25813bbfe8ce42124a9ae41bee31a479011d999daf8f03c3f59eac05e5"
+      "sha256": "14c07eb4b921eee8e00e5cb7ba8aaafc7d66ca8ad5ca81321b2db4c7e5b1082f"
     },
     {
       "path": "assets/setup/new-project.md",

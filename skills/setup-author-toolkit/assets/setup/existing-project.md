@@ -10,4 +10,6 @@ Use this branch only when `<project-root>/.author-toolkit/project.json` exists. 
 
 When project validation passes and the bounded projection returns a proposed current scope with no pending action or with a same-scope `intake` pending action, mark `revise-draft` as `available` to complete or resume that recorded scope-confirmation gate; a confirmed scope is not an entry precondition for this branch. Keep this status in the `revise-draft` row when using the five-entry table. `available` describes entry routing only and does not satisfy any operation's evidence gates. Continue to apply the current-draft revision convergence rules above to the other four entries.
 
+When project validation passes and the bounded projection returns a confirmed current scope with a pending action for that same scope ID whose operation is one of the `revise-draft` current-draft sequence operations (`intake`, `draft-baseline`, `diagnostics`, `characters`, `revision-plan`, `chapter-revision`, `prose`, `ai-cleanup`, `current-scope-review`), mark `revise-draft` as `available` to resume that recorded author gate. This route does not cover a pending action for a creation operation or for another scope, and `available` remains entry routing only.
+
 Return to step 4 of `../../SKILL.md` for the categorized setup report and strategy choice.

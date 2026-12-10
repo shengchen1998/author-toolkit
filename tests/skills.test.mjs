@@ -402,6 +402,9 @@ test("project digest is a generated navigation cache, not another source of trut
   assert.match(readOperations, /project-digest\.mjs --project-root/);
   assert.match(readOperations, /PROJECT_STATE\.md/);
   assert.match(readOperations, /once after each logical shared-state operation/i);
+  assert.match(readOperations, /targeted follow-up rather than additional routine startup checks/);
+  assert.match(readOperations, /For that `read` follow-up, run the installed doctor first as \[Read and validate\]\(#read-and-validate\) requires for every `read`, then `node <setup-skill-root>\/scripts\/read\.mjs --project-root <project-root>`/);
+  assert.match(readOperations, /it returns the bounded projection: an accurate pending-artifact count, at most two artifact pointers, and an optional index pointer, not the complete artifact list/);
   assert.match(readOperations, /navigation cache/i);
   assert.match(readOperations, /Generated at/);
   assert.match(readOperations, /Validation at generation: passed/);
@@ -747,6 +750,8 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(project, /\| `review-brief` \|/);
   assert.match(operations, /## Review brief/);
   assert.match(operations, /review-brief\.mjs --project-root/);
+  assert.match(operations, /The brief is not a navigation-cache input: the cache's latest-report selection excludes `review_brief\.md`, and its finding counts come from the tracker\./);
+  assert.match(operations, /Regenerating the brief therefore needs no additional Digest refresh; the single refresh after the logical shared-state operation that changed the tracker still applies\./);
   assert.match(operations, /reconcile-executions/);
   assert.match(operations, /including create-only batches/);
   assert.match(readOperations, /check\.mjs/);
@@ -901,6 +906,16 @@ test("convergence gates run strict execution checks without gating ordinary insp
   assert.match(existingSetup, /mark `revise-draft` as `available` to complete or resume that recorded scope-confirmation gate/);
   assert.match(existingSetup, /a confirmed scope is not an entry precondition for this branch/);
   assert.match(existingSetup, /`available` describes entry routing only and does not satisfy any operation's evidence gates/);
+  assert.match(existingSetup, /When project validation passes and the bounded projection returns a confirmed current scope with a pending action for that same scope ID whose operation is one of the `revise-draft` current-draft sequence operations/);
+  assert.match(existingSetup, /mark `revise-draft` as `available` to resume that recorded author gate/);
+  assert.match(existingSetup, /This route does not cover a pending action for a creation operation or for another scope, and `available` remains entry routing only/);
+  const draft = await readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8");
+  const codeSpans = (text) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  assert.deepEqual(
+    codeSpans(existingSetup.match(/`revise-draft` current-draft sequence operations \(([^)]*)\)/)[1]),
+    codeSpans(draft.match(/The current-draft sequence is ([^.]+)\./)[1]),
+    "Setup's confirmed-scope route must enumerate the revise-draft current-draft sequence exactly",
+  );
   assert.doesNotMatch(setup, /evidence-blocked|legacy-unverified/);
 
   for (const text of [readOperations, state]) {
@@ -994,10 +1009,11 @@ test("shared state references use task-based reading", async () => {
     assert.ok(state.includes(`| ${task} |`), `Missing state-reading route for ${task}`);
   }
   assert.match(reporting, /follow the applicable `Task-based reading` route/);
-  assert.match(instructions, /reference routes to selected sections, use the host's heading search and bounded line-range reads/);
+  assert.match(instructions, /Routed sections: run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --file <path> \[--preamble\] --section "<exact heading>"`/);
+  assert.match(instructions, /which ends before the next same- or higher-level heading/);
+  assert.match(instructions, /if that CLI is unavailable, use heading search and line-range reads/);
   assert.match(instructions, /For `operations\.md` and `state-and-findings\.md`, use one full read when the required content forms noncontiguous ranges/);
   assert.match(instructions, /unless the active strategy supplies an explicit bounded multi-section route naming every required section/);
-  assert.match(instructions, /ending each section before the next same-level heading/);
   assert.match(state, /when those ranges are noncontiguous, read this reference once in full/);
   assert.match(state, /unless the active strategy supplies an explicit bounded multi-section route naming every required section/);
   assert.match(review, /state-and-findings\.md#report-envelope/);
