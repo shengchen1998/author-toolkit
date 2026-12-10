@@ -320,6 +320,20 @@ test("draft baseline revision mismatch diagnostics expose Chinese punctuation di
   assert.equal(validateDraftBaseline(matching).valid, true, messages(matching));
 });
 
+test("draft baseline revision mismatch diagnostics expose whitespace-only differences", () => {
+  const mismatched = revisionFixture("一件SM用的。 (`manuscript/1.md:5`)", "一件 SM 用的。");
+  const mismatchedResult = validateDraftBaseline(mismatched);
+  assert.equal(mismatchedResult.valid, false);
+  assert.equal(mismatchedResult.errors.length, 1, messages(mismatched));
+  const message = mismatchedResult.errors[0].message;
+  assert.ok(
+    message.startsWith("revise resulting statement does not match the final Observed assertion; expected=\"一件SM用的。\" actual=\"一件 SM 用的。\""),
+    message,
+  );
+  assert.match(message, /whitespace only/);
+  assert.match(message, /zero-based code-point offset 2/);
+});
+
 test("draft baseline revision comparison skips text after a parsed citation", () => {
   const cases = [
     {

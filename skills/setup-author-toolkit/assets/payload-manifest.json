@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "8148893a35b6f821297a71d657439da0783430fb994f1f88cf281af68e9f1126"
+      "sha256": "ab4b4f424a286cda1468c90ff7add2f499e87294638899ae0611bd4d75493ff3"
     },
     {
       "path": "assets/AGENTS.md",
@@ -168,7 +168,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "c6fb110401817dd436931f32e09a645f1b78643d1f2f2ac0995fcc2495fbecb0"
+      "sha256": "b58d3f78a841b8e63c1ee93df75e663144cda65c533f1aacf0f11fd06f74c5ee"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
