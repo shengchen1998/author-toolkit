@@ -1499,23 +1499,26 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   const laterRuns = draft
     .split("   On later runs,")[1]
     ?.split("\n5. Record the operation")[0];
-  const diagnostics = draftGates.split("## 3. Diagnostics\n")[1]?.split("\n## 4. Characters")[0];
-  const routeIntroduction = diagnostics
-    ?.split("### Diagnostics reading route\n")[1]
-    ?.split("\n### Diagnostics same-invocation continuation")[0];
-  const sameInvocation = diagnostics
+  const diagnostics = draftGates.split("## 3. Diagnostics\n")[1]?.split("\n## ")[0];
+  const diagnosticsRoute = draftGates.split("## Diagnostics reading route\n")[1]?.split("\n## ")[0];
+  const routeIntroduction = diagnosticsRoute?.split("\n### Diagnostics same-invocation continuation")[0];
+  const sameInvocation = diagnosticsRoute
     ?.split("### Diagnostics same-invocation continuation\n")[1]
     ?.split("\n### Diagnostics new invocation")[0];
-  const newInvocation = diagnostics
+  const newInvocation = diagnosticsRoute
     ?.split("### Diagnostics new invocation\n")[1]
     ?.split("\n### Both diagnostics routes")[0];
-  const bothRoutes = diagnostics?.split("### Both diagnostics routes\n")[1];
+  const bothRoutes = diagnosticsRoute?.split("### Both diagnostics routes\n")[1];
   assert.ok(laterRuns);
   assert.ok(diagnostics);
+  assert.ok(diagnosticsRoute);
   assert.ok(routeIntroduction);
   assert.ok(sameInvocation);
   assert.ok(newInvocation);
   assert.ok(bothRoutes);
+
+  assert.match(draftGates, /^## Diagnostics reading route$/m);
+  assert.doesNotMatch(diagnostics, /Diagnostics reading route/);
 
   const diagnosticsTrigger = laterRuns.indexOf("When the author selects `diagnostics`");
   const directRoute = laterRuns.indexOf("[Diagnostics reading route](references/stage-gates.md#diagnostics-reading-route)");
@@ -1539,6 +1542,7 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(routeIntroduction, /This reuse does not cross invocations/);
   assert.match(routeIntroduction, /does not replace the startup `check`, current project-state inspection or `PROJECT_STATE\.md` navigation, scope or input-hash verification, or runtime CLI validation/);
   assert.doesNotMatch(diagnostics, /once in full/);
+  assert.doesNotMatch(diagnosticsRoute, /once in full/);
 
   const literalCommands = (text) => [
     ...text.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
@@ -1630,7 +1634,7 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   }
 
   const targets = new Map();
-  for (const link of diagnostics.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+  for (const link of `${diagnostics}\n${diagnosticsRoute}`.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
     const target = link[2].match(/^(?:(.*\.md))?#([a-z0-9-]+)$/);
     if (!target) continue;
     const file = target[1] ?? "stage-gates.md";
@@ -1715,14 +1719,40 @@ test("revise-draft literal reading routes and exact-heading pointers execute thr
   }
 
   const diagnostics = draftGates.split("## 3. Diagnostics\n")[1]?.split("\n## ")[0];
+  const diagnosticsRoute = draftGates.split("## Diagnostics reading route\n")[1]?.split("\n## ")[0];
   assert.ok(diagnostics);
+  assert.ok(diagnosticsRoute);
+
+  const diagnosticsOutput = readSection(stageGatesPath, "3. Diagnostics", "3. Diagnostics");
+  assert.doesNotMatch(diagnosticsOutput, /Diagnostics reading route/);
+  assert.deepEqual(
+    [...diagnosticsOutput.matchAll(/^## .+$/gm)].map((heading) => heading[0]),
+    ["## 3. Diagnostics"],
+  );
+  const diagnosticsRouteOutput = readSection(
+    stageGatesPath,
+    "Diagnostics reading route",
+    "Diagnostics reading route",
+  );
+  assert.deepEqual(
+    [...diagnosticsRouteOutput.matchAll(/^#{2,3} .+$/gm)].map((heading) => heading[0]),
+    [
+      "## Diagnostics reading route",
+      "### Diagnostics same-invocation continuation",
+      "### Diagnostics new invocation",
+      "### Both diagnostics routes",
+    ],
+  );
+  assert.ok(diagnosticsRouteOutput.includes('--section "3. Diagnostics"'));
+  assert.doesNotMatch(diagnosticsRouteOutput, /^\*\*Inputs:\*\* Current manuscript, draft-baseline, and scope\.$/m);
+
   const operationsPath = path.join(root, "skills", "author-project", "references", "operations.md");
   for (const [label, anchor] of [
     ["Coverage index", "coverage-index"],
     ["Review brief", "review-brief"],
   ]) {
     const pointer = `[${label}](../../author-project/references/operations.md#${anchor})`;
-    assert.ok(diagnostics.includes(pointer), `Missing Diagnostics pointer: ${pointer}`);
+    assert.ok(`${diagnostics}\n${diagnosticsRoute}`.includes(pointer), `Missing Diagnostics pointer: ${pointer}`);
     const output = readSection(operationsPath, label, pointer);
     if (label === "Review brief") {
       assert.match(output, /review-brief\.mjs --project-root <project-root>/);

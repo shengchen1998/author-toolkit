@@ -161,7 +161,7 @@ Apply [Stale propagation](../../revise-fiction/references/state-and-findings.md#
 
 **Gate:** Every selected chapter has local narrative coverage, findings reference existing text, assumptions and local structural risks are disclosed, and all findings have tracker decisions. A requested pass intended to establish current-draft revision convergence has full local coverage units for every target-scope chapter and a full-target synthesis. Unwritten future material remains an open question rather than a defect.
 
-### Diagnostics reading route
+## Diagnostics reading route
 
 For `diagnostics`, use this bounded reading route instead of the general whole-reference rule for noncontiguous ranges. Resolve every relative reference below from the installed `revise-draft/references` directory containing this `stage-gates.md`. Run `node <setup-skill-root>/scripts/markdown-sections.mjs --file <resolved-path> [--preamble] [--section <exact-heading>]...` once per reference below instead of heading searches and line-range calculations. Pass each named section's exact target heading text as a `--section` value; the CLI returns selected sections in document order through the next heading of the same or a higher level. Include `--preamble` for `stage-gates.md`, `operations.md`, and `state-and-findings.md` to read from the first line through the content before the first level-two heading; omit it for `read-operations.md`. The `operations.md` preamble supplies the opening project-operation rules.
 
