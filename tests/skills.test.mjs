@@ -534,6 +534,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.ok(freshContextPass);
   assert.match(freshContextPass, /run a fresh-context Source-fidelity pass/);
   assert.match(freshContextPass, /Its only inputs are the confirmed-scope manuscript, the pre-review per-ID assertion, citation, and classification drafts, and this review standard/);
+  assert.match(freshContextPass, /The reviewer dispatch prompt must state that the named inputs are the reviewer's only inputs, and that toolkit skills, templates, validators, tests, and other project state \(Story Bible, reports, sessions, manifest\) are not inputs\./);
   assert.doesNotMatch(freshContextPass, /proposed baseline/);
   assert.match(freshContextPass, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent as the independent reviewer rather than same-context review/);
   assert.match(freshContextPass, /If that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
@@ -1266,7 +1267,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(afterScopeConfirmation, /restarting `\/revise-draft` or resuming in a new session is a new invocation/);
   assert.match(afterScopeConfirmation, /Without that complete before-confirmation route in the current activation, follow \[First-scope new invocation\]\(#first-scope-new-invocation\) rather than incremental reuse/);
   const sameInvocationCommands = [
-    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"Operation routing\" --section \"2. Draft baseline\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"Operation routing\" --section \"2. Draft baseline\" --section \"Both routes\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Finding records and audit runs\" --section \"Scaffold report\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section \"Report envelope\" --section \"Finding identity across reruns\"",
   ];
