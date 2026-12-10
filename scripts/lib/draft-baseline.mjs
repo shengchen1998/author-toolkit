@@ -257,7 +257,7 @@ export function validateDraftBaseline(markdown) {
     ) {
       errors.push(baselineError(
         `/${REVIEW}/${review.index}/result`,
-        `revise resulting statement does not match the final Observed assertion; expected=${JSON.stringify(location.assertion)} actual=${JSON.stringify(review.normalizedResult)}`,
+        `revise resulting statement does not match the final Observed assertion; expected=${JSON.stringify(location.assertion)} actual=${JSON.stringify(review.normalizedResult)}${whitespaceOnlyDifferenceHint(location.assertion, review.normalizedResult)}`,
       ));
     }
   }
@@ -314,6 +314,21 @@ const CITATION_SUPPORT_ONLY = /^[\s()（）\[\]|，。；、.,;!?]*$/;
 
 function normalizedAssertionText(text) {
   return cleanTrackerCell(text).replaceAll("\\|", "|");
+}
+
+function whitespaceOnlyDifferenceHint(expected, actual) {
+  if (expected.replace(/\s+/gu, "") !== actual.replace(/\s+/gu, "")) return "";
+  const expectedPoints = Array.from(expected);
+  const actualPoints = Array.from(actual);
+  let offset = 0;
+  while (
+    offset < expectedPoints.length &&
+    offset < actualPoints.length &&
+    expectedPoints[offset] === actualPoints[offset]
+  ) {
+    offset += 1;
+  }
+  return `; the difference is whitespace only, first difference at zero-based code-point offset ${offset}`;
 }
 
 function hasOnlyCitationSupport(text, citations) {

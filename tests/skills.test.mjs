@@ -710,7 +710,7 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /setup-report\.mjs render --report-store <report-store>/);
   const setupFinalCheck = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind check -- --project-root <project-root> --diagnose");
   const setupProgress = setup.indexOf("End this step with an author-visible progress message that reports the captured final check's installation, project-state, and requested strategy-gate results and that report rendering is next.");
-  assert.match(setup, /Include it immediately before the rendering tool calls in the same response when the host preserves that ordering; otherwise send it separately first/);
+  assert.match(setup, /Include it immediately before the rendering tool calls in the same response\./);
   assert.match(setup, /It requires no author confirmation/);
   assert.match(setup, /Sending this message is the completion condition for this step/);
   const setupRender = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs render --report-store <report-store>");
@@ -1798,7 +1798,7 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   assert.match(beforeScopeConfirmation, /End the read-only phase with an author-visible progress message/);
   assert.match(beforeScopeConfirmation, /reports the actual inventory coverage, the proposed scope ID and its membership, reading order, and exclusions, and the pending `intake` operation with `awaiting_author` status/);
   assert.match(beforeScopeConfirmation, /List every upcoming write in that message: `record-scope`, `set-pending`, the session note, and one navigation-cache refresh/);
-  assert.match(beforeScopeConfirmation, /Include it immediately before those write calls in the same response when the host preserves that ordering; otherwise send it separately first/);
+  assert.match(beforeScopeConfirmation, /Include it immediately before those write calls in the same response\./);
   assert.match(beforeScopeConfirmation, /It requires no author confirmation/);
   assert.match(beforeScopeConfirmation, /Sending this message is the completion condition for the read-only phase/);
   const inventory = beforeScopeConfirmation.indexOf("complete the read-only `intake` inventory");
