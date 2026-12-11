@@ -75,7 +75,7 @@ async function intakeFixture(t) {
     stage: "intake",
     created_at: "2026-11-17T03:00:00Z",
     language: "en",
-    skill: { name: "revise-fiction", version: "3.1.0" },
+    skill: { name: "revise-fiction", version: "3.2.0" },
     inputs: [{
       path: "manuscript/chapter-01.md",
       version: createHash("sha256").update(manuscript).digest("hex"),

@@ -36,6 +36,7 @@ async function fixture(t) {
     await readFile(path.join(project, ".author-toolkit", "project.json"), "utf8"),
   );
   const source = extractReportEnvelope(await readReport());
+  source.skill.version = "3.2.0";
   source.stage = "current-scope-review";
   source.audit = "author-review-standards";
   source.report_id = "REVIEW-SCAFFOLD-001";
@@ -433,7 +434,7 @@ test("scaffold CLI creates a validated clean report with every required field", 
   const envelope = extractReportEnvelope(markdown);
   assert.deepEqual(envelope.findings, []);
   assert.equal(envelope.created_at, "2026-11-15T00:00:00Z");
-  assert.equal(envelope.skill.version, "3.1.0");
+  assert.equal(envelope.skill.version, "3.2.0");
   assert.ok(envelope.inputs.length > 0);
   assert.ok(envelope.engine.notes.includes("subchecks=standards"));
   assert.match(markdown, /## Review coverage/);
@@ -471,7 +472,7 @@ test("scaffold CLI preset fills deterministic fields from the current scope", as
   assert.equal(envelope.schema_version, "2.0.0");
   assert.equal(envelope.stage, "current-scope-review");
   assert.equal(envelope.language, values.manifest.language);
-  assert.equal(envelope.skill.version, "3.1.0");
+  assert.equal(envelope.skill.version, "3.2.0");
   assert.deepEqual(envelope.inputs, [
     { path: selected.path, version: selected.sha256, version_type: "sha256" },
     additionalInput,

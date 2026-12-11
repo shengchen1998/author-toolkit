@@ -390,6 +390,7 @@ test("a scaffolded project-relative report path records from an outside project 
   const { directory, manifestPath, report } = await fixture(t);
   const envelope = extractReportEnvelope(await readFile(report, "utf8"));
   envelope.report_id = "relative-project-report";
+  envelope.skill.version = "3.2.0";
   envelope.findings = [];
   const bodyPath = path.join(directory, ".author-toolkit", "relative-body.md");
   const envelopePath = path.join(directory, ".author-toolkit", "relative-envelope.json");

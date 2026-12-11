@@ -2,7 +2,7 @@
 name: setup-author-toolkit
 description: Set up or validate a v3.1 author-toolkit book project while preserving manuscript, evidence, and registered paths.
 disable-model-invocation: true
-version: 3.1.0
+version: 3.2.0
 ---
 
 # Setup Author Toolkit

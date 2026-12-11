@@ -737,7 +737,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(scaffold.status, 0, scaffold.stderr);
   assert.equal(JSON.parse(scaffold.stdout).finding_count, 0);
   const scaffoldedReport = await readFile(path.join(scaffoldProject, "reports/current-scope-review/scaffold.md"), "utf8");
-  assert.match(scaffoldedReport, /"skill": \{\n\s+"name": "author-review",\n\s+"version": "3\.1\.0"\n\s+\}/);
+  assert.match(scaffoldedReport, /"skill": \{\n\s+"name": "author-review",\n\s+"version": "3\.2\.0"\n\s+\}/);
   assert.match(scaffoldedReport, /"findings": \[\]/);
   const scaffoldValidation = spawnSync(
     process.execPath,

@@ -1,6 +1,6 @@
 # Validation Status
 
-- **Release:** 3.1.0
+- **Release:** 3.2.0
 - **Working tree status:** Repository checks passed; limited Host R3 validation passed through the proposed-baseline gate without manuscript changes; baseline confirmation, later revision, complete creative runs, creative quality, and token improvement remain unverified
 - **Date:** 2026-12-08
 

@@ -2,7 +2,7 @@
 name: write-fiction
 description: Coordinate incremental fiction creation from a full-manuscript base scope that reached current-draft revision convergence.
 disable-model-invocation: true
-version: 3.1.0
+version: 3.2.0
 ---
 
 # Write Fiction

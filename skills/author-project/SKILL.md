@@ -1,7 +1,7 @@
 ---
 name: author-project
 description: Use when reading, validating, or updating a neutral author-toolkit v3.1 project, recording its current scope or pending action, and recording manuscript backups, execution receipts, and restores.
-version: 3.1.0
+version: 3.2.0
 ---
 
 # Author Project
