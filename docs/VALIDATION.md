@@ -2,7 +2,7 @@
 
 - **Release:** 3.2.0
 - **Working tree status:** Repository checks passed; limited Host R3 validation passed through the proposed-baseline gate without manuscript changes; baseline confirmation, later revision, complete creative runs, creative quality, and token improvement remain unverified
-- **Date:** 2026-12-08
+- **Date:** 2026-12-11 (repository checks re-run on the 3.2.0 tree); host evidence last recorded 2026-12-08
 
 The repository-level checks below cover schemas, validators,
 shared-state and creation contracts, review jobs, scale fixtures, and
