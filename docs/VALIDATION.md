@@ -47,8 +47,8 @@ the quality of generated fiction.
 | Flow diagram PNG | **Not regenerated** | `docs/five-entry-flows.mmd` no longer contains the old manifest-upgrade branch and now includes the full-manuscript base-scope entry gates. The PNG still needs regeneration with Mermaid CLI; `mmdc` is not installed in the current environment. |
 
 Historical 3.0 and 2.0 evidence does not verify current `write-fiction`, v3.1 creation
-artifacts, coverage reuse, review jobs, or 3.1 host entry points. Older manifest
-versions and conversion behavior are not supported by the current runtime.
+artifacts, coverage reuse, review jobs, or the toolkit 3.2.0 host entry points. Older
+manifest versions and conversion behavior are not supported by the current runtime.
 
 ## Historical 3.0 working-tree validation
 
