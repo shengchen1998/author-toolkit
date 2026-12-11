@@ -62,7 +62,7 @@ or rewriting, invoke `prose-mechanics` with its AI-Isms audit; shared
 
 ## Scope and language support
 
-The shared 3.1 creation and revision workflows support single-book fiction
+The shared v3.1 creation and revision workflows support single-book fiction
 projects with Markdown or plain-text manuscripts. Every new `write-fiction`
 creation batch and every new `revise-fiction` full-book revision requires a
 confirmed full-manuscript base scope that has reached current-draft revision
@@ -82,7 +82,7 @@ passages; an explicit full-scope review is required to reverify current-draft
 revision convergence for the full-manuscript target scope.
 
 Narrative nonfiction remains a direct `narrative-nonfiction` task. Multi-book
-projects are outside the supported 3.1 workflows. Skill discovery and
+projects are outside the supported v3.1 workflows. Skill discovery and
 author-facing invocation follow the selected host; setup assumes the five
 strategy entries are installed.
 
