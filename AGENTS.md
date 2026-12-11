@@ -6,7 +6,7 @@ This file guides coding agents working on the Author Toolkit repository. `CLAUDE
 
 Author Toolkit 3.2.0 contains 16 writing skills and Node.js tools for deterministic contracts. The host agent interprets `skills/*/SKILL.md` and selected references; Node.js handles contract tests, JSON Schema validation, manuscript inventory, project-state inspection, and shared-state transactions. There is no server, database, frontend, application build, or long-running process.
 
-Shared workflows support one single-book fiction project per manifest, Markdown or plain-text manuscripts, and English or Chinese. Narrative nonfiction uses the independent `narrative-nonfiction` skill; multi-book manifests are unsupported in 3.1.
+Shared workflows support one single-book fiction project per manifest, Markdown or plain-text manuscripts, and English or Chinese. Narrative nonfiction uses the independent `narrative-nonfiction` skill; multi-book manifests are unsupported in the v3.1 manifest schema.
 
 The private native-ESM package requires Node.js 22+ (22.20+ for the generic skills installer) and uses Ajv, ajv-formats, and esbuild for development; see `package.json` and `package-lock.json`. No other language toolchains are used.
 
