@@ -659,3 +659,145 @@ test("draft baseline CLI validates Markdown and resolves project-relative paths"
   assert.equal(fromProject.status, 0, fromProject.stderr);
   assert.match(fromProject.stdout, /proposal\.md/);
 });
+
+function headedFixture({
+  status = "confirmed",
+  scopeId = "scope-example-revision",
+  inputVersions = "manuscript/chapter-01.md sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  updatedAt = "2026-12-12T00:00:00Z",
+  history = "- 2026-12-12T00:00:00Z (EDIT-001): Author confirmed baseline for scope-example-revision with no content differences.",
+  headerLines = null,
+  includeHistoryHeading = true,
+  overrides = {},
+} = {}) {
+  const header = headerLines ?? [
+    `- Status: ${status}`,
+    `- Scope ID: ${scopeId}`,
+    `- Input versions: ${inputVersions}`,
+    `- Updated at: ${updatedAt}`,
+  ];
+  const base = projectFixture(overrides).replace(
+    "# Draft Baseline\n",
+    `# Draft Baseline\n\n${header.join("\n")}\n`,
+  );
+  if (!includeHistoryHeading) return base;
+  return `${base}\n## Author confirmation and revision history\n\n${history}\n`;
+}
+
+test("draft baseline validation enforces header Status and confirmed metadata/history", () => {
+  const confirmed = headedFixture();
+  assert.equal(validateDraftBaseline(confirmed).valid, true, messages(confirmed));
+
+  const multilineInputs = headedFixture({
+    headerLines: [
+      "- Status: confirmed",
+      "- Scope ID: `scope-example-revision`",
+      "- Input versions:",
+      "  - `manuscript/chapter-01.md`: `sha256:0123456789abcdef`",
+      "- Updated at: `2026-12-12T00:00:00Z`",
+    ],
+  });
+  assert.equal(validateDraftBaseline(multilineInputs).valid, true, messages(multilineInputs));
+
+  const proposedEmpty = headedFixture({
+    status: "proposed",
+    scopeId: "",
+    inputVersions: "",
+    updatedAt: "",
+    history: "None recorded.",
+  });
+  assert.equal(validateDraftBaseline(proposedEmpty).valid, true, messages(proposedEmpty));
+
+  for (const status of ["draft", "approved", ""]) {
+    const invalidStatus = headedFixture({ status });
+    assert.equal(validateDraftBaseline(invalidStatus).valid, false, `status=${status}`);
+    assert.match(messages(invalidStatus), /unsupported draft-baseline Status/);
+  }
+
+  const duplicateStatus = headedFixture({
+    headerLines: [
+      "- Status: proposed",
+      "- Status: confirmed",
+      "- Scope ID: scope-example-revision",
+      "- Input versions: manuscript/chapter-01.md sha256:abc",
+      "- Updated at: 2026-12-12T00:00:00Z",
+    ],
+  });
+  assert.equal(validateDraftBaseline(duplicateStatus).valid, false);
+  assert.match(messages(duplicateStatus), /expected at most one - Status: header; found 2/);
+
+  const missingMeta = headedFixture({
+    scopeId: "",
+    inputVersions: "",
+    updatedAt: "",
+  });
+  assert.equal(validateDraftBaseline(missingMeta).valid, false);
+  assert.match(messages(missingMeta), /nonempty - Scope ID: header/);
+  assert.match(messages(missingMeta), /nonempty - Input versions: header/);
+  assert.match(messages(missingMeta), /nonempty - Updated at: header/);
+
+  const invalidTimestamp = headedFixture({ updatedAt: "not-a-timestamp" });
+  assert.equal(validateDraftBaseline(invalidTimestamp).valid, false);
+  assert.match(messages(invalidTimestamp), /valid parseable - Updated at: timestamp/);
+
+  const missingHistoryHeading = headedFixture({ includeHistoryHeading: false });
+  assert.equal(validateDraftBaseline(missingHistoryHeading).valid, false);
+  assert.match(messages(missingHistoryHeading), /expected exactly one ## Author confirmation and revision history heading; found 0/);
+
+  for (const placeholder of [
+    "",
+    "None",
+    "None.",
+    "none recorded",
+    "None recorded.",
+    "- None recorded.",
+    "* none.",
+    "—",
+    "- —",
+    "-",
+    "- -",
+    "N/A",
+    "- n/a.",
+    "无。",
+    "- 暂无记录。",
+  ]) {
+    const rejected = headedFixture({ history: placeholder });
+    assert.equal(validateDraftBaseline(rejected).valid, false, `placeholder=${JSON.stringify(placeholder)}`);
+    assert.match(messages(rejected), /at least one substantive entry in ## Author confirmation and revision history/);
+  }
+
+  const metalinguisticQuotes = headedFixture({
+    overrides: {
+      observed: [
+        "- [O-001] The narrator never calls \"herself\" helpless. (`manuscript/chapter-01.md:3`)",
+        "- [O-002] She returned at 18:00. (`manuscript/chapter-01.md:5`)",
+      ],
+    },
+  });
+  assert.equal(validateDraftBaseline(metalinguisticQuotes).valid, true, messages(metalinguisticQuotes));
+});
+
+test("project-aware draft baseline validation verifies confirmed Scope ID against current_scope", async (t) => {
+  const { project } = await copyProject(t);
+
+  const matching = headedFixture({ scopeId: "scope-example-revision" });
+  const matchingResult = await validateDraftBaselineWithProject(matching, project);
+  assert.equal(matchingResult.valid, true, matchingResult.errors.map((error) => error.message).join("\n"));
+
+  const mismatched = headedFixture({ scopeId: "scope-other" });
+  assert.equal(validateDraftBaseline(mismatched).valid, true, messages(mismatched));
+  const mismatchedResult = await validateDraftBaselineWithProject(mismatched, project);
+  assert.equal(mismatchedResult.valid, false);
+  assert.match(
+    mismatchedResult.errors.map((error) => error.message).join("\n"),
+    /confirmed draft baseline Scope ID scope-other does not match current_scope\.scope_id scope-example-revision/,
+  );
+
+  const proposedMismatched = headedFixture({
+    status: "proposed",
+    scopeId: "scope-other",
+    history: "",
+  });
+  const proposedResult = await validateDraftBaselineWithProject(proposedMismatched, project);
+  assert.equal(proposedResult.valid, true, proposedResult.errors.map((error) => error.message).join("\n"));
+});

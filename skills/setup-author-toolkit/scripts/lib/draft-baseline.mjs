@@ -10,6 +10,14 @@ const OBSERVED = "Observed in the text";
 const INFERRED = "Inferred from the text";
 const UNKNOWN = "Unknown or unwritten";
 const REVIEW = "Source-fidelity review";
+const CONFIRMATION_HISTORY = "Author confirmation and revision history";
+const HEADER_STATUSES = new Set(["proposed", "confirmed"]);
+const HEADER_FIELD_KEYS = new Map([
+  ["Status", "status"],
+  ["Scope ID", "scopeId"],
+  ["Input versions", "inputVersions"],
+  ["Updated at", "updatedAt"],
+]);
 const DISPOSITIONS = new Set([
   "keep",
   "revise",
@@ -181,9 +189,96 @@ function destinationIds(lines, heading, headings, locations, errors) {
   }
 }
 
+function cleanHeaderValue(value = "") {
+  const trimmed = value.trim();
+  const codeSpan = trimmed.match(/^`([^`]+)`$/);
+  return codeSpan ? codeSpan[1].trim() : trimmed;
+}
+
+function headerMetadata(lines) {
+  const firstHeading = lines.findIndex((line) => /^## /.test(line));
+  const headerLines = firstHeading === -1 ? lines : lines.slice(0, firstHeading);
+  const fields = {
+    status: [],
+    scopeId: [],
+    inputVersions: [],
+    updatedAt: [],
+  };
+  for (let index = 0; index < headerLines.length; index += 1) {
+    const match = headerLines[index].match(/^- (Status|Scope ID|Input versions|Updated at):(.*)$/);
+    if (!match) continue;
+    const key = HEADER_FIELD_KEYS.get(match[1]);
+    let value = cleanHeaderValue(match[2]);
+    if (key === "inputVersions" && !value) {
+      const nested = [];
+      for (let next = index + 1; next < headerLines.length; next += 1) {
+        const line = headerLines[next];
+        if (!/^[ \t]+/.test(line)) break;
+        const item = line.trim().replace(/^[-*+]\s*/, "").trim();
+        if (item) nested.push(item);
+      }
+      if (nested.length > 0) value = nested.join("; ");
+    }
+    fields[key].push(value);
+  }
+  return fields;
+}
+
+function isPlaceholderHistoryLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  const body = trimmed.replace(/^[-*+]\s+/, "").trim().replace(/[.。]+$/, "").trim();
+  return !body || /^(?:none(?:\s+recorded)?|n\/a|—|-+|无|暂无(?:记录)?)$/i.test(body);
+}
+
+function validateHeaderAndHistory(lines, errors) {
+  const header = headerMetadata(lines);
+  if (header.status.length === 0) return;
+  if (header.status.length > 1) {
+    errors.push(baselineError("/header/status", `expected at most one - Status: header; found ${header.status.length}`));
+    return;
+  }
+  const status = header.status[0];
+  if (!HEADER_STATUSES.has(status)) {
+    errors.push(baselineError("/header/status", `unsupported draft-baseline Status: ${status || "(empty)"}; expected proposed or confirmed`));
+    return;
+  }
+  if (status !== "confirmed") return;
+
+  if (header.scopeId.length !== 1 || !header.scopeId[0]) {
+    errors.push(baselineError("/header/scope_id", "confirmed draft baseline requires a nonempty - Scope ID: header"));
+  }
+  if (header.inputVersions.length !== 1 || !header.inputVersions[0]) {
+    errors.push(baselineError("/header/input_versions", "confirmed draft baseline requires a nonempty - Input versions: header"));
+  }
+  if (header.updatedAt.length !== 1 || !header.updatedAt[0]) {
+    errors.push(baselineError("/header/updated_at", "confirmed draft baseline requires a nonempty - Updated at: header"));
+  } else if (!Number.isFinite(Date.parse(header.updatedAt[0]))) {
+    errors.push(baselineError("/header/updated_at", `confirmed draft baseline requires a valid parseable - Updated at: timestamp: ${header.updatedAt[0]}`));
+  }
+
+  const historyStarts = lines.flatMap((line, index) => line === `## ${CONFIRMATION_HISTORY}` ? [index] : []);
+  if (historyStarts.length !== 1) {
+    errors.push(baselineError(
+      `/${CONFIRMATION_HISTORY}`,
+      `expected exactly one ## ${CONFIRMATION_HISTORY} heading; found ${historyStarts.length}`,
+    ));
+    return;
+  }
+  const historyEnd = lines.findIndex((line, index) => index > historyStarts[0] && /^## /.test(line));
+  const historyLines = lines.slice(historyStarts[0] + 1, historyEnd === -1 ? lines.length : historyEnd);
+  if (!historyLines.some((line) => !isPlaceholderHistoryLine(line))) {
+    errors.push(baselineError(
+      `/${CONFIRMATION_HISTORY}`,
+      `confirmed draft baseline requires at least one substantive entry in ## ${CONFIRMATION_HISTORY}`,
+    ));
+  }
+}
+
 export function validateDraftBaseline(markdown) {
   const errors = [];
   const lines = markdown.split(/\r?\n/);
+  validateHeaderAndHistory(lines, errors);
   const locations = new Map();
   const observed = section(lines, OBSERVED, errors);
   observedSubsections(observed, errors);
@@ -432,6 +527,19 @@ async function validateProjectCitations(markdown, projectRoot) {
   const errors = [];
   let citationIndex = 0;
   const lines = markdown.split(/\r?\n/);
+  const header = headerMetadata(lines);
+  if (
+    header.status.length === 1 &&
+    header.status[0] === "confirmed" &&
+    header.scopeId.length === 1 &&
+    header.scopeId[0] &&
+    header.scopeId[0] !== manifest.current_scope.scope_id
+  ) {
+    errors.push(baselineError(
+      "/header/scope_id",
+      `confirmed draft baseline Scope ID ${header.scopeId[0]} does not match current_scope.scope_id ${manifest.current_scope.scope_id}`,
+    ));
+  }
   for (const lineIndex of dataRowIndexes(lines)) {
     for (const citation of lineCitations(lines[lineIndex])) {
       const instancePath = `/citations/${citationIndex}`;
