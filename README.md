@@ -645,6 +645,11 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   upserts finding rows and one Audit runs row per report, including clean reports.
   It preserves existing author decisions and timestamps and makes repeated report
   imports idempotent rather than requiring manually appended Markdown rows.
+  `decide` records one explicit author decision on an existing finding row under
+  the same lock, changing only that row's `Status`, `Updated`,
+  `Decision or stale reason`, and, when `--report` is given, `Current report`; it
+  never creates a row and leaves the review brief, navigation cache, and session
+  note to the caller.
 - `PROJECT_STATE.md` is a generated navigation cache. Invoke `author-project`
   with `status --digest` to regenerate it after shared-state writes; routine
   strategy start or resume instead uses the combined `check --digest` operation.
