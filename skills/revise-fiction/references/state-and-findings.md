@@ -118,13 +118,13 @@ Use only these finding statuses:
 | `dismissed` | The author judged it inapplicable or intentional; record the reason |
 | `stale` | Its input or scope changed, or an equivalent rerun no longer observes it without verified resolution |
 
-For each status change, record it on that one existing finding row through `author-project` with `decide`, supplying the author's explicit decision or the stale reason:
+For each status change, record it on that one existing finding row through `author-project` with `decide`, supplying the exact lowercase status from the table above and the author's explicit decision or the stale reason:
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <status> --reason <decision-or-stale-reason> [--report <project-relative-path-of-the-current-immutable-report>] [--updated-at <UTC-timestamp>]
 ```
 
-The transaction changes only that row's `Status`, `Updated` (current UTC time unless `--updated-at` supplies one), `Decision or stale reason` (the actual decision or stale reason), and, only when `--report` is given, `Current report` (project-relative path of the current immutable report); it never creates a row. Then run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>`, whose project validation includes the tracker check, refresh the review brief through `author-project` with `review-brief`, and record the decision in the session note. Keep historical report paths in the Audit runs table. Unknown future plot, an unwritten ending, and other open creative choices belong in baseline open questions; they become findings only when they cause a concrete problem in existing text.
+The transaction changes only that row's `Status`, `Updated` (current UTC time unless `--updated-at` supplies one), `Decision or stale reason` (the actual decision or stale reason), and, only when `--report` is given, `Current report` (project-relative path of the current immutable report); it never creates a row. A reason containing a pipe or backtick is stored in a code span; a reason that cannot round-trip through one tracker cell, such as a line break or a backslash immediately before its closing code-span delimiter, is an argument error (exit 2). Then run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>`, whose project validation includes the tracker check, refresh the review brief through `author-project` with `review-brief`, and record the decision in the session note. Keep historical report paths in the Audit runs table. Unknown future plot, an unwritten ending, and other open creative choices belong in baseline open questions; they become findings only when they cause a concrete problem in existing text.
 
 ## Author decision loop
 
