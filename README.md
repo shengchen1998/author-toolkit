@@ -8,7 +8,7 @@ project evidence model, plus six independent writing skills for coding agents.
 
 ## What is included
 
-Version 3.1.0 contains 16 skills in three groups. Every first-party skill declares
+Version 3.2.0 contains 16 skills in three groups. Every first-party skill declares
 this toolkit version in its `SKILL.md`; vendored skills retain their independent
 versions.
 

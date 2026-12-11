@@ -56,7 +56,7 @@ test("doctor reports a bounded summary for a complete installed payload", async 
   const parsed = JSON.parse(json.stdout);
   assert.equal(parsed.valid, true);
   assert.equal(parsed.payload_manifest, "payload-manifest.json");
-  assert.equal(parsed.version, "3.1.0");
+  assert.equal(parsed.version, "3.2.0");
   assert.equal(parsed.clis, 24);
   assert.deepEqual(parsed.sibling, { checked: false, name: null, files: 0 });
   assert.deepEqual(parsed.siblings, []);

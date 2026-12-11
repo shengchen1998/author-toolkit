@@ -150,7 +150,7 @@ test("preflight digest returns the validated bounded manifest projection in JSON
   assert.equal(result.status, 0, result.stderr);
   const parsed = JSON.parse(result.stdout);
   assert.equal(parsed.valid, true);
-  assert.equal(parsed.payload.version, "3.1.0");
+  assert.equal(parsed.payload.version, "3.2.0");
   assert.match(parsed.payload.payload_digest, /^[a-f\d]{64}$/);
   assert.deepEqual(parsed.projection.paths, manifest.paths);
   assert.equal(parsed.projection.language, manifest.language);

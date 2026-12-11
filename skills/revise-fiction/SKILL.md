@@ -2,7 +2,7 @@
 name: revise-fiction
 description: Coordinate full-book fiction revision from a full-manuscript base scope that reached current-draft revision convergence.
 disable-model-invocation: true
-version: 3.1.0
+version: 3.2.0
 ---
 
 # Revise Fiction

@@ -4,7 +4,7 @@ This file guides coding agents working on the Author Toolkit repository. `CLAUDE
 
 ## Project overview
 
-Author Toolkit 3.1.0 contains 16 writing skills and Node.js tools for deterministic contracts. The host agent interprets `skills/*/SKILL.md` and selected references; Node.js handles contract tests, JSON Schema validation, manuscript inventory, project-state inspection, and shared-state transactions. There is no server, database, frontend, application build, or long-running process.
+Author Toolkit 3.2.0 contains 16 writing skills and Node.js tools for deterministic contracts. The host agent interprets `skills/*/SKILL.md` and selected references; Node.js handles contract tests, JSON Schema validation, manuscript inventory, project-state inspection, and shared-state transactions. There is no server, database, frontend, application build, or long-running process.
 
 Shared workflows support one single-book fiction project per manifest, Markdown or plain-text manuscripts, and English or Chinese. Narrative nonfiction uses the independent `narrative-nonfiction` skill; multi-book manifests are unsupported in 3.1.
 
