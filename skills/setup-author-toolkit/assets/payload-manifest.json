@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "a049b701b42d90508e73ea2524e9130f1d310897d7e1049e7eac1b30d888a2e2"
+      "sha256": "43507ad85a68eb05f216bac83cf8218fafb85dabd89397ea59523419280944aa"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -191,6 +191,10 @@
       "sha256": "4f899ade1ec8b0beb1123263857d6a0e68d4c552fa8008092f3d096f683f9157"
     },
     {
+      "path": "scripts/lib/finding-decisions.mjs",
+      "sha256": "8f994cfd6f912253fafd4212a5a3faabf24bedcdc19874fc2ba239f5148d64a8"
+    },
+    {
       "path": "scripts/lib/finding-identity.mjs",
       "sha256": "bfe36eb13cc4d13656363c3513cc9ac57690d8c10197ecd2f3692b111f9676a3"
     },
@@ -200,7 +204,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "fb6b5c2e3c8ca746b6ae41c3159f9b248959000586a22cc0a159e880f8927c3a"
+      "sha256": "d836e3ad6cb9037e380290ed2b2981a0f34fd78fe8ea20b0cf7a7f276f346757"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -304,7 +308,7 @@
     },
     {
       "path": "scripts/lib/tracker.mjs",
-      "sha256": "de7d71b598f285d0373f166fb60e2c3a76055e4671f9d41d3af1d464b8127a41"
+      "sha256": "0c23d4e32dd32641026b5167b1e92f31378e7a9463f5c4ec7a20ad3afba22bd5"
     },
     {
       "path": "scripts/lib/write-lock.mjs",
