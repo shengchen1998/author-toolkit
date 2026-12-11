@@ -100,7 +100,7 @@ For each audit:
 
 5. **Apply approved fixes:** In workflow mode, return the approved file list to `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request` and wait for its backup confirmation before editing. The orchestrator records every backup through `author-project`. Use targeted text edits only on confirmed flags and record the resulting backup IDs in the session note.
 
-6. **Update the tracker:** Index the report and update each finding's review status. Keep full finding details in the report.
+6. **Update the tracker:** Index the report and update each finding's review status. Keep full finding details in the report. In workflow mode, the calling strategy records the report through `author-project` with `record-findings` and each status change on an existing finding row through `decide`; standalone work updates its own tracker.
 
 7. **Finish or continue:** Standalone work waits for the author's next request. Shared revision work follows the clean-audit continuation rule and otherwise waits at the current audit's author gate.
 

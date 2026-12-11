@@ -379,6 +379,9 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `record-findings` 校验完整报告批次, 在共享写锁内以原子方式更新发现项行, 并为每份报告
   更新或插入一条 Audit runs 行; 零发现项报告也会记录运行. 它保留已有作者决定和时间戳,
   重复导入同一报告不会重复追加 Markdown 行.
+  `decide` 在同一写锁内记录作者对一条既有发现项行的显式决定, 只改该行的 `Status`,
+  `Updated`, `Decision or stale reason`, 以及提供 `--report` 时的 `Current report`;
+  它不会新建行, 复核决定摘要, 导航缓存和会话笔记仍由调用方刷新.
 - `PROJECT_STATE.md`: 生成的导航缓存. 调用 `author-project` 的 `status --digest`, 在共享状态写入后重新生成;
   策略常规启动或恢复改用组合的 `check --digest` 操作.
   生成前运行与 preflight 相同的完整项目校验, 包括当前稿件哈希, tracker 和备份索引中的执行证据.
