@@ -5,6 +5,11 @@ export {
   upsertTrackerFindings,
   validateFindingBatch,
 } from "./findings.mjs";
+export {
+  decideFinding,
+  prepareFindingDecision,
+  recordFindingDecision,
+} from "./finding-decisions.mjs";
 export { allocateFindingIds, validateFindingIdentity } from "./finding-identity.mjs";
 export {
   inspectExecutionReceipts,
@@ -71,6 +76,7 @@ export {
   cleanTrackerCell,
   parseApprovalsMarkdown,
   trackerFindingRows,
+  trackerFindingsTable,
   trackerDecisions,
   validateApprovalsMarkdown,
   validateAuditRunsMarkdown,

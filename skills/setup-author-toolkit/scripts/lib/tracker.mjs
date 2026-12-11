@@ -189,6 +189,53 @@ export function trackerFindingRows(markdown) {
   return rows;
 }
 
+export function trackerFindingsTable(markdown) {
+  const section = findingsSection(markdown);
+  if (section.error !== undefined) {
+    return {
+      error: `expected exactly one ## Findings heading; found ${section.error}`,
+      columns: null,
+      rows: [],
+    };
+  }
+
+  let headerIndex = -1;
+  let columns = null;
+  for (let index = 0; index < section.lines.length - 1; index += 1) {
+    const header = splitTrackerRow(section.lines[index]);
+    const separator = splitTrackerRow(section.lines[index + 1]);
+    if (!header || !isSeparator(separator)) continue;
+
+    const normalized = header.map(normalizeHeader);
+    const resolved = {};
+    for (const [name, aliases] of Object.entries(COLUMN_ALIASES)) {
+      resolved[name] = normalized.findIndex((column) => aliases.includes(column));
+    }
+    if (Object.values(resolved).every((column) => column >= 0)) {
+      headerIndex = index;
+      columns = resolved;
+      break;
+    }
+  }
+
+  if (!columns) {
+    return {
+      error: "Findings table requires Finding ID, Stage, Audit, Location, Status, Current report, Updated, and Decision or stale reason columns",
+      columns: null,
+      rows: [],
+    };
+  }
+
+  const rows = [];
+  for (let index = headerIndex + 2; index < section.lines.length; index += 1) {
+    if (!section.lines[index].trim()) continue;
+    const row = splitTrackerRow(section.lines[index]);
+    if (!row) break;
+    rows.push({ lineIndex: section.start + index, cells: row });
+  }
+  return { error: null, columns, rows };
+}
+
 export function validateTrackerFindingIds(markdown) {
   const errors = [];
   const section = findingsSection(markdown);

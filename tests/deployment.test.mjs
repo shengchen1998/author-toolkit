@@ -133,6 +133,17 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     assert.equal(result.status, 0, `${script}: ${result.stderr}`);
   }
 
+  const findingsHelp = spawnSync(
+    process.execPath,
+    [...nodeArgs, path.join(installedSetup, "scripts", "findings.mjs"), "--help"],
+    { encoding: "utf8" },
+  );
+  assert.equal(findingsHelp.status, 0, findingsHelp.stderr);
+  assert.match(
+    findingsHelp.stdout,
+    /findings\.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT \[--report PATH\] \[--updated-at TIMESTAMP\]/,
+  );
+
   const result = spawnSync(
     process.execPath,
     [
