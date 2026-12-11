@@ -196,7 +196,7 @@ Tests use `node:test`, `node:assert/strict`, and `tests/helpers.mjs`. Filesystem
 
 `tests/deployment.test.mjs` proves the installed CLI mirror is self-contained; `tests/scale.test.mjs` uses a synthetic million-character fixture for structural behavior, not creative-quality evidence.
 
-`npm test` and `npm run validate` verify repository contracts, not host discovery, a complete creative run, or creative quality. `docs/VALIDATION.md` separates current 3.1 checks and limited host evidence from historical and unverified paths. Fixture reports and the synthetic scale fixture are not model-run evidence.
+`npm test` and `npm run validate` verify repository contracts, not host discovery, a complete creative run, or creative quality. `docs/VALIDATION.md` separates current working-tree checks (toolkit 3.2.0 on the v3.1 project schema) and limited host evidence from historical and unverified paths. Fixture reports and the synthetic scale fixture are not model-run evidence.
 
 ## Data integrity and security
 
