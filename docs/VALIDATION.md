@@ -9,7 +9,7 @@ shared-state and creation contracts, review jobs, scale fixtures, and
 command-line behavior. They do not verify a complete creative run in a host or
 the quality of generated fiction.
 
-## 3.1 working-tree validation
+## Current working-tree validation (toolkit 3.2.0; v3.1 project schema)
 
 | Check | Status | Evidence |
 | --- | --- | --- |
