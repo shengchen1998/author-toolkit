@@ -8,7 +8,7 @@
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "31c1f03f87d3b7c99f90b3dee6ee921bec6f68158d89f9f9fbb7c472e672ab55"
+      "sha256": "04702a1c47647f629ee8bbeb19a6c004936a16a5368d7153db3bb60c7028b6d7"
     },
     {
       "path": "assets/START_HERE.md",
@@ -96,7 +96,7 @@
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "f7a05d714565f3a2bf6aed5d89c467e70e848f0bb7ee58ff4347e2b78e446c4b"
+      "sha256": "5bfdcc3531737ad0850af0dbc02c2ae2967dcd9b380d5dad8710eaa4fbdad8e0"
     },
     {
       "path": "assets/setup/existing-project.md",
@@ -168,7 +168,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "b58d3f78a841b8e63c1ee93df75e663144cda65c533f1aacf0f11fd06f74c5ee"
+      "sha256": "85280cbd186413e72e6c2f98fa8c9d3789d4619c789f6eca2dff9ca41440953b"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",

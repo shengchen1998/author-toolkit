@@ -2158,3 +2158,74 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(handoff, /Review job path:/);
   assert.match(handoff, /Reader-state path:/);
 });
+
+test("persisted artifact-prose language, baseline fidelity, publication history, and single-file coverage contracts stay synchronized", async () => {
+  const [instructions, reporting, draft, draftGates, operations] = await Promise.all([
+    readFile(path.join(root, "skills/setup-author-toolkit/assets/AGENTS.md"), "utf8"),
+    readFile(path.join(root, "references/workflow-reporting.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+  ]);
+
+  assert.match(
+    instructions,
+    /Write author-readable persisted artifact prose \(such as draft-baseline entries, report bodies, and finding `issue` and `recommendation` fields\) in the author's stated language, defaulting to the project's BCP 47 language, while preserving English contract headings, table headers, JSON field names, enum values, and machine identifiers\./,
+  );
+  assert.match(
+    reporting,
+    /Write report bodies and finding `issue` and `recommendation` prose in the author's stated language, defaulting to the project's BCP 47 language, while preserving English contract headings, table headers, JSON field names, enum values, and machine identifiers\./,
+  );
+  assert.match(
+    draft,
+    /Apply the same language rule to author-readable persisted artifact prose \(such as draft-baseline entries, report bodies, and finding `issue` and `recommendation` fields\), while preserving English contract headings, table headers, JSON field names, enum values, and machine identifiers\./,
+  );
+
+  const operationRouting = draftGates.split("## Operation routing\n")[1]?.split("\n## ")[0];
+  const baselineSection = draftGates.split("## 2. Draft baseline\n")[1]?.split("\n## ")[0];
+  const authoringContract = baselineSection?.split("### Authoring contract\n")[1]?.split("\n### Source-fidelity review\n")[0];
+  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const publicationRoute = draftGates.split("## Baseline publication after confirmation\n")[1]?.split("\n## ")[0];
+  const diagnosticsBothRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+  const coverageIndexSection = operations.split("## Coverage index\n")[1]?.split("\n## ")[0];
+
+  assert.ok(operationRouting);
+  assert.ok(authoringContract);
+  assert.ok(sourceFidelity);
+  assert.ok(publicationRoute);
+  assert.ok(diagnosticsBothRoutes);
+  assert.ok(coverageIndexSection);
+
+  assert.match(
+    operationRouting,
+    /Write author-readable persisted artifact prose \(including draft-baseline entries, report bodies, and finding `issue` and `recommendation` fields\) in the author's stated language, defaulting to the project's BCP 47 language, while preserving English contract headings, table headers, JSON field names, enum values, and machine identifiers\./,
+  );
+  assert.match(
+    authoringContract,
+    /Focus assertions on key premise, conflict, character choices, arc trends, world facts, timeline constraints, and chapter events rather than line-by-line paraphrasing of descriptive detail\./,
+  );
+  assert.match(
+    authoringContract,
+    /Write assertions, interpretations, unknowns, and review explanations in the author's stated language, defaulting to the project's registered language rather than translating the manuscript into another language, while preserving English contract headings, table headers, and disposition values\./,
+  );
+  assert.match(
+    sourceFidelity,
+    /Instruct the independent reviewer to evaluate each ID once in ascending ID order, enclose any verbatim manuscript quotations in `「…」` rather than ASCII `"\.\.\."` or typographic `“\.\.\.”`, and output the review rows directly\./,
+  );
+  assert.match(
+    sourceFidelity,
+    /Enclose verbatim manuscript quotations in baseline assertions and review rows \(including those returned by the independent reviewer\) in `「…」` rather than ASCII `"\.\.\."` or typographic `“\.\.\.”`, so the installed validator verifies them verbatim\./,
+  );
+  assert.match(
+    publicationRoute,
+    /with `- Status: proposed` updated to `- Status: confirmed`, `- Updated at:` updated to the publication\/confirmation UTC timestamp, and the completed author confirmation \(including accepted differences and the write approval ID\) recorded under `## Author confirmation and revision history`/,
+  );
+  assert.match(
+    coverageIndexSection,
+    /In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`\./,
+  );
+  assert.match(
+    diagnosticsBothRoutes,
+    /When `open` findings remain after report publication and finding ingestion, the stopping point stays at the active finding in the author decision loop \(`pending_action` retains `operation: diagnostics` and `status: awaiting_author`\); `diagnostics` satisfies its operation gate only after all findings have tracker decisions, and registering full local coverage units records completed execution coverage rather than finding decisions\./,
+  );
+});
