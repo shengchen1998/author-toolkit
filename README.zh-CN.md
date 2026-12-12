@@ -382,6 +382,8 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `decide` 在同一写锁内记录作者对一条既有发现项行的显式决定, 只改该行的 `Status`,
   `Updated`, `Decision or stale reason`, 以及提供 `--report` 时的 `Current report`;
   它不会新建行, 复核决定摘要, 导航缓存和会话笔记仍由调用方刷新.
+  `writes.mjs record-approval` 在同一写锁内校验并原子追加一条批准行到 `## Approvals` 表,
+  可选 `--supersede` 将指定的旧批准标记为 `superseded`, 仅更新其 `Status` 和 `Updated` 单元格.
 - `PROJECT_STATE.md`: 生成的导航缓存. 调用 `author-project` 的 `status --digest`, 在共享状态写入后重新生成;
   策略常规启动或恢复改用组合的 `check --digest` 操作.
   生成前运行与 preflight 相同的完整项目校验, 包括当前稿件哈希, tracker 和备份索引中的执行证据.
@@ -409,13 +411,17 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   使用 `node <setup-skill-root>/scripts/review-brief.mjs --project-root <root>` 生成并校验;
   也可使用 `node <setup-skill-root>/scripts/validate.mjs --review-brief <path> --tracker <path>` 独立校验现有摘要.
   使用 `node <setup-skill-root>/scripts/coverage-index.mjs --manifest <manifest> --entry <entry.json>`
-  注册一个完整操作条目: CLI 校验完整局部覆盖单元, 来源与综合报告及当前范围,
-  保留其他操作并在共享写入锁下原子更新覆盖索引. 语义覆盖, 证据复用和综合判断仍由当前写作技能负责.
+  注册一个完整操作条目: CLI 校验完整局部覆盖单元, 来源与综合报告, 每个覆盖单元 `dependencies`
+  `(path, sha256)` 与 `source_report.inputs`（`version_type: "sha256"`）的一致性及当前范围
+  （`check --full` 共享同一依赖校验）, 保留其他操作并在共享写入锁下原子更新覆盖索引.
+  语义覆盖, 证据复用和综合判断仍由当前写作技能负责.
 - `sessions/`: 已完成工作, 待决事项, 备份路径和停止位置.
 - `backups/`: 获批修改前的稿件备份. 其索引还保存 edit 批准的写后执行回执和 restore 批准的完成恢复记录.
   `author-project status` 按范围报告未核对批准, 不读取正文内容, 也不把历史输出与后续文本比较.
   备份本身不能证明执行; 其他批准未核对时, `record-backup` 阻止新编辑批次, 包括纯创建批次.
-  `complete-write` 发布获批的准确内容, 验证每个输出, 并在同一次调用中生成已保存证据和关联回执;
+  `complete-write` 发布获批的准确内容（支持内联 UTF-8 `content` 与 `output_sha256`,
+  或对非删除操作互斥提供项目根内的相对 `content_file` 与可选 `output_sha256`,
+  严格按 UTF-8 解码并保留 BOM）, 验证每个输出, 并在同一次调用中生成已保存写入后证据和关联回执;
   `record-execution` 仅用于中断或历史证据恢复.
   `reconcile-executions` 只根据已保存写入后证据补录回执, 无法证明的批准保持未核对.
   `preflight --diagnose` 先审计可恢复性, 在没有可用证据时明确需要作者决定的终局, 不反复暗示重跑即可修复.
@@ -567,10 +573,15 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 `scaffold-report.mjs --help` 说明不可覆盖的共享报告生成命令. 对每份报告, 调用者提供
 `skill.name`; CLI 从该安装技能的 `SKILL.md` 声明填充 `skill.version`, 并拒绝不一致的已填版本.
 可选的阶段预设会填充确定性的信封字段和当前 scope 中记录的哈希; 调用者仍提供语义字段和非
-scope 输入版本. 它在未提供 `findings` 字段时补充 `findings: []`, 并在发布前校验完整报告.
+scope 输入版本. 可重复的 `--dependency PATH`（无论是否使用 `--preset`）会计算项目根内非
+scope 普通文件的 SHA-256 并追加为 `sha256` 输入, 拒绝重复路径. 它在未提供 `findings` 字段时
+补充 `findings: []`, 并在发布前校验完整报告.
 使用 `--preset intake` 且 `skill.name` 为 `revise-draft` 时, 正文还必须按任意顺序包含已安装
 intake 报告模板中的每个项目符号标签和二级标题. 此模式检查当前 scope 的时效性, 并要求正文清单
-按阅读顺序为每个 scope 文件提供一行准确数据; 它拒绝用 `--input` 缩小范围, 同时保留非 scope 附加输入.
+按阅读顺序为每个 scope 文件提供一行准确数据; 它拒绝用 `--input` 缩小范围, 同时保留非 scope 的
+`envelope.inputs` 和 `--dependency` 输入. 仅新建发布前, 凡带有 `location.quote` 且
+`location.file` 匹配当前哈希 `sha256` 输入的发现项, CLI 都会按原文或有序省略号片段核对引文
+（提供 `location.line` 时限定在 `location.line` 至可选 `location.end_line` 行区间内）.
 CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设仍使用 scope 中记录的哈希.
 
 `evidence-retention.mjs --help` 说明可选的有界证据保留. 默认项目保留所有历史证据.
@@ -579,6 +590,10 @@ CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设
 
 `review-brief.mjs --help` 说明确定性的复核决定摘要生成命令. 它保留 tracker 中每个 resolved
 和 dismissed 发现项的实际位置, 完整决定原因和报告路径, 校验完整结果后原子替换摘要.
+
+`terminology.mjs --help` 按节或预设输出已安装受控术语表且不检查项目状态: 支持
+`--preset setup`, `--preset setup-report`, `--preset reporting`, 以及面向非复核诊断报告和
+发现项状态更新的精简 `--preset report-findings`.
 
 这些命令只覆盖仓库级契约, 不代表宿主运行验证或创作质量. 宿主版本, 已完成检查和限制见
 [docs/VALIDATION.md](docs/VALIDATION.md).
