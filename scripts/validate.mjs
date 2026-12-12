@@ -78,7 +78,8 @@ its root; standalone inputs resolve against the current working directory.
 Manifest and project-root arguments always resolve against the current directory.
 With exactly one --project-root, draft-baseline Markdown also receives
 current-scope citation checks; standalone and pure --manifest modes stay structural.
-Passing draft-baseline checks also print an indented disposition summary line.`);
+Passing draft-baseline checks also print an indented disposition summary line
+and any non-blocking warning lines.`);
 }
 
 async function readJson(file) {
@@ -187,6 +188,11 @@ async function main() {
         console.log(
           `  summary: observed=${s.observed}, review_rows=${s.review_rows} (keep=${s.keep}, revise=${s.revise}, move_inferred=${s.move_inferred}, move_unknown=${s.move_unknown})`,
         );
+        if (Array.isArray(result.warnings)) {
+          for (const warning of result.warnings) {
+            console.log(`  warning: ${warning.instancePath || "/"} ${warning.message}`);
+          }
+        }
       }
       return;
     }
