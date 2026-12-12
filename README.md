@@ -649,7 +649,10 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   the same lock, changing only that row's `Status`, `Updated`,
   `Decision or stale reason`, and, when `--report` is given, `Current report`; it
   never creates a row and leaves the review brief, navigation cache, and session
-  note to the caller.
+  note to the caller. `writes.mjs record-approval` validates and atomically
+  appends one approval row to `## Approvals` under the same lock, with optional
+  `--supersede` marking named prior rows `superseded` (updating only their
+  `Status` and `Updated` cells).
 - `PROJECT_STATE.md` is a generated navigation cache. Invoke `author-project`
   with `status --digest` to regenerate it after shared-state writes; routine
   strategy start or resume instead uses the combined `check --digest` operation.
@@ -704,8 +707,12 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   `record-backup` refuses new edit batches while another approval is unverified,
   including create-only batches. `reconcile-executions` adds only receipts backed
   by preserved post-write evidence; unsupported approvals remain unverified.
-  `complete-write` publishes exact approved content, verifies each output, and
-  generates preserved evidence and its linked receipt in one invocation;
+  `complete-write` publishes exact approved content (either inline UTF-8 `content`
+  with `output_sha256` or, for non-delete actions, a mutually exclusive
+  project-relative `content_file` inside the project root with optional
+  `output_sha256` and strict UTF-8 decoding preserving BOM), verifies each
+  output, and generates preserved post-write evidence and its linked receipt in
+  one invocation;
   `record-execution` is reserved for interrupted or historical evidence recovery.
   `preflight --diagnose` audits their recoverability before reconciliation and
   exposes the author decision required when no usable evidence remains.
@@ -885,14 +892,21 @@ For every report, the caller supplies `skill.name`; the CLI fills `skill.version
 from that installed skill's `SKILL.md` declaration and rejects a conflicting
 supplied version. Its optional stage preset fills deterministic envelope fields
 and recorded current-scope hashes while the caller supplies semantic fields and
-any non-scope input versions. It supplies `findings: []` when that field is omitted
-and validates the complete report before publication. With `--preset intake` and
-`skill.name` set to `revise-draft`, it also requires every bullet label and level-two
-heading from the installed intake report template, in any order. This intake mode
-checks current scope currency and requires exactly one accurate manuscript table
-row per scope file in reading order. It rejects `--input` subsets while retaining
-additional non-scope inputs. The CLI does not infer reviewer findings, semantic
-coverage, or synthesis dependencies; other presets retain recorded-hash semantics.
+any non-scope input versions. Repeatable `--dependency PATH` (with or without
+`--preset`) hashes non-scope regular files inside the project root and appends
+them as `sha256` inputs, rejecting duplicates. It supplies `findings: []` when
+that field is omitted and validates the complete report before publication. With
+`--preset intake` and `skill.name` set to `revise-draft`, it also requires every
+bullet label and level-two heading from the installed intake report template, in
+any order. This intake mode checks current scope currency and requires exactly
+one accurate manuscript table row per scope file in reading order. It rejects
+`--input` subsets while retaining additional non-scope `envelope.inputs` and
+`--dependency` inputs. Before create-only publication, any finding with
+`location.quote` whose `location.file` matches a current-hash `sha256` input is
+verified against that file verbatim or as ordered ellipsis fragments (bounded to
+`location.line` through optional `location.end_line` when `location.line` is
+present). The CLI does not infer reviewer findings, semantic coverage, or
+synthesis dependencies; other presets retain recorded-hash semantics.
 
 `review-brief.mjs --help` describes the deterministic review brief generator.
 It copies every resolved and dismissed tracker location, decision reason, and
@@ -900,10 +914,12 @@ report path, validates the complete result, and atomically replaces the brief.
 
 `coverage-index.mjs --help` describes the living coverage-index updater. One
 complete operation entry supplies its full local coverage units and synthesis pointer;
-the CLI validates those references, preserves other operations, and atomically
-updates `<paths.reports>/coverage-index.json` under the shared write lock.
-Semantic coverage, evidence reuse, and synthesis decisions remain with the
-active writing skill.
+the CLI validates those references—including checking that every coverage unit's
+`dependencies` `(path, sha256)` entry matches `source_report.inputs`
+(`version_type: "sha256"`), a check shared with `preflight --full`—preserves
+other operations, and atomically updates `<paths.reports>/coverage-index.json`
+under the shared write lock. Semantic coverage, evidence reuse, and synthesis
+decisions remain with the active writing skill.
 
 `evidence-retention.mjs --help` describes optional bounded audit-evidence retention.
 Default projects preserve historical evidence. Explicit `--enable --apply` migrates
@@ -912,6 +928,12 @@ artifacts; manuscript, backups, batches, and execution evidence are never candid
 
 `range.mjs` resolves an author-supplied inline character range. Positions are
 1-based and inclusive, and characters count Unicode code points.
+
+`terminology.mjs --help` prints selected level-two sections or presets from the
+installed controlled terminology without inspecting project state: `--preset setup`,
+`--preset setup-report`, `--preset reporting`, and the lean
+`--preset report-findings` for non-review diagnostic reports and finding-status
+updates.
 
 These commands cover repository-level contracts, not host-specific runtime
 verification or creative quality. Host versions, completed checks, and current
