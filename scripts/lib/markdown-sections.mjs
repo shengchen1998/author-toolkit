@@ -114,11 +114,7 @@ export const READING_ROUTES = Object.freeze({
     Object.freeze({
       path: "revise-fiction/references/state-and-findings.md",
       preamble: false,
-      sections: Object.freeze([
-        "Stale propagation",
-        "Evidence reuse across skills",
-        "Coverage units and synthesis",
-      ]),
+      sections: Object.freeze(["Stale propagation"]),
     }),
   ]),
   "revise-draft:baseline-pub-new": Object.freeze([
@@ -152,8 +148,6 @@ export const READING_ROUTES = Object.freeze({
         "Author approvals",
         "Scope and input currency",
         "Stale propagation",
-        "Evidence reuse across skills",
-        "Coverage units and synthesis",
         "Pending actions and session writes",
       ]),
     }),
@@ -165,9 +159,6 @@ export const READING_ROUTES = Object.freeze({
       sections: Object.freeze([
         "3. Diagnostics",
         "Both diagnostics routes",
-        "Direct entry and skips",
-        "Strategy switching and evidence reuse",
-        "Current-draft revision convergence and reports",
       ]),
     }),
     Object.freeze({
@@ -184,7 +175,6 @@ export const READING_ROUTES = Object.freeze({
       sections: Object.freeze([
         "Review brief and decision reuse",
         "Living tracker",
-        "Current-draft revision convergence",
       ]),
     }),
     Object.freeze({
@@ -206,9 +196,6 @@ export const READING_ROUTES = Object.freeze({
         "Operation routing",
         "3. Diagnostics",
         "Both diagnostics routes",
-        "Direct entry and skips",
-        "Strategy switching and evidence reuse",
-        "Current-draft revision convergence and reports",
       ]),
     }),
     Object.freeze({
@@ -238,7 +225,6 @@ export const READING_ROUTES = Object.freeze({
         "Stale propagation",
         "Evidence reuse across skills",
         "Coverage units and synthesis",
-        "Current-draft revision convergence",
         "Pending actions and session writes",
       ]),
     }),
