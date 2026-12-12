@@ -221,6 +221,14 @@ test("expands all 7 canonical --route presets with source headers and matches si
     assert.doesNotMatch(cliResult.stdout, /<!-- source: author-project\/references\/read-operations\.md -->/);
   }
 
+  const firstScopeAfterCont = await readMarkdownRoute({ route: "revise-draft:first-scope-after-cont", setupRoot });
+  const firstScopeAfterNew = await readMarkdownRoute({ route: "revise-draft:first-scope-after-new", setupRoot });
+  for (const output of [firstScopeAfterCont, firstScopeAfterNew]) {
+    assert.match(output, /^## Finding allocation and ingestion$/m);
+    assert.doesNotMatch(output, /^## Recording finding decisions$/m);
+    assert.doesNotMatch(output, /^## Finding records and audit runs$/m);
+  }
+
   const baselinePubCont = await readMarkdownRoute({ route: "revise-draft:baseline-pub-cont", setupRoot });
   const baselinePubNew = await readMarkdownRoute({ route: "revise-draft:baseline-pub-new", setupRoot });
   for (const output of [baselinePubCont, baselinePubNew]) {
@@ -231,7 +239,12 @@ test("expands all 7 canonical --route presets with source headers and matches si
 
   const diagnosticsCont = await readMarkdownRoute({ route: "revise-draft:diagnostics-cont", setupRoot });
   const diagnosticsNew = await readMarkdownRoute({ route: "revise-draft:diagnostics-new", setupRoot });
+  assert.doesNotMatch(diagnosticsCont, /^## Finding allocation and ingestion$/m);
+  assert.match(diagnosticsCont, /^## Recording finding decisions$/m);
+  assert.match(diagnosticsNew, /^## Finding allocation and ingestion$/m);
+  assert.match(diagnosticsNew, /^## Recording finding decisions$/m);
   for (const output of [diagnosticsCont, diagnosticsNew]) {
+    assert.doesNotMatch(output, /^## Finding records and audit runs$/m);
     assert.doesNotMatch(output, /^## Direct entry and skips$/m);
     assert.doesNotMatch(output, /^## Strategy switching and evidence reuse$/m);
     assert.doesNotMatch(output, /^## Current-draft revision convergence and reports$/m);
@@ -243,6 +256,8 @@ test("expands all 7 canonical --route presets with source headers and matches si
     assert.match(output, /^## Review brief and decision reuse$/m);
     assert.match(output, /^## Living tracker$/m);
     assert.match(output, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+    assert.match(output, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
+    assert.match(output, /^## Diagnostic boundary$/m);
   }
 });
 
@@ -262,7 +277,24 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
   ]);
 
   const siblingFixtures = {
-    "revise-draft/references/stage-gates.md": "# Installed Stage Gates\n\nPreamble text.\n\n## 1. Intake\n\nInstalled intake body.\n",
+    "revise-draft/references/stage-gates.md": [
+      "# Installed Stage Gates",
+      "",
+      "Preamble text.",
+      "",
+      "## 1. Intake",
+      "",
+      "Installed intake body.",
+      "",
+      "## 3. Diagnostics",
+      "",
+      "Installed diagnostics body.",
+      "",
+      "### Both diagnostics routes",
+      "",
+      "Installed both diagnostics body.",
+      "",
+    ].join("\n"),
     "author-project/references/operations.md": [
       "# Installed Operations",
       "",
@@ -272,8 +304,14 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
       "A",
       "## Shared scope and evidence",
       "B",
+      "## Recording finding decisions",
+      "F",
       "## Intake inventory",
       "C",
+      "## Coverage index",
+      "G",
+      "## Review brief",
+      "H",
       "## Record scope",
       "D",
       "## Set pending",
@@ -287,6 +325,10 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
       "",
       "## Task-based reading",
       "1",
+      "## Review brief and decision reuse",
+      "6",
+      "## Living tracker",
+      "7",
       "## Author decision loop",
       "2",
       "## Author approvals",
@@ -295,6 +337,31 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
       "4",
       "## Pending actions and session writes",
       "5",
+      "",
+    ].join("\n"),
+    "fiction-workshop/SKILL.md": [
+      "# Installed Workshop",
+      "",
+      "Workshop preamble.",
+      "",
+      "## Session Continuity",
+      "S",
+      "## Editorial Personas",
+      "P",
+      "## Stopping Points",
+      "T",
+      "## Finding Format",
+      "F",
+      "",
+    ].join("\n"),
+    "setup-author-toolkit/assets/references/workflow-reporting.md": [
+      "# Installed Workflow Reporting",
+      "",
+      "Reporting preamble.",
+      "",
+      "## Diagnostic boundary",
+      "",
+      "Installed boundary body.",
       "",
     ].join("\n"),
   };
@@ -315,6 +382,19 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
   assert.match(result.stdout, /Installed intake body\./);
   assert.match(result.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n# Installed Operations/);
   assert.match(result.stdout, /<!-- source: revise-fiction\/references\/state-and-findings\.md -->\n\n# Installed State/);
+
+  const diagResult = spawnSync(
+    process.execPath,
+    [installedTool, "--route", "revise-draft:diagnostics-cont"],
+    { cwd: temporary, encoding: "utf8" },
+  );
+  assert.equal(diagResult.status, 0, diagResult.stderr);
+  assert.match(diagResult.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n## Recording finding decisions/);
+  assert.match(
+    diagResult.stdout,
+    /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->\n\n# Installed Workflow Reporting/,
+  );
+  assert.match(diagResult.stdout, /Installed boundary body\./);
 });
 
 test("rejects unknown --route names and conflicting --route combinations with exit 2", async (t) => {
