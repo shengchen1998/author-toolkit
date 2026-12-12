@@ -4,47 +4,78 @@ import path from "node:path";
 
 import { generateProjectDigest } from "./lib/digest.mjs";
 import { setPendingAction } from "./lib/pending-artifacts.mjs";
+import { cleanupTemporaryInputs } from "./lib/tmp-cleanup.mjs";
 
 const STATUSES = new Set(["in_progress", "awaiting_author", "blocked"]);
+
+function argumentError(message) {
+  const error = new Error(message);
+  error.code = "ERR_ARGUMENT";
+  return error;
+}
 
 function usage() {
   console.log(`Usage:
   node scripts/set-pending.mjs --project-root DIR --operation ID
     --status in_progress|awaiting_author|blocked --reason TEXT
-    [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP] [--digest]
+    [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
+    [--session-note-file FILE [--cleanup-inputs]] [--digest]
 
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
 and linked from the manifest. Existing legacy manifests are not migrated.
---digest also refreshes PROJECT_STATE.md after updating pending_action.`);
+--session-note-file reads a regular non-symlink UTF-8 file (resolved relative
+to --project-root when not absolute), creates
+<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md create-only using the same
+UTC timestamp as pending_action.updated_at and manifest.updated_at, and adds
+the derived path to the deduplicated pending artifacts list. If updating the
+manifest or pending artifact index fails, the newly created session note is
+removed. --digest also refreshes PROJECT_STATE.md after updating pending_action.
+--cleanup-inputs requires --session-note-file and removes it only after
+set-pending and optional --digest succeed, and only when it is a regular
+non-symlink file strictly inside <project-root>/.author-toolkit/.tmp/.`);
 }
 
 function options(args) {
-  const result = { artifacts: [], digest: false };
+  const result = { artifacts: [], digest: false, cleanupInputs: false };
+  const valueFlags = {
+    "--project-root": "projectRoot",
+    "--operation": "operation",
+    "--status": "status",
+    "--reason": "reason",
+    "--scope-id": "scope_id",
+    "--updated-at": "updatedAt",
+  };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--digest") {
       result.digest = true;
-    } else if (["--project-root", "--operation", "--status", "--reason", "--scope-id", "--artifact", "--updated-at"].includes(argument) && args[index + 1]) {
-      const value = args[++index];
-      if (argument === "--artifact") result.artifacts.push(value);
-      else result[{ "--project-root": "projectRoot", "--operation": "operation", "--status": "status", "--reason": "reason", "--scope-id": "scope_id", "--updated-at": "updatedAt" }[argument]] = value;
+    } else if (argument === "--cleanup-inputs") {
+      result.cleanupInputs = true;
+    } else if (argument === "--session-note-file") {
+      const value = args[index + 1];
+      if (!value || !value.trim() || value.startsWith("-")) {
+        throw argumentError("Unknown or incomplete argument: --session-note-file");
+      }
+      result.sessionNoteFile = value;
+      index += 1;
+    } else if (argument === "--artifact" && args[index + 1]) {
+      result.artifacts.push(args[++index]);
+    } else if (valueFlags[argument] && args[index + 1]) {
+      result[valueFlags[argument]] = args[++index];
     } else {
-      const error = new Error(`Unknown or incomplete argument: ${argument}`);
-      error.code = "ERR_ARGUMENT";
-      throw error;
+      throw argumentError(`Unknown or incomplete argument: ${argument}`);
     }
   }
   if (!result.projectRoot || !result.operation || !STATUSES.has(result.status) || !result.reason) {
-    const error = new Error("project root, operation, valid status, and nonempty reason are required");
-    error.code = "ERR_ARGUMENT";
-    throw error;
+    throw argumentError("project root, operation, valid status, and nonempty reason are required");
+  }
+  if (result.cleanupInputs && !result.sessionNoteFile) {
+    throw argumentError("--cleanup-inputs requires --session-note-file");
   }
   result.projectRoot = path.resolve(result.projectRoot);
   if (result.updatedAt && !Number.isFinite(Date.parse(result.updatedAt))) {
-    const error = new Error("--updated-at must be a valid timestamp");
-    error.code = "ERR_ARGUMENT";
-    throw error;
+    throw argumentError("--updated-at must be a valid timestamp");
   }
   return result;
 }
@@ -55,15 +86,24 @@ try {
     usage();
   } else {
     const selection = options(args);
-    const result = await setPendingAction(selection.projectRoot, selection, selection.updatedAt);
+    const resolvedUpdatedAt = selection.updatedAt ?? new Date().toISOString();
+    const result = await setPendingAction(selection.projectRoot, selection, resolvedUpdatedAt);
     const output = {
       valid: true,
       pending_action: result.manifest.pending_action,
       artifact_count: result.index?.artifacts.length ?? result.manifest.pending_action.artifacts.length,
     };
+    if (result.sessionNote) {
+      output.session_note = { path: result.sessionNote.path };
+    }
     if (selection.digest) {
       const digest = await generateProjectDigest(selection.projectRoot);
       output.digest = { path: path.basename(digest.path), refreshed: true };
+    }
+    if (selection.cleanupInputs) {
+      output.cleaned_inputs = await cleanupTemporaryInputs(selection.projectRoot, [
+        result.sessionNote.resolvedInputPath,
+      ]);
     }
     console.log(JSON.stringify(output, null, 2));
   }

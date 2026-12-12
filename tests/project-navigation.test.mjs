@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -272,4 +272,286 @@ test("set-pending --digest refreshes PROJECT_STATE.md only after updating pendin
   ]);
   assert.equal(failedWithDigest.status, 1, failedWithDigest.stdout);
   assert.equal(await readFile(digestPath, "utf8"), refreshedDigest);
+});
+
+test("set-pending --session-note-file creates a timestamped session note, deduplicates artifacts, and integrates with --digest and --cleanup-inputs", async (t) => {
+  const help = run("set-pending.mjs", ["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--session-note-file/);
+  assert.match(help.stdout, /--cleanup-inputs/);
+
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
+  const digestPath = path.join(projectRoot, "PROJECT_STATE.md");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+
+  const noteContent = "# Session Note\n\n- Next action: Review the newly scaffolded session note.\n";
+  const relTmpNote = ".author-toolkit/.tmp/session-draft.md";
+  await writeFile(path.join(projectRoot, relTmpNote), noteContent, "utf8");
+
+  const expectedNotePath = "sessions/2026-11-12T000000Z_current-scope-review.md";
+  const offsetTimestamp = "2026-11-12T08:00:00+08:00";
+  const first = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "current-scope-review",
+    "--status", "awaiting_author",
+    "--scope-id", manifest.current_scope.scope_id,
+    "--reason", "Await review with session note.",
+    "--artifact", expectedNotePath,
+    "--updated-at", offsetTimestamp,
+    "--session-note-file", relTmpNote,
+  ]);
+  assert.equal(first.status, 0, first.stderr);
+  const firstOut = JSON.parse(first.stdout);
+  assert.equal(firstOut.valid, true);
+  assert.deepEqual(firstOut.session_note, { path: expectedNotePath });
+  assert.equal(firstOut.cleaned_inputs, undefined);
+  assert.equal(firstOut.pending_action.updated_at, offsetTimestamp);
+  assert.deepEqual(firstOut.pending_action.artifacts, [expectedNotePath]);
+  assert.equal(await readFile(path.join(projectRoot, expectedNotePath), "utf8"), noteContent);
+  assert.equal(await readFile(path.join(projectRoot, relTmpNote), "utf8"), noteContent);
+  const updatedManifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  assert.equal(updatedManifest.updated_at, offsetTimestamp);
+  assert.equal(updatedManifest.pending_action.updated_at, offsetTimestamp);
+
+  const secondRelTmpNote = ".author-toolkit/.tmp/session-auto-ts.md";
+  const secondContent = "# Session Auto\n\n- Next action: Continue after automatic UTC timestamp.\n";
+  await writeFile(path.join(projectRoot, secondRelTmpNote), secondContent, "utf8");
+  const second = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "diagnostics",
+    "--status", "awaiting_author",
+    "--scope-id", manifest.current_scope.scope_id,
+    "--reason", "Await diagnostics decision.",
+    "--session-note-file", secondRelTmpNote,
+    "--cleanup-inputs",
+    "--digest",
+  ]);
+  assert.equal(second.status, 0, second.stderr);
+  const secondOut = JSON.parse(second.stdout);
+  assert.equal(secondOut.valid, true);
+  const recordedTs = secondOut.pending_action.updated_at;
+  const expectedCompact = new Date(recordedTs).toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
+  const expectedSecondPath = `sessions/${expectedCompact}_diagnostics.md`;
+  assert.deepEqual(secondOut.session_note, { path: expectedSecondPath });
+  assert.deepEqual(secondOut.digest, { path: "PROJECT_STATE.md", refreshed: true });
+  assert.deepEqual(secondOut.cleaned_inputs, [secondRelTmpNote]);
+  assert.equal(await readFile(path.join(projectRoot, expectedSecondPath), "utf8"), secondContent);
+  await assert.rejects(readFile(path.join(projectRoot, secondRelTmpNote), "utf8"), { code: "ENOENT" });
+  const digestText = await readFile(digestPath, "utf8");
+  assert.match(digestText, new RegExp(`Latest session: \`${expectedSecondPath.replaceAll(".", "\\.")}\``));
+  assert.match(digestText, /Continue after automatic UTC timestamp\./);
+
+  const eightArtifacts = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
+    const artifact = `reports/structure/note-idx-${index}.md`;
+    await writeFile(path.join(projectRoot, artifact), "Evidence\n", "utf8");
+    return artifact;
+  }));
+  const absExternalNote = path.join(projectRoot, "external-note.md");
+  await writeFile(absExternalNote, "# Indexed Session\n", "utf8");
+  const indexed = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "prose",
+    "--status", "awaiting_author",
+    "--scope-id", manifest.current_scope.scope_id,
+    "--reason", "Overflow inline artifact cap with session note.",
+    "--updated-at", "2026-11-13T00:00:00Z",
+    ...eightArtifacts.flatMap((artifact) => ["--artifact", artifact]),
+    "--session-note-file", absExternalNote,
+    "--cleanup-inputs",
+  ]);
+  assert.equal(indexed.status, 0, indexed.stderr);
+  const indexedOut = JSON.parse(indexed.stdout);
+  assert.equal(indexedOut.artifact_count, 9);
+  assert.deepEqual(indexedOut.session_note, { path: "sessions/2026-11-13T000000Z_prose.md" });
+  assert.deepEqual(indexedOut.cleaned_inputs, []);
+  assert.ok(await readFile(absExternalNote, "utf8"));
+  const indexJson = JSON.parse(await readFile(path.join(projectRoot, ".author-toolkit", "pending-artifacts.json"), "utf8"));
+  assert.ok(indexJson.artifacts.includes("sessions/2026-11-13T000000Z_prose.md"));
+});
+
+test("set-pending validates --session-note-file arguments, input safety, create-only semantics, and tmp cleanup boundaries", async (t) => {
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
+  const originalManifest = await readFile(manifestPath, "utf8");
+  const baseArgs = [
+    "--project-root", projectRoot,
+    "--operation", "diagnostics",
+    "--status", "awaiting_author",
+    "--reason", "Check argument validation.",
+  ];
+
+  for (const badArgs of [
+    [...baseArgs, "--cleanup-inputs"],
+    [...baseArgs, "--session-note-file"],
+    [...baseArgs, "--session-note-file", ""],
+    [...baseArgs, "--session-note-file", "   "],
+    [...baseArgs, "--session-note-file", "--digest"],
+  ]) {
+    assert.equal(run("set-pending.mjs", badArgs).status, 2, `expected exit 2 for ${badArgs.join(" ")}`);
+  }
+
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  const siblingTmpDir = path.join(projectRoot, ".author-toolkit", ".tmp-other");
+  const outsideDir = path.join(projectRoot, "..", "outside-session-cleanup");
+  await Promise.all([
+    mkdir(tmpDir, { recursive: true }),
+    mkdir(siblingTmpDir, { recursive: true }),
+    mkdir(outsideDir, { recursive: true }),
+  ]);
+
+  const missingNote = run("set-pending.mjs", [...baseArgs, "--session-note-file", ".author-toolkit/.tmp/nope.md"]);
+  assert.equal(missingNote.status, 1);
+
+  const realNote = path.join(tmpDir, "real-note.md");
+  await writeFile(realNote, "# Real note\n", "utf8");
+  const symlinkNote = path.join(tmpDir, "link-note.md");
+  await symlink(realNote, symlinkNote);
+  const symlinkResult = run("set-pending.mjs", [...baseArgs, "--session-note-file", ".author-toolkit/.tmp/link-note.md"]);
+  assert.equal(symlinkResult.status, 1);
+  assert.match(symlinkResult.stderr, /regular non-symlink file/);
+
+  const dirResult = run("set-pending.mjs", [...baseArgs, "--session-note-file", ".author-toolkit/.tmp"]);
+  assert.equal(dirResult.status, 1);
+
+  const invalidUtf8 = path.join(tmpDir, "bad-utf8.md");
+  await writeFile(invalidUtf8, Buffer.from([0xff, 0xfe, 0xfd]));
+  const utf8Result = run("set-pending.mjs", [...baseArgs, "--session-note-file", ".author-toolkit/.tmp/bad-utf8.md"]);
+  assert.equal(utf8Result.status, 1);
+  assert.match(utf8Result.stderr, /UTF-8/);
+
+  const emptyNote = path.join(tmpDir, "empty.md");
+  await writeFile(emptyNote, "   \n\t\n", "utf8");
+  const emptyResult = run("set-pending.mjs", [...baseArgs, "--session-note-file", ".author-toolkit/.tmp/empty.md"]);
+  assert.equal(emptyResult.status, 1);
+  assert.match(emptyResult.stderr, /must not be empty/);
+
+  const missingArtifactResult = run("set-pending.mjs", [
+    ...baseArgs,
+    "--updated-at", "2026-11-14T00:00:00Z",
+    "--artifact", "reports/does-not-exist.md",
+    "--session-note-file", ".author-toolkit/.tmp/real-note.md",
+  ]);
+  assert.equal(missingArtifactResult.status, 1);
+  await assert.rejects(
+    readFile(path.join(projectRoot, "sessions/2026-11-14T000000Z_diagnostics.md"), "utf8"),
+    { code: "ENOENT" },
+  );
+
+  const existingSessionPath = path.join(projectRoot, "sessions/2026-11-14T010000Z_diagnostics.md");
+  await writeFile(existingSessionPath, "# Existing note\n", "utf8");
+  const overwriteResult = run("set-pending.mjs", [
+    ...baseArgs,
+    "--updated-at", "2026-11-14T01:00:00Z",
+    "--session-note-file", ".author-toolkit/.tmp/real-note.md",
+  ]);
+  assert.equal(overwriteResult.status, 1);
+  assert.match(overwriteResult.stderr, /already exists/);
+  assert.equal(await readFile(existingSessionPath, "utf8"), "# Existing note\n");
+  assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
+
+  const siblingNoteRel = ".author-toolkit/.tmp-other/sibling-note.md";
+  await writeFile(path.join(projectRoot, siblingNoteRel), "# Sibling note\n", "utf8");
+  const siblingResult = run("set-pending.mjs", [
+    ...baseArgs,
+    "--updated-at", "2026-11-14T02:00:00Z",
+    "--session-note-file", siblingNoteRel,
+    "--cleanup-inputs",
+  ]);
+  assert.equal(siblingResult.status, 0, siblingResult.stderr);
+  assert.deepEqual(JSON.parse(siblingResult.stdout).cleaned_inputs, []);
+  assert.ok(await readFile(path.join(projectRoot, siblingNoteRel), "utf8"));
+
+  const outsideNote = path.join(outsideDir, "outside-note.md");
+  await writeFile(outsideNote, "# Outside note\n", "utf8");
+  await symlink(outsideDir, path.join(tmpDir, "escaped"));
+  const escapedResult = run("set-pending.mjs", [
+    ...baseArgs,
+    "--updated-at", "2026-11-14T03:00:00Z",
+    "--session-note-file", ".author-toolkit/.tmp/escaped/outside-note.md",
+    "--cleanup-inputs",
+  ]);
+  assert.equal(escapedResult.status, 0, escapedResult.stderr);
+  assert.deepEqual(JSON.parse(escapedResult.stdout).cleaned_inputs, []);
+  assert.ok(await readFile(outsideNote, "utf8"));
+});
+
+test("set-pending rolls back newly created session notes on write failure and keeps tmp input on --digest failure", async (t) => {
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
+  const originalManifest = await readFile(manifestPath, "utf8");
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+
+  const relTmpNote = ".author-toolkit/.tmp/rollback-note.md";
+  await writeFile(path.join(projectRoot, relTmpNote), "# Rollback test\n", "utf8");
+
+  const eightArtifacts = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
+    const artifact = `reports/structure/rb-${index}.md`;
+    await writeFile(path.join(projectRoot, artifact), "Evidence\n", "utf8");
+    return artifact;
+  }));
+  const indexAsDir = path.join(projectRoot, ".author-toolkit", "pending-artifacts.json");
+  await mkdir(indexAsDir);
+  const indexFail = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "diagnostics",
+    "--status", "awaiting_author",
+    "--reason", "Index write should fail and remove orphan session note.",
+    "--updated-at", "2026-11-15T00:00:00Z",
+    ...eightArtifacts.flatMap((artifact) => ["--artifact", artifact]),
+    "--session-note-file", relTmpNote,
+    "--cleanup-inputs",
+  ]);
+  assert.equal(indexFail.status, 1);
+  await assert.rejects(
+    readFile(path.join(projectRoot, "sessions/2026-11-15T000000Z_diagnostics.md"), "utf8"),
+    { code: "ENOENT" },
+  );
+  assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
+  assert.ok(await readFile(path.join(projectRoot, relTmpNote), "utf8"));
+  await rm(indexAsDir, { recursive: true, force: true });
+
+  if (typeof process.getuid === "function" && process.getuid() !== 0) {
+    const metaDir = path.join(projectRoot, ".author-toolkit");
+    await chmod(metaDir, 0o555);
+    try {
+      const manifestWriteFail = run("set-pending.mjs", [
+        "--project-root", projectRoot,
+        "--operation", "diagnostics",
+        "--status", "awaiting_author",
+        "--reason", "Manifest write failure should remove orphan session note.",
+        "--updated-at", "2026-11-15T01:00:00Z",
+        "--session-note-file", relTmpNote,
+        "--cleanup-inputs",
+      ]);
+      assert.equal(manifestWriteFail.status, 1);
+      await assert.rejects(
+        readFile(path.join(projectRoot, "sessions/2026-11-15T010000Z_diagnostics.md"), "utf8"),
+        { code: "ENOENT" },
+      );
+      assert.equal(await readFile(manifestPath, "utf8"), originalManifest);
+      assert.ok(await readFile(path.join(projectRoot, relTmpNote), "utf8"));
+    } finally {
+      await chmod(metaDir, 0o755);
+    }
+  }
+
+  const manifest = JSON.parse(originalManifest);
+  await writeFile(path.join(projectRoot, manifest.paths.audit_tracker), "# Broken tracker\n", "utf8");
+  const digestFail = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "diagnostics",
+    "--status", "awaiting_author",
+    "--reason", "Digest failure must not clean tmp input.",
+    "--updated-at", "2026-11-15T02:00:00Z",
+    "--session-note-file", relTmpNote,
+    "--cleanup-inputs",
+    "--digest",
+  ]);
+  assert.equal(digestFail.status, 1);
+  assert.ok(await readFile(path.join(projectRoot, "sessions/2026-11-15T020000Z_diagnostics.md"), "utf8"));
+  assert.ok(await readFile(path.join(projectRoot, relTmpNote), "utf8"));
 });
