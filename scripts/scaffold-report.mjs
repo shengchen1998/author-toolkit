@@ -24,7 +24,7 @@ function usage() {
     (--output PATH | --output-dir PATH)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--preset STAGE --scope-id ID [--input PATH ...]]
-    [--dependency PATH ...] [--cleanup-inputs] [--json]
+    [--dependency PATH ...] [--no-baseline-dependency] [--cleanup-inputs] [--json]
 
 Create one report v2 beneath the manifest's registered reports path.
 Supply either --output PATH or --output-dir PATH (mutually exclusive).
@@ -50,6 +50,12 @@ template, in any order. Its manuscript inventory table must contain exactly the
 current-scope paths in reading order with current Unicode code-point counts and
 SHA-256 hashes. This intake mode checks scope currency and rejects --input;
 additional non-scope envelope.inputs and --dependency inputs remain accepted.
+With --preset diagnostics or --preset characters, when a regular
+draft-baseline.md file exists at the project root and is absent from resolved
+inputs, the CLI fails before writing or cleaning up inputs; pass
+--dependency draft-baseline.md, or pass --no-baseline-dependency when the pass
+intentionally does not depend on draft-baseline.md (only valid with those
+presets and rejected if draft-baseline.md is already in resolved inputs).
 For findings with location.quote whose location.file matches a current-hash
 SHA-256 input, the CLI verifies the quotation against the file before
 publication. The CLI validates the complete report before publication and
@@ -61,7 +67,13 @@ versions. Argument errors exit 2; validation and filesystem failures exit 1.`);
 }
 
 function options(args) {
-  const result = { json: false, cleanupInputs: false, inputPaths: [], dependencyPaths: [] };
+  const result = {
+    json: false,
+    cleanupInputs: false,
+    noBaselineDependency: false,
+    inputPaths: [],
+    dependencyPaths: [],
+  };
   const names = {
     "--manifest": "manifest",
     "--output": "output",
@@ -80,6 +92,8 @@ function options(args) {
       result.json = true;
     } else if (argument === "--cleanup-inputs") {
       result.cleanupInputs = true;
+    } else if (argument === "--no-baseline-dependency") {
+      result.noBaselineDependency = true;
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
@@ -109,6 +123,9 @@ function options(args) {
   }
   if (!result.preset && (result.scopeId || result.inputPaths.length > 0)) {
     throw argumentError("--scope-id and --input require --preset");
+  }
+  if (result.noBaselineDependency && !["diagnostics", "characters"].includes(result.preset)) {
+    throw argumentError("--no-baseline-dependency requires --preset diagnostics or --preset characters");
   }
   if (result.createdAt && !Number.isFinite(Date.parse(result.createdAt))) {
     throw argumentError("--created-at must be a valid timestamp; use an RFC 3339 date-time such as 2026-11-29T18:10:56Z");
@@ -141,6 +158,7 @@ try {
       scopeId: selection.scopeId,
       inputPaths: selection.inputPaths,
       dependencyPaths: selection.dependencyPaths,
+      noBaselineDependency: selection.noBaselineDependency,
       cleanupInputs: selection.cleanupInputs,
     });
     if (selection.json) {

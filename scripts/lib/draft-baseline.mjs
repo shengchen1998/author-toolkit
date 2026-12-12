@@ -356,7 +356,24 @@ export function validateDraftBaseline(markdown) {
       ));
     }
   }
-  return { valid: errors.length === 0, errors };
+  const summary = {
+    observed: 0,
+    review_rows: reviewed.size,
+    keep: 0,
+    revise: 0,
+    move_inferred: 0,
+    move_unknown: 0,
+  };
+  for (const location of locations.values()) {
+    if (location.heading === OBSERVED) summary.observed += 1;
+  }
+  for (const review of reviewed.values()) {
+    if (review.disposition === "keep") summary.keep += 1;
+    else if (review.disposition === "revise") summary.revise += 1;
+    else if (review.disposition === `move to ${INFERRED}`) summary.move_inferred += 1;
+    else if (review.disposition === `move to ${UNKNOWN}`) summary.move_unknown += 1;
+  }
+  return { valid: errors.length === 0, errors, summary };
 }
 
 const CITATION_TEXT = /^(.+):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)$/;
@@ -589,5 +606,6 @@ export async function validateDraftBaselineWithProject(markdown, projectRoot) {
   return {
     valid: structural.valid && citationErrors.length === 0,
     errors: [...structural.errors, ...citationErrors],
+    summary: structural.summary,
   };
 }

@@ -15,6 +15,9 @@ import { sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
 import { splitTrackerRow } from "./tracker.mjs";
 
+const BASELINE_DEPENDENCY_PRESETS = new Set(["diagnostics", "characters"]);
+const BASELINE_FILE = "draft-baseline.md";
+
 function reportError(message) {
   const error = new Error(message);
   error.code = "ERR_REPORT_SCAFFOLD";
@@ -511,6 +514,34 @@ async function verifyFindingQuotes(projectRoot, envelope) {
   }
 }
 
+async function assertBaselineDependency({ projectRoot, preset, resolvedEnvelope, noBaselineDependency }) {
+  if (noBaselineDependency && !BASELINE_DEPENDENCY_PRESETS.has(preset)) {
+    throw reportError("--no-baseline-dependency requires --preset diagnostics or --preset characters");
+  }
+  if (!BASELINE_DEPENDENCY_PRESETS.has(preset)) return;
+  const hasBaselineInput = Array.isArray(resolvedEnvelope.inputs) &&
+    resolvedEnvelope.inputs.some((input) => input && typeof input === "object" && input.path === BASELINE_FILE);
+  if (noBaselineDependency) {
+    if (hasBaselineInput) {
+      throw reportError(`--no-baseline-dependency conflicts with ${BASELINE_FILE} already present in report inputs`);
+    }
+    return;
+  }
+  if (hasBaselineInput) return;
+  let stats;
+  try {
+    stats = await lstat(path.join(projectRoot, BASELINE_FILE));
+  } catch (error) {
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  if (stats.isFile()) {
+    throw reportError(
+      `${BASELINE_FILE} exists at project root; pass --dependency ${BASELINE_FILE} (or --no-baseline-dependency if this ${preset} pass intentionally does not depend on ${BASELINE_FILE})`,
+    );
+  }
+}
+
 export async function writeScaffoldedReport({
   projectRoot,
   manifestPath,
@@ -525,6 +556,7 @@ export async function writeScaffoldedReport({
   scopeId,
   inputPaths,
   dependencyPaths = [],
+  noBaselineDependency = false,
   cleanupInputs = false,
 }) {
   if (destination && outputDir) {
@@ -572,6 +604,12 @@ export async function writeScaffoldedReport({
     const dependencyInputs = await resolveDependencyInputs(projectRoot, dependencyPaths);
     resolvedEnvelope = appendDependencyInputs(resolvedEnvelope, dependencyInputs);
   }
+  await assertBaselineDependency({
+    projectRoot,
+    preset,
+    resolvedEnvelope,
+    noBaselineDependency,
+  });
   if (preset === "intake" && versionedEnvelope.skill.name === "revise-draft") {
     await assertReviseDraftIntakeBody(body, setupRoot);
     await assertReviseDraftIntakeInventory({
