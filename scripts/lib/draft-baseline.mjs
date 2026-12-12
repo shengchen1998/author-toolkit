@@ -496,21 +496,24 @@ function quotationMatches(source, quotation) {
   return true;
 }
 
-function dataRowIndexes(lines) {
-  const indexes = [];
+function citationTargets(lines) {
+  const targets = [];
   const observed = locatedSection(lines, OBSERVED, []);
-  for (const { index } of observedRows(observed.lines)) indexes.push(observed.start + index);
+  for (const { index } of observedRows(observed.lines)) {
+    const lineIndex = observed.start + index;
+    targets.push({ lineIndex, segments: [lines[lineIndex]] });
+  }
 
   const addTableRows = (heading, headings, aliases = []) => {
     const located = locatedSection(lines, heading, []);
-    for (const { lineIndex } of table(located.lines, heading, headings, [], aliases)) {
-      indexes.push(located.start + lineIndex);
+    for (const { cells, lineIndex } of table(located.lines, heading, headings, [], aliases)) {
+      targets.push({ lineIndex: located.start + lineIndex, segments: cells });
     }
   };
   addTableRows(INFERRED, INFERRED_HEADINGS, [["Source ID", ...INFERRED_HEADINGS.slice(1)]]);
   addTableRows(UNKNOWN, UNKNOWN_HEADINGS, [["Source ID", ...UNKNOWN_HEADINGS.slice(1)]]);
   addTableRows(REVIEW, REVIEW_HEADINGS);
-  return indexes.sort((left, right) => left - right);
+  return targets.sort((left, right) => left.lineIndex - right.lineIndex);
 }
 
 async function validateProjectCitations(markdown, projectRoot) {
@@ -540,37 +543,39 @@ async function validateProjectCitations(markdown, projectRoot) {
       `confirmed draft baseline Scope ID ${header.scopeId[0]} does not match current_scope.scope_id ${manifest.current_scope.scope_id}`,
     ));
   }
-  for (const lineIndex of dataRowIndexes(lines)) {
-    for (const citation of lineCitations(lines[lineIndex])) {
-      const instancePath = `/citations/${citationIndex}`;
-      citationIndex += 1;
-      const location = `${citation.path}:${citation.selection}`;
-      if (!validateRelativePath(citation.path).valid) {
-        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: citation path must be a portable project-relative path: ${citation.path}`));
-        continue;
-      }
-      if (!scopePaths.has(citation.path)) {
-        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: citation path is not a current-scope manuscript: ${citation.path}`));
-        continue;
-      }
-      const ranges = citedRanges(citation.selection);
-      if (!ranges) {
-        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: cited lines must be 1-based inclusive ranges: ${location}`));
-        continue;
-      }
-      if (!sources.has(citation.path)) {
-        sources.set(citation.path, readFile(path.resolve(projectRoot, citation.path), "utf8").then(manuscriptLines));
-      }
-      const lines = await sources.get(citation.path);
-      const lastLine = Math.max(...ranges.map((range) => range.end));
-      if (lastLine > lines.length) {
-        errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: cited line ${lastLine} is outside ${citation.path} (${lines.length} lines)`));
-        continue;
-      }
-      const source = selectedSource(lines, ranges);
-      for (const [quotationIndex, quotation] of citation.quotations.entries()) {
-        if (!quotationMatches(source, quotation.text)) {
-          errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: direct quotation ${quotationIndex + 1} does not match ${location} verbatim or as ordered ellipsis fragments`));
+  for (const { lineIndex, segments } of citationTargets(lines)) {
+    for (const segment of segments) {
+      for (const citation of lineCitations(segment)) {
+        const instancePath = `/citations/${citationIndex}`;
+        citationIndex += 1;
+        const location = `${citation.path}:${citation.selection}`;
+        if (!validateRelativePath(citation.path).valid) {
+          errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: citation path must be a portable project-relative path: ${citation.path}`));
+          continue;
+        }
+        if (!scopePaths.has(citation.path)) {
+          errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: citation path is not a current-scope manuscript: ${citation.path}`));
+          continue;
+        }
+        const ranges = citedRanges(citation.selection);
+        if (!ranges) {
+          errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: cited lines must be 1-based inclusive ranges: ${location}`));
+          continue;
+        }
+        if (!sources.has(citation.path)) {
+          sources.set(citation.path, readFile(path.resolve(projectRoot, citation.path), "utf8").then(manuscriptLines));
+        }
+        const sourceLines = await sources.get(citation.path);
+        const lastLine = Math.max(...ranges.map((range) => range.end));
+        if (lastLine > sourceLines.length) {
+          errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: cited line ${lastLine} is outside ${citation.path} (${sourceLines.length} lines)`));
+          continue;
+        }
+        const source = selectedSource(sourceLines, ranges);
+        for (const [quotationIndex, quotation] of citation.quotations.entries()) {
+          if (!quotationMatches(source, quotation.text)) {
+            errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: direct quotation ${quotationIndex + 1} does not match ${location} verbatim or as ordered ellipsis fragments`));
+          }
         }
       }
     }
