@@ -792,3 +792,152 @@ test("writes CLI rejects empty-string optional and forbidden flags with exit 2 b
   assert.equal(await readFile(project.commitPath, "utf8"), journalBefore);
   assert.equal(await lstat(path.join(project.projectRoot, "manuscript/new.md")).then(() => true).catch(() => false), false);
 });
+
+test("record-backup reuses an inline-content publication batch and completes end-to-end with the same file", async (t) => {
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\`, \`manuscript/new.md\`, \`manuscript/chapter-02.md\` | approved | Shared inline publication batch. | ${timestamp} |`,
+    ),
+  );
+  const { createHash } = await import("node:crypto");
+  const input2 = await readFile(path.join(project.projectRoot, "manuscript/chapter-02.md"));
+  const input2Hash = createHash("sha256").update(input2).digest("hex");
+  const sharedBatchPath = path.join(project.projectRoot, "shared-inline-batch.json");
+  await writeFile(sharedBatchPath, JSON.stringify({
+    files: [
+      { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash, output_sha256: project.outputHash, content: project.output },
+      { path: "manuscript/new.md", action: "create", input_sha256: null, output_sha256: project.outputHash, content: project.output },
+      { path: "manuscript/chapter-02.md", action: "delete", input_sha256: input2Hash, output_sha256: null, content: null },
+    ],
+  }, null, 2));
+
+  const backed = backup(project, sharedBatchPath);
+  assert.equal(backed.status, 0, backed.stderr);
+  const backupOut = JSON.parse(backed.stdout);
+  assert.deepEqual(backupOut.files, [
+    { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash },
+    { path: "manuscript/new.md", action: "create", input_sha256: null },
+    { path: "manuscript/chapter-02.md", action: "delete", input_sha256: input2Hash },
+  ]);
+  assert.equal(
+    await readFile(path.join(project.projectRoot, project.manifest.paths.backups, backupOut.backup_id, "manuscript/chapter-01.md"), "utf8"),
+    await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"),
+  );
+
+  const completed = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "chapter-revision", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", sharedBatchPath,
+    "--recorded-at", timestamp,
+  ]);
+  assert.equal(completed.status, 0, completed.stderr);
+  assert.equal(JSON.parse(completed.stdout).unverified_count, 0);
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), project.output);
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/new.md"), "utf8"), project.output);
+  assert.equal(await lstat(path.join(project.projectRoot, "manuscript/chapter-02.md")).then(() => true).catch(() => false), false);
+});
+
+test("record-backup reuses a content_file publication batch with or without output_sha256", async (t) => {
+  for (const withOutputHash of [false, true]) {
+    await t.test(withOutputHash ? "with output_sha256" : "without output_sha256", async (t) => {
+      const project = await fixture(t, { approvals: false });
+      const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+      const tracker = await readFile(trackerPath, "utf8");
+      await writeFile(
+        trackerPath,
+        tracker.replace(
+          approvalTable,
+          `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\`, \`manuscript/new.md\`, \`manuscript/chapter-02.md\` | approved | Shared content_file batch. | ${timestamp} |`,
+        ),
+      );
+      const { createHash } = await import("node:crypto");
+      const input2 = await readFile(path.join(project.projectRoot, "manuscript/chapter-02.md"));
+      const input2Hash = createHash("sha256").update(input2).digest("hex");
+      const stagingDir = path.join(project.projectRoot, ".author-toolkit/creation/staging/shared-cf");
+      await mkdir(stagingDir, { recursive: true });
+      const modRel = ".author-toolkit/creation/staging/shared-cf/chapter-01.md";
+      const newRel = ".author-toolkit/creation/staging/shared-cf/new.md";
+      const modBytes = Buffer.from("Modified via shared content_file batch.\n", "utf8");
+      const newBytes = Buffer.from("Created via shared content_file batch.\n", "utf8");
+      await writeFile(path.join(project.projectRoot, modRel), modBytes);
+      await writeFile(path.join(project.projectRoot, newRel), newBytes);
+      const modHash = createHash("sha256").update(modBytes).digest("hex");
+      const newHash = createHash("sha256").update(newBytes).digest("hex");
+
+      const sharedBatchPath = path.join(project.projectRoot, "shared-cf-batch.json");
+      await writeFile(sharedBatchPath, JSON.stringify({
+        files: [
+          { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash, content_file: modRel, ...(withOutputHash ? { output_sha256: modHash } : {}) },
+          { path: "manuscript/new.md", action: "create", input_sha256: null, content_file: newRel, ...(withOutputHash ? { output_sha256: newHash } : {}) },
+          { path: "manuscript/chapter-02.md", action: "delete", input_sha256: input2Hash, output_sha256: null, content: null },
+        ],
+      }, null, 2));
+
+      const backed = backup(project, sharedBatchPath);
+      assert.equal(backed.status, 0, backed.stderr);
+      const backupOut = JSON.parse(backed.stdout);
+      assert.deepEqual(backupOut.files, [
+        { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash },
+        { path: "manuscript/new.md", action: "create", input_sha256: null },
+        { path: "manuscript/chapter-02.md", action: "delete", input_sha256: input2Hash },
+      ]);
+
+      const completed = run([
+        "complete-write", "--manifest", project.manifestPath,
+        "--operation", "chapter-revision", "--scope-id", scopeId,
+        "--approval-id", "EDIT-001", "--batch", sharedBatchPath,
+        "--recorded-at", timestamp,
+      ]);
+      assert.equal(completed.status, 0, completed.stderr);
+      assert.equal(JSON.parse(completed.stdout).unverified_count, 0);
+      assert.deepEqual(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md")), modBytes);
+      assert.deepEqual(await readFile(path.join(project.projectRoot, "manuscript/new.md")), newBytes);
+      assert.equal(await lstat(path.join(project.projectRoot, "manuscript/chapter-02.md")).then(() => true).catch(() => false), false);
+    });
+  }
+});
+
+test("record-backup rejects unknown fields and invalid path, action, or input_sha256 with exit 2", async (t) => {
+  const cases = [
+    ["unknown field on minimal batch", (p) => [{ path: "manuscript/chapter-01.md", action: "modify", input_sha256: p.inputHash, extra: true }]],
+    ["unknown field alongside publication fields", (p) => [{ path: "manuscript/chapter-01.md", action: "modify", input_sha256: p.inputHash, content: p.output, output_sha256: p.outputHash, unexpected: 1 }]],
+    ["missing input_sha256 even with content", (p) => [{ path: "manuscript/chapter-01.md", action: "modify", content: p.output, output_sha256: p.outputHash }]],
+    ["invalid action", (p) => [{ path: "manuscript/chapter-01.md", action: "rename", input_sha256: p.inputHash, content: p.output }]],
+    ["non-portable path", (p) => [{ path: "../escape.md", action: "modify", input_sha256: p.inputHash, content: p.output }]],
+    ["duplicate path", (p) => [
+      { path: "manuscript/chapter-01.md", action: "modify", input_sha256: p.inputHash, content: p.output },
+      { path: "manuscript/chapter-01.md", action: "modify", input_sha256: p.inputHash, content: p.output },
+    ]],
+    ["create with non-null input_sha256", (p) => [{ path: "manuscript/chapter-01.md", action: "create", input_sha256: p.inputHash, content: p.output }]],
+    ["modify with null input_sha256", (p) => [{ path: "manuscript/chapter-01.md", action: "modify", input_sha256: null, content: p.output }]],
+    ["invalid input_sha256 format", (p) => [{ path: "manuscript/chapter-01.md", action: "modify", input_sha256: "not-a-sha256", content: p.output }]],
+  ];
+
+  for (const [name, buildFiles] of cases) {
+    await t.test(name, async (t) => {
+      const project = await fixture(t, { approvals: false });
+      const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+      const tracker = await readFile(trackerPath, "utf8");
+      await writeFile(
+        trackerPath,
+        tracker.replace(
+          approvalTable,
+          `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Validation batch. | ${timestamp} |`,
+        ),
+      );
+      const indexPath = path.join(project.projectRoot, project.manifest.paths.backups, "index.json");
+      const indexBefore = await readFile(indexPath, "utf8");
+      const batchPath = path.join(project.projectRoot, "invalid-backup-batch.json");
+      await writeFile(batchPath, JSON.stringify({ files: buildFiles(project) }));
+
+      const result = backup(project, batchPath);
+      assert.equal(result.status, 2, `${name}: status=${result.status} stderr=${result.stderr}`);
+      assert.equal(await readFile(indexPath, "utf8"), indexBefore);
+    });
+  }
+});

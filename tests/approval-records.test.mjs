@@ -7,6 +7,7 @@ import test from "node:test";
 
 import {
   APPROVAL_STATUSES,
+  allocateApprovalIds,
   parseApprovalsMarkdown,
   prepareApprovalRecord,
   recordApproval,
@@ -491,6 +492,242 @@ test("prepareApprovalRecord validates argument shapes without touching disk", ()
   );
   const help = run(["--help"]);
   assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /writes\.mjs next-approval-id PREFIX --manifest FILE \[--count N\]/);
   assert.match(help.stdout, /writes\.mjs record-approval --manifest FILE --approval-id ID/);
   assert.match(help.stdout, /--supersede ID/);
+});
+
+test("allocateApprovalIds allocates sequential IDs with prefix matching and zero-padding width", () => {
+  const emptyTracker = [
+    "## Approvals",
+    "",
+    "| Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |",
+    "|---|---|---|---|---|---|---|---|",
+  ].join("\n");
+
+  assert.deepEqual(allocateApprovalIds(emptyTracker, "EDIT"), {
+    prefix: "EDIT",
+    count: 1,
+    next_id: "EDIT-001",
+    ids: ["EDIT-001"],
+  });
+  assert.deepEqual(allocateApprovalIds(emptyTracker, "EDIT", 3), {
+    prefix: "EDIT",
+    count: 3,
+    next_id: "EDIT-001",
+    ids: ["EDIT-001", "EDIT-002", "EDIT-003"],
+  });
+
+  const populatedTracker = [
+    emptyTracker,
+    `| EDIT-001 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | superseded | First. | ${timestamp} |`,
+    `| EDIT-005 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | cancelled | Gap. | ${timestamp} |`,
+    `| CREATE-010 | edit | creation-commit | scope-1 | \`manuscript/chapter-02.md\` | approved | Other prefix. | ${timestamp} |`,
+    `| EDIT2-099 | edit | chapter-revision | scope-1 | \`manuscript/chapter-03.md\` | deferred | Distinct prefix. | ${timestamp} |`,
+  ].join("\n");
+
+  assert.deepEqual(allocateApprovalIds(populatedTracker, "EDIT", 2), {
+    prefix: "EDIT",
+    count: 2,
+    next_id: "EDIT-006",
+    ids: ["EDIT-006", "EDIT-007"],
+  });
+  assert.deepEqual(allocateApprovalIds(populatedTracker, "CREATE"), {
+    prefix: "CREATE",
+    count: 1,
+    next_id: "CREATE-011",
+    ids: ["CREATE-011"],
+  });
+  assert.deepEqual(allocateApprovalIds(populatedTracker, "EDIT2"), {
+    prefix: "EDIT2",
+    count: 1,
+    next_id: "EDIT2-100",
+    ids: ["EDIT2-100"],
+  });
+  assert.deepEqual(allocateApprovalIds(populatedTracker, "RESTORE"), {
+    prefix: "RESTORE",
+    count: 1,
+    next_id: "RESTORE-001",
+    ids: ["RESTORE-001"],
+  });
+
+  const widePaddingTracker = [
+    emptyTracker,
+    `| EDIT-0007 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | approved | Four digits. | ${timestamp} |`,
+  ].join("\n");
+  assert.deepEqual(allocateApprovalIds(widePaddingTracker, "EDIT", 2), {
+    prefix: "EDIT",
+    count: 2,
+    next_id: "EDIT-0008",
+    ids: ["EDIT-0008", "EDIT-0009"],
+  });
+
+  const rolloverTracker = [
+    emptyTracker,
+    `| EDIT-999 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | approved | Rollover. | ${timestamp} |`,
+  ].join("\n");
+  assert.deepEqual(allocateApprovalIds(rolloverTracker, "EDIT", 2), {
+    prefix: "EDIT",
+    count: 2,
+    next_id: "EDIT-1000",
+    ids: ["EDIT-1000", "EDIT-1001"],
+  });
+
+  for (const badPrefix of ["", "edit", "Edit", "1EDIT", "EDIT-001", "EDIT_1", null, 123]) {
+    assert.throws(
+      () => allocateApprovalIds(emptyTracker, badPrefix),
+      (error) => error.code === "ERR_ARGUMENT",
+      `expected ERR_ARGUMENT for prefix ${JSON.stringify(badPrefix)}`,
+    );
+  }
+  for (const badCount of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "2", null]) {
+    assert.throws(
+      () => allocateApprovalIds(emptyTracker, "EDIT", badCount),
+      (error) => error.code === "ERR_ARGUMENT",
+      `expected ERR_ARGUMENT for count ${JSON.stringify(badCount)}`,
+    );
+  }
+
+  assert.throws(() => allocateApprovalIds("# No approvals heading\n", "EDIT"), /expected exactly one ## Approvals heading/);
+  const duplicateIdTracker = [
+    emptyTracker,
+    `| EDIT-001 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | approved | One. | ${timestamp} |`,
+    `| EDIT-001 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | approved | Two. | ${timestamp} |`,
+  ].join("\n");
+  assert.throws(() => allocateApprovalIds(duplicateIdTracker, "EDIT"), /duplicate approval ID: EDIT-001/);
+});
+
+test("next-approval-id allocates IDs read-only across empty tables, gaps, counts, and active write locks", async (t) => {
+  const { directory, manifest, manifestPath, trackerFile } = await fixture(t);
+  const before = await readFile(trackerFile, "utf8");
+
+  const emptySingle = run(["next-approval-id", "EDIT", "--manifest", manifestPath]);
+  assert.equal(emptySingle.status, 0, emptySingle.stderr);
+  assert.deepEqual(JSON.parse(emptySingle.stdout), {
+    prefix: "EDIT",
+    count: 1,
+    next_id: "EDIT-001",
+    ids: ["EDIT-001"],
+  });
+
+  const emptyBatch = run(["next-approval-id", "EDIT", "--manifest", manifestPath, "--count", "3"]);
+  assert.equal(emptyBatch.status, 0, emptyBatch.stderr);
+  assert.deepEqual(JSON.parse(emptyBatch.stdout), {
+    prefix: "EDIT",
+    count: 3,
+    next_id: "EDIT-001",
+    ids: ["EDIT-001", "EDIT-002", "EDIT-003"],
+  });
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+
+  assert.equal(run(approvalArgs(manifestPath, { approvalId: "EDIT-001", updatedAt: timestamp })).status, 0);
+  assert.equal(run(approvalArgs(manifestPath, { approvalId: "EDIT-005", status: "cancelled", updatedAt: timestamp })).status, 0);
+  assert.equal(run(approvalArgs(manifestPath, { approvalId: "CREATE-010", updatedAt: timestamp })).status, 0);
+  const afterRecords = await readFile(trackerFile, "utf8");
+
+  const backups = path.join(directory, manifest.paths.backups);
+  await mkdir(backups, { recursive: true });
+  await writeFile(path.join(backups, ".writes.lock"), "other-process\n", "utf8");
+
+  const withLock = run(["next-approval-id", "EDIT", "--manifest", manifestPath, "--count", "2"]);
+  assert.equal(withLock.status, 0, withLock.stderr);
+  assert.deepEqual(JSON.parse(withLock.stdout), {
+    prefix: "EDIT",
+    count: 2,
+    next_id: "EDIT-006",
+    ids: ["EDIT-006", "EDIT-007"],
+  });
+  assert.equal(await readFile(trackerFile, "utf8"), afterRecords);
+  assert.equal(await readFile(path.join(backups, ".writes.lock"), "utf8"), "other-process\n");
+});
+
+test("next-approval-id rejects invalid arguments and extra flags with exit 2 before reading disk", async (t) => {
+  const { manifestPath } = await fixture(t);
+  const missingManifest = path.join(path.dirname(manifestPath), "does-not-exist.json");
+
+  const attempts = [
+    ["next-approval-id", "--manifest", missingManifest],
+    ["next-approval-id", "EDIT"],
+    ["next-approval-id", "EDIT", "--manifest", ""],
+    ["next-approval-id", "", "--manifest", missingManifest],
+    ["next-approval-id", "edit", "--manifest", missingManifest],
+    ["next-approval-id", "Edit", "--manifest", missingManifest],
+    ["next-approval-id", "1EDIT", "--manifest", missingManifest],
+    ["next-approval-id", "EDIT-001", "--manifest", missingManifest],
+    ["next-approval-id", "EDIT_1", "--manifest", missingManifest],
+    ["next-approval-id", "EDIT", "EXTRA", "--manifest", missingManifest],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "0"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "-1"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "1.5"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "abc"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", ""],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "1e2"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "01"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--count", "1", "--count", "2"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--write"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--explain"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--recorded-at", timestamp],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--operation", "chapter-revision"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--scope-id", "scope-1"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--approval-id", "EDIT-001"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--batch", "batch.json"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--backup-id", "backup-1"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--commit", "commit.json"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--evidence", "evidence.json"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--type", "edit"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--path", "manuscript/chapter-01.md"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--reason", "reason"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--status", "approved"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--supersede", "EDIT-001"],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--updated-at", timestamp],
+    ["next-approval-id", "EDIT", "--manifest", missingManifest, "--unknown", "value"],
+    approvalArgs(missingManifest, { extra: ["--count", "2"] }),
+    ["record-backup", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", "s1", "--approval-id", "EDIT-001", "--batch", "b.json", "--count", "2"],
+    ["complete-write", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", "s1", "--approval-id", "EDIT-001", "--batch", "b.json", "--count", "2"],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--count", "2"],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--count", "2"],
+    ["check-index", "--manifest", missingManifest, "--explain", "--count", "2"],
+  ];
+
+  for (const args of attempts) {
+    const result = run(args);
+    assert.equal(result.status, 2, `${args.join(" ")}: status=${result.status} stderr=${result.stderr}`);
+  }
+});
+
+test("next-approval-id reports invalid or missing manifest and tracker with exit 1", async (t) => {
+  const { directory, manifest, manifestPath, trackerFile } = await fixture(t);
+  const validTracker = await readFile(trackerFile, "utf8");
+
+  const missingManifest = run(["next-approval-id", "EDIT", "--manifest", path.join(directory, "missing.json")]);
+  assert.equal(missingManifest.status, 1);
+
+  const invalidManifestPath = path.join(directory, ".author-toolkit", "invalid.json");
+  await writeFile(invalidManifestPath, JSON.stringify({ ...manifest, schema_version: "3.0.0" }), "utf8");
+  const badManifest = run(["next-approval-id", "EDIT", "--manifest", invalidManifestPath]);
+  assert.equal(badManifest.status, 1);
+  assert.match(badManifest.stderr, /next-approval-id requires a valid v3\.1 project manifest/);
+
+  const duplicateTracker = validTracker.replace(
+    "| Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |\n|---|---|---|---|---|---|---|---|",
+    [
+      "| Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |",
+      "|---|---|---|---|---|---|---|---|",
+      `| EDIT-001 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | approved | One. | ${timestamp} |`,
+      `| EDIT-001 | edit | chapter-revision | scope-1 | \`manuscript/chapter-01.md\` | approved | Two. | ${timestamp} |`,
+    ].join("\n"),
+  );
+  await writeFile(trackerFile, duplicateTracker, "utf8");
+  const duplicateResult = run(["next-approval-id", "EDIT", "--manifest", manifestPath]);
+  assert.equal(duplicateResult.status, 1);
+  assert.match(duplicateResult.stderr, /duplicate approval ID: EDIT-001/);
+
+  await writeFile(trackerFile, validTracker.replace("## Approvals", "## Something Else"), "utf8");
+  const missingSection = run(["next-approval-id", "EDIT", "--manifest", manifestPath]);
+  assert.equal(missingSection.status, 1);
+  assert.match(missingSection.stderr, /expected exactly one ## Approvals heading/);
+
+  await rm(trackerFile);
+  const missingTracker = run(["next-approval-id", "EDIT", "--manifest", manifestPath]);
+  assert.equal(missingTracker.status, 1);
 });

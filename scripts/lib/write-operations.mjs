@@ -12,6 +12,15 @@ import { portablePath, readJson, resolveProjectInput, sha256, writeJsonAtomic } 
 import { injectTestFailure } from "./test-hooks.mjs";
 
 const ACTIONS = new Set(["create", "modify", "delete", "reorder"]);
+const BACKUP_REQUIRED_FIELDS = ["action", "input_sha256", "path"];
+const BACKUP_ALLOWED_FIELDS = new Set([
+  "action",
+  "content",
+  "content_file",
+  "input_sha256",
+  "output_sha256",
+  "path",
+]);
 
 function writeError(message, code = "ERR_WRITE_GATE") {
   const error = new Error(message);
@@ -70,13 +79,19 @@ function validateBatchFiles(files, { publication = false } = {}) {
       throw writeError(
         publication
           ? "every publication batch file requires a valid action and portable relative path"
-          : "every batch file requires only action, input_sha256, path",
+          : "every backup batch file requires a valid action and portable relative path",
         "ERR_ARGUMENT",
       );
     }
     if (!publication) {
-      if (fields !== "action,input_sha256,path") {
-        throw writeError("every batch file requires only action, input_sha256, path", "ERR_ARGUMENT");
+      if (
+        BACKUP_REQUIRED_FIELDS.some((field) => !Object.hasOwn(file, field)) ||
+        Object.keys(file).some((field) => !BACKUP_ALLOWED_FIELDS.has(field))
+      ) {
+        throw writeError(
+          "every backup batch file requires action, input_sha256, path, and only optional content, content_file, or output_sha256",
+          "ERR_ARGUMENT",
+        );
       }
     } else if (file.action === "delete") {
       if (Object.hasOwn(file, "content_file")) {
@@ -284,7 +299,15 @@ export async function recordBackup(manifestPath, selection) {
   index.pending_backups ??= [];
   index.pending_backups.push({ ...backupManifest, manifest_path: manifestRelative });
   await writeJsonAtomic(indexPath, index);
-  return { backup_id: id, manifest_path: manifestRelative, files: selection.files };
+  return {
+    backup_id: id,
+    manifest_path: manifestRelative,
+    files: selection.files.map(({ path: filePath, action, input_sha256 }) => ({
+      path: filePath,
+      action,
+      input_sha256,
+    })),
+  };
 }
 
 export async function readExecutionEvidence(projectRoot, evidencePath) {
