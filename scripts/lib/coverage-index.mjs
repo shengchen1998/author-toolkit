@@ -8,6 +8,7 @@ import { validateCoverageIndexSchema, validateCoverageUnitSchema, validateRelati
 import { withProjectWriteLock } from "./write-lock.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { applyEvidenceRetention } from "./evidence-retention.mjs";
+import { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
 
 function failure(instancePath, message) {
   return { instancePath, keyword: "coverage-registration", message, params: {} };
@@ -210,7 +211,14 @@ export function composeCoverageIndex(index, entry, scopeId, updatedAt) {
   return { schema_version: "1.0.0", scope_id: scopeId, entries, updated_at: updatedAt };
 }
 
-export async function updateCoverageIndex({ projectRoot, manifestPath, manifest, entryFile, updatedAt = new Date().toISOString() }) {
+export async function updateCoverageIndex({
+  projectRoot,
+  manifestPath,
+  manifest,
+  entryFile,
+  updatedAt = new Date().toISOString(),
+  cleanupInputs = false,
+}) {
   if (!manifest.current_scope || manifest.current_scope.status !== "confirmed") {
     throw new Error("coverage index registration requires a confirmed current scope");
   }
@@ -245,6 +253,10 @@ export async function updateCoverageIndex({ projectRoot, manifestPath, manifest,
     const retention = manifest.evidence_retention?.mode === "bounded"
       ? await applyEvidenceRetention({ projectRoot, operation: entryResult.entry.operation, locked: true, pendingEntry: entryResult.entry, pendingUpdatedAt: updatedAt })
       : null;
+    const resolvedEntryFile = path.resolve(projectRoot, entryFile);
+    const cleanedInputs = cleanupInputs
+      ? await cleanupTemporaryInputs(projectRoot, [resolvedEntryFile])
+      : [];
     return {
       path: indexPath,
       operation: entryResult.entry.operation,
@@ -259,6 +271,7 @@ export async function updateCoverageIndex({ projectRoot, manifestPath, manifest,
         failed_count: retention.failures.length,
         valid: retention.valid,
       } : null,
+      cleaned_inputs: cleanedInputs,
     };
   });
 }

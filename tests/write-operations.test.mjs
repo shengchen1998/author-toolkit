@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -940,4 +940,322 @@ test("record-backup rejects unknown fields and invalid path, action, or input_sh
       assert.equal(await readFile(indexPath, "utf8"), indexBefore);
     });
   }
+});
+
+test("writes CLI rejects --cleanup-inputs on every subcommand except complete-write with exit 2", async (t) => {
+  const help = run(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /complete-write[\s\S]*\[--cleanup-inputs\]/);
+
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Cleanup rejection check. | ${timestamp} |`,
+    ),
+  );
+  const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+  const tmpBatch = path.join(tmpDir, "backup-batch.json");
+  await writeFile(tmpBatch, JSON.stringify({
+    files: [{ path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash }],
+  }));
+  const indexPath = path.join(project.projectRoot, project.manifest.paths.backups, "index.json");
+  const indexBefore = await readFile(indexPath, "utf8");
+
+  const rejectedCommands = [
+    ["next-approval-id", "EDIT", "--manifest", project.manifestPath, "--cleanup-inputs"],
+    [
+      "record-approval", "--manifest", project.manifestPath, "--approval-id", "EDIT-009",
+      "--type", "edit", "--operation", "chapter-revision", "--scope-id", scopeId,
+      "--path", "manuscript/chapter-01.md", "--reason", "Test.", "--cleanup-inputs",
+    ],
+    [
+      "record-backup", "--manifest", project.manifestPath, "--operation", "chapter-revision",
+      "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", tmpBatch,
+      "--recorded-at", timestamp, "--cleanup-inputs",
+    ],
+    ["record-execution", "--manifest", project.manifestPath, "--evidence", project.evidencePath, "--cleanup-inputs"],
+    ["check-index", "--manifest", project.manifestPath, "--explain", "--cleanup-inputs"],
+    ["reconcile-executions", "--manifest", project.manifestPath, "--evidence", project.evidencePath, "--cleanup-inputs"],
+  ];
+
+  for (const args of rejectedCommands) {
+    const result = run(args);
+    assert.equal(result.status, 2, `${args[0]}: status=${result.status} stderr=${result.stderr}`);
+    assert.match(result.stderr, /does not accept --cleanup-inputs/);
+  }
+  assert.ok(await readFile(tmpBatch, "utf8"));
+  assert.equal(await readFile(indexPath, "utf8"), indexBefore);
+});
+
+test("complete-write --cleanup-inputs removes only regular files inside .author-toolkit/.tmp on success", async (t) => {
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\`, \`manuscript/new.md\` | approved | Tmp cleanup publication batch. | ${timestamp} |`,
+    ),
+  );
+  const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+  const nestedTmpDir = path.join(tmpDir, "batch-1");
+  const stagingDir = path.join(project.projectRoot, ".author-toolkit", "creation", "staging", "keep");
+  await Promise.all([
+    mkdir(nestedTmpDir, { recursive: true }),
+    mkdir(stagingDir, { recursive: true }),
+  ]);
+
+  const tmpContentRel = ".author-toolkit/.tmp/batch-1/chapter-01.md";
+  const outsideContentRel = ".author-toolkit/creation/staging/keep/new.md";
+  const modText = "Revised from tmp content_file.\n";
+  const newText = "Created from outside-tmp content_file.\n";
+  await Promise.all([
+    writeFile(path.join(project.projectRoot, tmpContentRel), modText, "utf8"),
+    writeFile(path.join(project.projectRoot, outsideContentRel), newText, "utf8"),
+  ]);
+
+  const tmpBatchRel = ".author-toolkit/.tmp/pub-batch.json";
+  const tmpBatchAbs = path.join(project.projectRoot, tmpBatchRel);
+  await writeFile(tmpBatchAbs, JSON.stringify({
+    files: [
+      { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash, content_file: tmpContentRel },
+      { path: "manuscript/new.md", action: "create", input_sha256: null, content_file: outsideContentRel },
+    ],
+  }, null, 2));
+
+  const backed = backup(project, tmpBatchRel);
+  assert.equal(backed.status, 0, backed.stderr);
+  assert.ok(await readFile(tmpBatchAbs, "utf8"));
+
+  const completed = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "chapter-revision", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", tmpBatchRel,
+    "--recorded-at", timestamp, "--cleanup-inputs",
+  ]);
+  assert.equal(completed.status, 0, completed.stderr);
+  const out = JSON.parse(completed.stdout);
+  assert.equal(out.unverified_count, 0);
+  assert.deepEqual(out.cleaned_inputs, [tmpBatchRel, tmpContentRel]);
+  await assert.rejects(readFile(tmpBatchAbs, "utf8"), { code: "ENOENT" });
+  await assert.rejects(readFile(path.join(project.projectRoot, tmpContentRel), "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(path.join(project.projectRoot, outsideContentRel), "utf8"), newText);
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), modText);
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/new.md"), "utf8"), newText);
+});
+
+test("complete-write --cleanup-inputs preserves tmp inputs on failure and guards against symlinks", async (t) => {
+  await t.test("preserves tmp inputs on preflight failure and interrupted write", async (t) => {
+    const project = await fixture(t, { approvals: false });
+    const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+    const tracker = await readFile(trackerPath, "utf8");
+    await writeFile(
+      trackerPath,
+      tracker.replace(
+        approvalTable,
+        `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Failure cleanup check. | ${timestamp} |`,
+      ),
+    );
+    const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+    await mkdir(tmpDir, { recursive: true });
+    const tmpContentRel = ".author-toolkit/.tmp/ch1.md";
+    const tmpBatchRel = ".author-toolkit/.tmp/batch.json";
+    await writeFile(path.join(project.projectRoot, tmpContentRel), project.output, "utf8");
+    await writeFile(path.join(project.projectRoot, tmpBatchRel), JSON.stringify({
+      files: [{
+        path: "manuscript/chapter-01.md",
+        action: "modify",
+        input_sha256: project.inputHash,
+        content_file: tmpContentRel,
+        output_sha256: "0".repeat(64),
+      }],
+    }));
+
+    const backed = backup(project, tmpBatchRel);
+    assert.equal(backed.status, 0, backed.stderr);
+
+    const preflightFail = run([
+      "complete-write", "--manifest", project.manifestPath,
+      "--operation", "chapter-revision", "--scope-id", scopeId,
+      "--approval-id", "EDIT-001", "--batch", tmpBatchRel,
+      "--recorded-at", timestamp, "--cleanup-inputs",
+    ]);
+    assert.equal(preflightFail.status, 1, preflightFail.stdout);
+    assert.match(preflightFail.stderr, /output content does not match its hash/);
+    assert.ok(await readFile(path.join(project.projectRoot, tmpBatchRel), "utf8"));
+    assert.ok(await readFile(path.join(project.projectRoot, tmpContentRel), "utf8"));
+
+    await writeFile(path.join(project.projectRoot, tmpBatchRel), JSON.stringify({
+      files: [{
+        path: "manuscript/chapter-01.md",
+        action: "modify",
+        input_sha256: project.inputHash,
+        content_file: tmpContentRel,
+      }],
+    }));
+    const interrupted = spawnSync(process.execPath, [
+      path.join(root, "scripts", "writes.mjs"), "complete-write",
+      "--manifest", project.manifestPath, "--operation", "chapter-revision",
+      "--scope-id", scopeId, "--approval-id", "EDIT-001",
+      "--batch", tmpBatchRel, "--recorded-at", timestamp, "--cleanup-inputs",
+    ], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, AUTHOR_TOOLKIT_TEST_FAILURE: "complete-write-index" },
+    });
+    assert.equal(interrupted.status, 1, interrupted.stdout);
+    assert.ok(await readFile(path.join(project.projectRoot, tmpBatchRel), "utf8"));
+    assert.ok(await readFile(path.join(project.projectRoot, tmpContentRel), "utf8"));
+
+    const resumed = run([
+      "complete-write", "--manifest", project.manifestPath,
+      "--operation", "chapter-revision", "--scope-id", scopeId,
+      "--approval-id", "EDIT-001", "--batch", tmpBatchRel,
+      "--recorded-at", timestamp, "--cleanup-inputs",
+    ]);
+    assert.equal(resumed.status, 0, resumed.stderr);
+    assert.deepEqual(JSON.parse(resumed.stdout).cleaned_inputs, [tmpBatchRel, tmpContentRel]);
+    await assert.rejects(readFile(path.join(project.projectRoot, tmpBatchRel), "utf8"), { code: "ENOENT" });
+    await assert.rejects(readFile(path.join(project.projectRoot, tmpContentRel), "utf8"), { code: "ENOENT" });
+  });
+
+  await t.test("guards against symlinked batch, escaped directory, and symlinked .tmp root", async (t) => {
+    for (const mode of ["symlink-batch", "escaped-dir", "symlink-tmp-root"]) {
+      await t.test(mode, async (t) => {
+        const project = await fixture(t, { approvals: false });
+        const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+        const tracker = await readFile(trackerPath, "utf8");
+        await writeFile(
+          trackerPath,
+          tracker.replace(
+            approvalTable,
+            `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Symlink cleanup check. | ${timestamp} |`,
+          ),
+        );
+        const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+        const outsideDir = path.join(project.projectRoot, "..", `outside-${mode}`);
+        await mkdir(outsideDir, { recursive: true });
+        const outsideBatch = path.join(outsideDir, "outside-batch.json");
+        await writeFile(outsideBatch, JSON.stringify({
+          files: [{
+            path: "manuscript/chapter-01.md",
+            action: "modify",
+            input_sha256: project.inputHash,
+            output_sha256: project.outputHash,
+            content: project.output,
+          }],
+        }));
+
+        let batchArg;
+        if (mode === "symlink-batch") {
+          await mkdir(tmpDir, { recursive: true });
+          const linkBatch = path.join(tmpDir, "linked-batch.json");
+          await symlink(outsideBatch, linkBatch);
+          batchArg = linkBatch;
+        } else if (mode === "escaped-dir") {
+          await mkdir(tmpDir, { recursive: true });
+          const escapedDir = path.join(tmpDir, "escaped");
+          await symlink(outsideDir, escapedDir);
+          batchArg = path.join(escapedDir, "outside-batch.json");
+        } else {
+          await symlink(outsideDir, tmpDir);
+          batchArg = path.join(tmpDir, "outside-batch.json");
+        }
+
+        const backed = backup(project, batchArg);
+        assert.equal(backed.status, 0, backed.stderr);
+
+        const completed = run([
+          "complete-write", "--manifest", project.manifestPath,
+          "--operation", "chapter-revision", "--scope-id", scopeId,
+          "--approval-id", "EDIT-001", "--batch", batchArg,
+          "--recorded-at", timestamp, "--cleanup-inputs",
+        ]);
+        assert.equal(completed.status, 0, completed.stderr);
+        assert.deepEqual(JSON.parse(completed.stdout).cleaned_inputs, []);
+        assert.ok(await readFile(outsideBatch, "utf8"));
+      });
+    }
+  });
+
+  await t.test("post-commit cleanup error does not mark commit journal interrupted", async (t) => {
+    if (process.platform === "win32" || process.getuid?.() === 0) {
+      t.skip("requires non-root POSIX directory permissions");
+      return;
+    }
+    const project = await fixture(t, { approvals: false });
+    const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+    const tracker = await readFile(trackerPath, "utf8");
+    await writeFile(
+      trackerPath,
+      tracker.replace(
+        approvalTable,
+        `${approvalTable}\n| CREATE-001 | edit | creation-commit | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Cleanup error check. | ${timestamp} |`,
+      ),
+    );
+    const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+    await mkdir(tmpDir, { recursive: true });
+    t.after(() => chmod(tmpDir, 0o755).catch(() => {}));
+    const tmpBatchRel = ".author-toolkit/.tmp/readonly-batch.json";
+    await writeFile(path.join(project.projectRoot, tmpBatchRel), JSON.stringify({
+      files: [{
+        path: "manuscript/chapter-01.md",
+        action: "modify",
+        input_sha256: project.inputHash,
+        output_sha256: project.outputHash,
+        content: project.output,
+      }],
+    }));
+    const backupRes = run([
+      "record-backup", "--manifest", project.manifestPath, "--operation", "creation-commit",
+      "--scope-id", scopeId, "--approval-id", "CREATE-001", "--batch", tmpBatchRel,
+      "--recorded-at", timestamp,
+    ]);
+    assert.equal(backupRes.status, 0, backupRes.stderr);
+    const backupId = JSON.parse(backupRes.stdout).backup_id;
+
+    const commitPath = path.join(project.projectRoot, ".author-toolkit/creation/batches/commit-ro.json");
+    await mkdir(path.dirname(commitPath), { recursive: true });
+    await writeFile(commitPath, JSON.stringify({
+      schema_version: "1.0.0",
+      batch_id: "batch-ro",
+      commit_id: "commit-ro",
+      status: "in_progress",
+      scope_before_id: scopeId,
+      scope_after_id: "scope-after",
+      files: [{
+        path: "manuscript/chapter-01.md",
+        action: "modify",
+        input_sha256: project.inputHash,
+        output_sha256: project.outputHash,
+        backup_id: backupId,
+        status: "pending",
+      }],
+      created_at: timestamp,
+      updated_at: timestamp,
+    }));
+
+    await chmod(tmpDir, 0o555);
+    const result = run([
+      "complete-write", "--manifest", project.manifestPath, "--operation", "creation-commit",
+      "--scope-id", scopeId, "--approval-id", "CREATE-001", "--batch", tmpBatchRel,
+      "--commit", commitPath, "--recorded-at", timestamp, "--cleanup-inputs",
+    ]);
+    await chmod(tmpDir, 0o755);
+
+    assert.equal(result.status, 1, result.stdout);
+    assert.doesNotMatch(result.stderr, /interrupted/);
+    const journal = JSON.parse(await readFile(commitPath, "utf8"));
+    assert.equal(journal.status, "in_progress");
+    assert.equal(journal.files[0].status, "verified");
+    assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), project.output);
+    const index = JSON.parse(await readFile(path.join(project.projectRoot, project.manifest.paths.backups, "index.json"), "utf8"));
+    assert.equal(index.executions.length, 1);
+  });
 });

@@ -58,6 +58,7 @@ export { readIntakeInventory } from "./intake-inventory.mjs";
 export { readMarkdownSections, selectMarkdownSections } from "./markdown-sections.mjs";
 export { recordScope } from "./scope.mjs";
 export { resolveProjectInput } from "./state-files.mjs";
+export { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
 export { inspectManifestValue, inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
 export { initializeExistingProject } from "./project-initialization.mjs";
 export { scaffoldNewProject } from "./project-scaffold.mjs";
