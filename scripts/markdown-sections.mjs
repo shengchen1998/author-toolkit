@@ -1,6 +1,17 @@
 #!/usr/bin/env node
 
-import { readMarkdownSections } from "./lib/markdown-sections.mjs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import {
+  READING_ROUTES,
+  readMarkdownRoute,
+  readMarkdownSections,
+} from "./lib/markdown-sections.mjs";
+import { resolveSetupRoot } from "./lib/setup-payload.mjs";
+
+const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
+const setupRoot = resolveSetupRoot(path.join(scriptRoot, ".."));
 
 function argumentError(message) {
   const error = new Error(message);
@@ -9,22 +20,37 @@ function argumentError(message) {
 }
 
 function usage() {
+  const routeList = Object.keys(READING_ROUTES)
+    .map((name) => `  - ${name}`)
+    .join("\n");
   console.log(`Usage:
   node scripts/markdown-sections.mjs --file FILE [--preamble] [--section NAME]...
+  node scripts/markdown-sections.mjs --route NAME
 
 Print the requested Markdown sections in document order. Sections match exact
 ATX heading text at any level and end before the next heading of the same or a
 higher level. --preamble prints content before the first level-two heading.
 Headings inside fenced code blocks are ignored. At least one --section or
---preamble is required. This helper writes nothing and does not inspect project
-state. Argument errors exit 2; read failures and unknown or ambiguous sections
-exit 1.`);
+--preamble is required with --file.
+
+--route NAME expands a named multi-file reading route from the sibling skills
+directory, mutually exclusive with --file, --preamble, and --section.
+Available routes:
+${routeList}
+
+This helper writes nothing and does not inspect project state. Argument errors
+exit 2; read failures and unknown or ambiguous sections exit 1.`);
 }
 
 function options(args) {
   const result = { sections: [], preamble: false };
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--file") {
+    if (args[index] === "--route") {
+      const route = args[++index];
+      if (!route || route.startsWith("--")) throw argumentError("--route requires a name");
+      if (result.route) throw argumentError("--route cannot be repeated");
+      result.route = route;
+    } else if (args[index] === "--file") {
       const filePath = args[++index];
       if (!filePath || filePath.startsWith("--")) throw argumentError("--file requires a path");
       if (result.filePath) throw argumentError("--file cannot be repeated");
@@ -40,7 +66,18 @@ function options(args) {
       throw argumentError(`unknown argument: ${args[index]}`);
     }
   }
-  if (!result.filePath) throw argumentError("--file is required");
+  if (result.route) {
+    if (result.filePath || result.preamble || result.sections.length > 0) {
+      throw argumentError("--route cannot be combined with --file, --preamble, or --section");
+    }
+    if (!Object.hasOwn(READING_ROUTES, result.route)) {
+      throw argumentError(
+        `unknown Markdown reading route: ${result.route} (available routes: ${Object.keys(READING_ROUTES).join(", ")})`,
+      );
+    }
+    return { route: result.route };
+  }
+  if (!result.filePath) throw argumentError("--file or --route is required");
   if (!result.preamble && result.sections.length === 0) {
     throw argumentError("at least one --section or --preamble is required");
   }
@@ -53,7 +90,11 @@ try {
     usage();
   } else {
     const selection = options(args);
-    console.log(await readMarkdownSections(selection));
+    console.log(
+      selection.route
+        ? await readMarkdownRoute({ route: selection.route, setupRoot })
+        : await readMarkdownSections(selection),
+    );
   }
 } catch (error) {
   console.error(error.message);

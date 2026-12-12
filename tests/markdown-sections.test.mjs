@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import {
+  READING_ROUTES,
+  readMarkdownRoute,
+  readMarkdownSections,
+} from "../scripts/lib/markdown-sections.mjs";
 import { root } from "./helpers.mjs";
 
 const tool = path.join(root, "scripts", "markdown-sections.mjs");
@@ -185,11 +190,160 @@ Final body.
   assert.match(noHeadings.stderr, /^unknown Markdown section: Overview \(available sections: none\)/);
 });
 
+test("expands all 7 canonical --route presets with source headers and matches single-file reads", async () => {
+  const expectedRoutes = [
+    "revise-draft:first-scope-before",
+    "revise-draft:first-scope-after-cont",
+    "revise-draft:first-scope-after-new",
+    "revise-draft:baseline-pub-cont",
+    "revise-draft:baseline-pub-new",
+    "revise-draft:diagnostics-cont",
+    "revise-draft:diagnostics-new",
+  ];
+  assert.deepEqual(Object.keys(READING_ROUTES), expectedRoutes);
+
+  const setupRoot = path.join(root, "skills", "setup-author-toolkit");
+  for (const route of expectedRoutes) {
+    const cliResult = run(["--route", route]);
+    assert.equal(cliResult.status, 0, `${route}: ${cliResult.stderr}`);
+    const expectedBlocks = [];
+    for (const entry of READING_ROUTES[route]) {
+      const content = await readMarkdownSections({
+        filePath: path.join(setupRoot, "..", entry.path),
+        sections: entry.sections,
+        preamble: Boolean(entry.preamble),
+      });
+      expectedBlocks.push(`<!-- source: ${entry.path} -->\n\n${content}`);
+    }
+    const expectedOutput = expectedBlocks.join("\n\n");
+    assert.equal(cliResult.stdout, `${expectedOutput}\n`, route);
+    assert.equal(await readMarkdownRoute({ route, setupRoot }), expectedOutput, route);
+    assert.doesNotMatch(cliResult.stdout, /<!-- source: author-project\/references\/read-operations\.md -->/);
+  }
+
+  const diagnosticsCont = await readMarkdownRoute({ route: "revise-draft:diagnostics-cont", setupRoot });
+  const diagnosticsNew = await readMarkdownRoute({ route: "revise-draft:diagnostics-new", setupRoot });
+  assert.match(diagnosticsCont, /^## Current-draft revision convergence$/m);
+  assert.match(diagnosticsNew, /^## Current-draft revision convergence$/m);
+  assert.match(diagnosticsCont, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+  assert.match(diagnosticsNew, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+});
+
+test("resolves --route relative to setupRoot in an installed skills layout", async (t) => {
+  await mkdir(path.join(root, ".test-output"), { recursive: true });
+  const temporary = await mkdtemp(path.join(root, ".test-output", "markdown-sections-installed-"));
+  t.after(() => rm(temporary, { recursive: true, force: true }));
+
+  const installedSetup = path.join(temporary, "setup-author-toolkit");
+  await mkdir(path.join(installedSetup, "assets"), { recursive: true });
+  await mkdir(path.join(installedSetup, "scripts", "lib"), { recursive: true });
+  await writeFile(path.join(installedSetup, "assets", "payload-manifest.json"), "{}\n");
+  await Promise.all([
+    cp(path.join(root, "scripts", "markdown-sections.mjs"), path.join(installedSetup, "scripts", "markdown-sections.mjs")),
+    cp(path.join(root, "scripts", "lib", "markdown-sections.mjs"), path.join(installedSetup, "scripts", "lib", "markdown-sections.mjs")),
+    cp(path.join(root, "scripts", "lib", "setup-payload.mjs"), path.join(installedSetup, "scripts", "lib", "setup-payload.mjs")),
+  ]);
+
+  const siblingFixtures = {
+    "revise-draft/references/stage-gates.md": "# Installed Stage Gates\n\nPreamble text.\n\n## 1. Intake\n\nInstalled intake body.\n",
+    "author-project/references/operations.md": [
+      "# Installed Operations",
+      "",
+      "Ops preamble.",
+      "",
+      "## Paths and manifest identity",
+      "A",
+      "## Shared scope and evidence",
+      "B",
+      "## Intake inventory",
+      "C",
+      "## Record scope",
+      "D",
+      "## Set pending",
+      "E",
+      "",
+    ].join("\n"),
+    "revise-fiction/references/state-and-findings.md": [
+      "# Installed State",
+      "",
+      "State preamble.",
+      "",
+      "## Task-based reading",
+      "1",
+      "## Author decision loop",
+      "2",
+      "## Author approvals",
+      "3",
+      "## Scope and input currency",
+      "4",
+      "## Pending actions and session writes",
+      "5",
+      "",
+    ].join("\n"),
+  };
+  for (const [relativePath, contents] of Object.entries(siblingFixtures)) {
+    const target = path.join(temporary, relativePath);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, contents);
+  }
+
+  const installedTool = path.join(installedSetup, "scripts", "markdown-sections.mjs");
+  const result = spawnSync(
+    process.execPath,
+    [installedTool, "--route", "revise-draft:first-scope-before"],
+    { cwd: temporary, encoding: "utf8" },
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /<!-- source: revise-draft\/references\/stage-gates\.md -->\n\n# Installed Stage Gates/);
+  assert.match(result.stdout, /Installed intake body\./);
+  assert.match(result.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n# Installed Operations/);
+  assert.match(result.stdout, /<!-- source: revise-fiction\/references\/state-and-findings\.md -->\n\n# Installed State/);
+});
+
+test("rejects unknown --route names and conflicting --route combinations with exit 2", async (t) => {
+  const filePath = await fixture(t, "# Guide\n\n## Alpha\n\nA\n");
+  const routeNames = Object.keys(READING_ROUTES);
+
+  for (const badRoute of ["unknown-route", "toString"]) {
+    const result = run(["--route", badRoute]);
+    assert.equal(result.status, 2, badRoute);
+    assert.match(result.stderr, new RegExp(`unknown Markdown reading route: ${badRoute}`));
+    for (const name of routeNames) {
+      assert.ok(result.stderr.includes(name), `missing route ${name} in error: ${result.stderr}`);
+    }
+    assert.match(result.stdout, /Usage:/);
+
+    await assert.rejects(
+      () => readMarkdownRoute({ route: badRoute, setupRoot: path.join(root, "skills", "setup-author-toolkit") }),
+      (error) => error.code === "ERR_ARGUMENT" && routeNames.every((name) => error.message.includes(name)),
+    );
+  }
+
+  for (const args of [
+    ["--route"],
+    ["--route", "revise-draft:first-scope-before", "--route", "revise-draft:diagnostics-cont"],
+    ["--route", "revise-draft:first-scope-before", "--file", filePath],
+    ["--file", filePath, "--route", "revise-draft:first-scope-before"],
+    ["--route", "revise-draft:first-scope-before", "--preamble"],
+    ["--preamble", "--route", "revise-draft:first-scope-before"],
+    ["--route", "revise-draft:first-scope-before", "--section", "Alpha"],
+    ["--section", "Alpha", "--route", "revise-draft:first-scope-before"],
+  ]) {
+    const result = run(args);
+    assert.equal(result.status, 2, args.join(" "));
+    assert.match(result.stdout, /Usage:/);
+  }
+});
+
 test("exposes help without reading a file", () => {
   const result = run(["--help"]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /--file FILE/);
+  assert.match(result.stdout, /--route NAME/);
   assert.match(result.stdout, /--section NAME/);
   assert.match(result.stdout, /--preamble/);
+  for (const name of Object.keys(READING_ROUTES)) {
+    assert.ok(result.stdout.includes(name), `missing route ${name} in --help`);
+  }
   assert.match(result.stdout, /writes nothing/);
 });
