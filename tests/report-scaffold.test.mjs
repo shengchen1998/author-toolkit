@@ -660,6 +660,7 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /--dependency PATH/);
   assert.match(result.stdout, /--output-dir PATH/);
   assert.match(result.stdout, /--cleanup-inputs/);
+  assert.match(result.stdout, /report_id to\s+<STAGE>-<YYYYMMDDTHHMMSSZ>/);
   assert.match(result.stdout, /location\.quote/);
 });
 
@@ -1285,4 +1286,111 @@ test("scaffold CLI --cleanup-inputs preserves inputs on failure and guards again
   assert.deepEqual(JSON.parse(symlinkTmpRootResult.stdout).cleaned_inputs, []);
   assert.equal(await readFile(outsideBody, "utf8"), values.body);
   assert.ok(await readFile(outsideEnvelope, "utf8"));
+});
+
+test("scaffold auto-generates report_id when omitted and preserves explicit report_id validation", async (t) => {
+  const source = extractReportEnvelope(await readReport());
+  delete source.report_id;
+  delete source.created_at;
+
+  const intake = scaffoldReport({
+    body: "# Intake\n\n## Language coverage\n\nfull",
+    envelope: { ...source, stage: "intake" },
+    createdAt: "2026-12-12T10:30:00Z",
+  });
+  assert.equal(intake.envelope.report_id, "INTAKE-20261212T103000Z");
+  assert.equal(intake.envelope.created_at, "2026-12-12T10:30:00Z");
+
+  const offsetReview = scaffoldReport({
+    body: "# Review\n\n## Language coverage\n\nfull\n\n## Review coverage\n\nfull",
+    envelope: {
+      ...source,
+      stage: "current-scope-review",
+      created_at: "2026-12-12T12:36:39.500+02:00",
+      engine: {
+        ...source.engine,
+        notes: "scope_id=scope-example-revision; review_mode=current-scope; operation_coverage=full; subchecks=standards; Language coverage: full (en); unit=chapter-01; parent=none.",
+      },
+    },
+  });
+  assert.equal(offsetReview.envelope.report_id, "CURRENT-SCOPE-REVIEW-20261212T103639Z");
+
+  const explicit = scaffoldReport({
+    body: "# Intake\n\n## Language coverage\n\nfull",
+    envelope: { ...source, stage: "intake", report_id: "CUSTOM-ID-001" },
+    createdAt: "2026-12-12T10:30:00Z",
+  });
+  assert.equal(explicit.envelope.report_id, "CUSTOM-ID-001");
+
+  for (const invalidId of ["", null, 123]) {
+    assert.throws(
+      () => scaffoldReport({
+        body: "# Intake\n\n## Language coverage\n\nfull",
+        envelope: { ...source, stage: "intake", report_id: invalidId },
+        createdAt: "2026-12-12T10:30:00Z",
+      }),
+      /report validation failed.*\/report_id/,
+    );
+  }
+
+  const values = await fixture(t);
+  const presetSource = clone(values.source);
+  for (const field of ["schema_version", "stage", "created_at", "language", "inputs", "findings", "report_id"]) {
+    delete presetSource[field];
+  }
+  presetSource.audit = "diagnostics";
+  presetSource.engine.notes = "operation_coverage=full; subchecks=structure; coverage=full (en); unit=chapter-01; parent=none.";
+  await writeFile(values.envelopePath, JSON.stringify(presetSource), "utf8");
+  await writeFile(values.bodyPath, "# Diagnostics\n\n## Language coverage\n\nfull (en)\n", "utf8");
+
+  const autoResult = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output-dir",
+    "reports/diagnostics",
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+    "--preset",
+    "diagnostics",
+    "--scope-id",
+    values.manifest.current_scope.scope_id,
+    "--json",
+  ]);
+  assert.equal(autoResult.status, 0, autoResult.stderr);
+  const autoOut = JSON.parse(autoResult.stdout);
+  const expectedFileStamp = new Date(autoOut.created_at).toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
+  const expectedIdStamp = expectedFileStamp.replaceAll("-", "");
+  assert.equal(autoOut.report_id, `DIAGNOSTICS-${expectedIdStamp}`);
+  assert.equal(autoOut.path, `reports/diagnostics/${expectedFileStamp}_diagnostics.md`);
+  const written = await readFile(path.join(values.project, autoOut.path), "utf8");
+  assert.equal(validateEvidenceReport(written).valid, true);
+  assert.equal(extractReportEnvelope(written).report_id, `DIAGNOSTICS-${expectedIdStamp}`);
+
+  const emptyIdSource = { ...presetSource, report_id: "" };
+  await writeFile(values.envelopePath, JSON.stringify(emptyIdSource), "utf8");
+  const rejected = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/diagnostics/empty-id.md",
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+    "--preset",
+    "diagnostics",
+    "--scope-id",
+    values.manifest.current_scope.scope_id,
+    "--created-at",
+    "2026-12-12T10:36:39Z",
+    "--json",
+  ]);
+  assert.equal(rejected.status, 1, rejected.stdout);
+  assert.match(rejected.stderr, /\/report_id/);
+  await assert.rejects(
+    readFile(path.join(values.project, "reports/diagnostics/empty-id.md"), "utf8"),
+    { code: "ENOENT" },
+  );
 });

@@ -10,6 +10,7 @@ import { validateExecutionEvidenceSchema, validateRelativePath } from "./schemas
 import { parseApprovalsMarkdown } from "./tracker.mjs";
 import { portablePath, readJson, resolveProjectInput, sha256, writeJsonAtomic } from "./state-files.mjs";
 import { injectTestFailure } from "./test-hooks.mjs";
+import { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
 
 const ACTIONS = new Set(["create", "modify", "delete", "reorder"]);
 const BACKUP_REQUIRED_FIELDS = ["action", "input_sha256", "path"];
@@ -549,6 +550,16 @@ async function updateCommitJournal(commit, selection, status) {
 export async function completeWrite(manifestPath, selection) {
   validateBatchFiles(selection.files, { publication: true });
   const project = await validProject(manifestPath, { currentScope: false });
+  const resolvedBatchPath = (selection.batchPath ?? selection.batch)
+    ? resolveProjectInput(project.projectRoot, selection.batchPath ?? selection.batch)
+    : null;
+  const resolvedContentFilePaths = selection.files
+    .filter((file) => Object.hasOwn(file, "content_file") && typeof file.content_file === "string")
+    .map((file) => path.resolve(project.projectRoot, file.content_file));
+  const cleanupTargets = [
+    ...(resolvedBatchPath ? [resolvedBatchPath] : []),
+    ...resolvedContentFilePaths,
+  ];
   const resolvedFiles = await resolvePublicationFiles(project.projectRoot, selection.files);
   selection = { ...selection, files: resolvedFiles };
   requireApproval(project, selection);
@@ -562,7 +573,17 @@ export async function completeWrite(manifestPath, selection) {
     if (existing.evidence?.sha256 !== saved.source.sha256 || !identicalExecution(saved.evidence, existing) || JSON.stringify(saved.evidence.files) !== JSON.stringify(expectedFiles)) {
       throw writeError("an existing execution receipt does not match the preserved publication evidence");
     }
-    return { evidence_path: saved.source.path, receipt: existing, commit_journal: selection.commit ? portablePath(project.projectRoot, selection.commit) : null, unverified_count: project.inspection.summary.unverified_count, already_recorded: true };
+    const cleanedInputs = selection.cleanupInputs
+      ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
+      : [];
+    return {
+      evidence_path: saved.source.path,
+      receipt: existing,
+      commit_journal: selection.commit ? portablePath(project.projectRoot, selection.commit) : null,
+      unverified_count: project.inspection.summary.unverified_count,
+      already_recorded: true,
+      cleaned_inputs: cleanedInputs,
+    };
   }
   const pending = (index.pending_backups ?? []).filter((backup) => backup.approval_id === selection.approvalId);
   const backupIds = pending.filter((backup) => backup.files.some((file) => file.backup_path !== null)).map((backup) => backup.backup_id).sort();
@@ -664,12 +685,16 @@ export async function completeWrite(manifestPath, selection) {
     await writeJsonAtomic(indexPath, index);
     if (commit?.journal.status === "interrupted") await updateCommitJournal(commit, selection, "in_progress");
     const after = await inspectExecutionReceipts(project.manifest, manifestPath);
+    const cleanedInputs = selection.cleanupInputs
+      ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
+      : [];
     return {
       evidence_path: saved.saved.source.path,
       receipt: savedReceipt,
       commit_journal: commit?.relative ?? null,
       already_recorded: false,
       unverified_count: after.summary.unverified_count,
+      cleaned_inputs: cleanedInputs,
     };
   } catch (error) {
     if (publicationStarted) {

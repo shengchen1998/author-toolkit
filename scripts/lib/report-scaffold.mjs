@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -10,8 +10,9 @@ import {
 } from "./markdown.mjs";
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
-import { validateRelativePath } from "./schemas.mjs";
+import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
+import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
 import { splitTrackerRow } from "./tracker.mjs";
 
 function reportError(message) {
@@ -34,9 +35,18 @@ export function scaffoldReport({ body, envelope, createdAt }) {
   if ("findings" in envelope && !Array.isArray(envelope.findings)) {
     throw reportError("envelope.findings must be an array");
   }
+  const resolvedCreatedAt = createdAt ?? envelope.created_at ?? new Date().toISOString();
+  const generatedReportId =
+    envelope.report_id === undefined &&
+    typeof envelope.stage === "string" &&
+    REPORT_STAGES.includes(envelope.stage) &&
+    Number.isFinite(Date.parse(resolvedCreatedAt))
+      ? `${envelope.stage.toUpperCase()}-${formatCompactUtcTimestamp(resolvedCreatedAt).replaceAll("-", "")}`
+      : undefined;
   const resolved = {
     ...envelope,
-    created_at: createdAt ?? envelope.created_at ?? new Date().toISOString(),
+    ...(generatedReportId !== undefined ? { report_id: generatedReportId } : {}),
+    created_at: resolvedCreatedAt,
     findings: envelope.findings ?? [],
   };
   const markdown = `${body.trimEnd()}\n\n\`\`\`json\n${JSON.stringify(resolved, null, 2)}\n\`\`\`\n`;
@@ -147,43 +157,6 @@ function formatCompactUtcTimestamp(isoTimestamp) {
     throw reportError(`invalid created_at timestamp: ${isoTimestamp}`);
   }
   return date.toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
-}
-
-async function cleanupTemporaryInputs(projectRoot, inputFiles) {
-  const projectReal = await realpath(projectRoot);
-  const tmpPath = path.join(projectRoot, ".author-toolkit", ".tmp");
-  let tmpStats;
-  try {
-    tmpStats = await lstat(tmpPath);
-  } catch (error) {
-    if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
-    throw error;
-  }
-  if (tmpStats.isSymbolicLink() || !tmpStats.isDirectory()) return [];
-  const tmpReal = await realpath(tmpPath);
-  if (tmpReal !== path.join(projectReal, ".author-toolkit", ".tmp")) return [];
-
-  const cleaned = [];
-  const seenReal = new Set();
-  for (const candidate of inputFiles) {
-    if (typeof candidate !== "string" || candidate.length === 0) continue;
-    const resolvedPath = path.resolve(candidate);
-    let stats;
-    try {
-      stats = await lstat(resolvedPath);
-    } catch (error) {
-      if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
-      throw error;
-    }
-    if (stats.isSymbolicLink() || !stats.isFile()) continue;
-    const fileReal = await realpath(resolvedPath);
-    if (seenReal.has(fileReal)) continue;
-    if (!isInsideRoot(tmpReal, fileReal)) continue;
-    await unlink(fileReal);
-    seenReal.add(fileReal);
-    cleaned.push(path.relative(projectReal, fileReal).split(path.sep).join("/"));
-  }
-  return cleaned;
 }
 
 async function assertAbsent(target) {
@@ -375,11 +348,6 @@ async function assertReviseDraftIntakeInventory({
       throw reportError(`revise-draft intake table SHA-256 does not match current manuscript: ${expected.path}`);
     }
   }
-}
-
-function isInsideRoot(rootReal, targetReal) {
-  const relative = path.relative(rootReal, targetReal);
-  return Boolean(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
 async function resolveDependencyInputs(projectRoot, dependencyPaths = []) {

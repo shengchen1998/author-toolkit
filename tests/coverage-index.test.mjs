@@ -79,6 +79,7 @@ test("coverage index CLI registers and replaces complete operation entries atomi
     operation_count: 2,
     updated_at: timestamp,
     evidence_retention: null,
+    cleaned_inputs: [],
   });
   const indexPath = path.join(projectRoot, "reports/coverage-index.json");
   const first = JSON.parse(await readFile(indexPath, "utf8"));
@@ -305,4 +306,119 @@ test("coverage index CLI validates unit.dependencies against source_report input
   ]);
   const ok = run(["--manifest", manifestPath, "--entry", prose.file, "--updated-at", timestamp, "--json"]);
   assert.equal(ok.status, 0, ok.stderr);
+});
+
+test("coverage index CLI --cleanup-inputs removes only regular files inside .author-toolkit/.tmp on success", async (t) => {
+  const help = run(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--cleanup-inputs/);
+
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const prose = await entry(projectRoot, manifest);
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  const nestedTmpDir = path.join(tmpDir, "run-1");
+  const siblingTmpDir = path.join(projectRoot, ".author-toolkit", ".tmp-other");
+  await Promise.all([
+    mkdir(nestedTmpDir, { recursive: true }),
+    mkdir(siblingTmpDir, { recursive: true }),
+  ]);
+
+  const tmpEntryRel = ".author-toolkit/.tmp/run-1/prose-entry.json";
+  await writeJson(projectRoot, tmpEntryRel, prose.value);
+
+  const withoutFlag = run([
+    "--manifest", manifestPath,
+    "--entry", tmpEntryRel,
+    "--updated-at", timestamp,
+    "--json",
+  ]);
+  assert.equal(withoutFlag.status, 0, withoutFlag.stderr);
+  assert.deepEqual(JSON.parse(withoutFlag.stdout).cleaned_inputs, []);
+  assert.ok(await readFile(path.join(projectRoot, tmpEntryRel), "utf8"));
+
+  const withFlag = run([
+    "--manifest", manifestPath,
+    "--entry", tmpEntryRel,
+    "--updated-at", "2026-11-15T05:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(withFlag.status, 0, withFlag.stderr);
+  assert.deepEqual(JSON.parse(withFlag.stdout).cleaned_inputs, [tmpEntryRel]);
+  await assert.rejects(readFile(path.join(projectRoot, tmpEntryRel), "utf8"), { code: "ENOENT" });
+
+  const siblingEntryRel = ".author-toolkit/.tmp-other/prose-entry.json";
+  await writeJson(projectRoot, siblingEntryRel, prose.value);
+  const outsideTmp = run([
+    "--manifest", manifestPath,
+    "--entry", siblingEntryRel,
+    "--updated-at", "2026-11-15T06:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(outsideTmp.status, 0, outsideTmp.stderr);
+  assert.deepEqual(JSON.parse(outsideTmp.stdout).cleaned_inputs, []);
+  assert.ok(await readFile(path.join(projectRoot, siblingEntryRel), "utf8"));
+  assert.ok(await readFile(path.join(projectRoot, prose.file), "utf8"));
+});
+
+test("coverage index CLI --cleanup-inputs preserves entry on failure and guards against symlinks", async (t) => {
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const prose = await entry(projectRoot, manifest);
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  const outsideDir = path.join(projectRoot, "..", "outside-coverage-cleanup");
+  await Promise.all([
+    mkdir(tmpDir, { recursive: true }),
+    mkdir(outsideDir, { recursive: true }),
+  ]);
+
+  const invalidTmpRel = ".author-toolkit/.tmp/invalid-entry.json";
+  await writeJson(projectRoot, invalidTmpRel, { operation: "prose" });
+  const failed = run([
+    "--manifest", manifestPath,
+    "--entry", invalidTmpRel,
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.ok(await readFile(path.join(projectRoot, invalidTmpRel), "utf8"));
+
+  const linkedEntryRel = ".author-toolkit/.tmp/linked-entry.json";
+  await symlink(path.join(projectRoot, prose.file), path.join(projectRoot, linkedEntryRel));
+  const symlinkFile = run([
+    "--manifest", manifestPath,
+    "--entry", linkedEntryRel,
+    "--cleanup-inputs",
+  ]);
+  assert.equal(symlinkFile.status, 1, symlinkFile.stdout);
+  assert.match(symlinkFile.stderr, /regular file/);
+  assert.ok(await readFile(path.join(projectRoot, prose.file), "utf8"));
+
+  const outsideEntry = path.join(outsideDir, "outside-entry.json");
+  await writeFile(outsideEntry, `${JSON.stringify(prose.value, null, 2)}\n`, "utf8");
+  const escapedDirLink = path.join(tmpDir, "escaped-dir");
+  await symlink(outsideDir, escapedDirLink);
+  const escapedDirResult = run([
+    "--manifest", manifestPath,
+    "--entry", ".author-toolkit/.tmp/escaped-dir/outside-entry.json",
+    "--updated-at", timestamp,
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(escapedDirResult.status, 0, escapedDirResult.stderr);
+  assert.deepEqual(JSON.parse(escapedDirResult.stdout).cleaned_inputs, []);
+  assert.ok(await readFile(outsideEntry, "utf8"));
+
+  await rm(tmpDir, { recursive: true, force: true });
+  await symlink(outsideDir, tmpDir);
+  const symlinkTmpRootResult = run([
+    "--manifest", manifestPath,
+    "--entry", ".author-toolkit/.tmp/outside-entry.json",
+    "--updated-at", "2026-11-15T05:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(symlinkTmpRootResult.status, 0, symlinkTmpRootResult.stderr);
+  assert.deepEqual(JSON.parse(symlinkTmpRootResult.stdout).cleaned_inputs, []);
+  assert.ok(await readFile(outsideEntry, "utf8"));
 });

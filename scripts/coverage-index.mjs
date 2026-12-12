@@ -14,19 +14,21 @@ function argumentError(message) {
 function usage() {
   console.log(`Usage:
   node scripts/coverage-index.mjs --manifest FILE --entry FILE
-    [--updated-at TIMESTAMP] [--json]
+    [--updated-at TIMESTAMP] [--cleanup-inputs] [--json]
 
 Register one complete operation entry in <paths.reports>/coverage-index.json.
 The entry supplies operation, full local coverage unit references, synthesis_report, and
 synthesis_coverage. Existing entries for other operations are preserved. Every
 referenced unit and report, the complete index, and the confirmed current scope
 are validated before a verified atomic replacement under the shared write lock.
+--cleanup-inputs removes --entry only after a successful registration, and only
+when it is a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/.
 This records declared evidence; it does not infer semantic coverage or currency.
 Argument errors exit 2; validation and filesystem failures exit 1.`);
 }
 
 function options(args) {
-  const result = { json: false };
+  const result = { json: false, cleanupInputs: false };
   const names = {
     "--manifest": "manifest",
     "--entry": "entryFile",
@@ -35,6 +37,7 @@ function options(args) {
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--json") result.json = true;
+    else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       result[names[argument]] = args[++index];
     } else {
@@ -65,6 +68,7 @@ try {
       manifest,
       entryFile: selection.entryFile,
       updatedAt: selection.updatedAt,
+      cleanupInputs: selection.cleanupInputs,
     });
     if (selection.json) {
       console.log(JSON.stringify({ valid: true, ...result }, null, 2));

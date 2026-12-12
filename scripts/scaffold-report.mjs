@@ -35,9 +35,10 @@ The body must not contain fenced code blocks; the CLI appends the single
 fenced report v2 \`json\` block. The envelope supplies report fields and findings;
 skill.name selects the installed sibling SKILL.md whose declared version fills
 skill.version. A conflicting supplied skill.version is rejected. The CLI defaults
-a missing findings field to []. created_at is optional; when both --created-at
-and envelope.created_at are omitted, the CLI uses the current UTC time. Supply
---created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
+a missing findings field to [] and defaults an omitted report_id to
+<STAGE>-<YYYYMMDDTHHMMSSZ> when a valid stage is present. created_at is optional;
+when both --created-at and envelope.created_at are omitted, the CLI uses the current UTC time.
+Supply --created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
 preset supplies schema_version, stage, project language, current-scope SHA-256
 inputs, and scope_id in engine.notes. Repeat --input to select scope files;
 otherwise all are selected. Repeat --dependency (with or without --preset) to
