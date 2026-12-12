@@ -221,12 +221,29 @@ test("expands all 7 canonical --route presets with source headers and matches si
     assert.doesNotMatch(cliResult.stdout, /<!-- source: author-project\/references\/read-operations\.md -->/);
   }
 
+  const baselinePubCont = await readMarkdownRoute({ route: "revise-draft:baseline-pub-cont", setupRoot });
+  const baselinePubNew = await readMarkdownRoute({ route: "revise-draft:baseline-pub-new", setupRoot });
+  for (const output of [baselinePubCont, baselinePubNew]) {
+    assert.match(output, /^## Stale propagation$/m);
+    assert.doesNotMatch(output, /^## Evidence reuse across skills$/m);
+    assert.doesNotMatch(output, /^## Coverage units and synthesis$/m);
+  }
+
   const diagnosticsCont = await readMarkdownRoute({ route: "revise-draft:diagnostics-cont", setupRoot });
   const diagnosticsNew = await readMarkdownRoute({ route: "revise-draft:diagnostics-new", setupRoot });
-  assert.match(diagnosticsCont, /^## Current-draft revision convergence$/m);
-  assert.match(diagnosticsNew, /^## Current-draft revision convergence$/m);
-  assert.match(diagnosticsCont, /<!-- source: fiction-workshop\/SKILL\.md -->/);
-  assert.match(diagnosticsNew, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+  for (const output of [diagnosticsCont, diagnosticsNew]) {
+    assert.doesNotMatch(output, /^## Direct entry and skips$/m);
+    assert.doesNotMatch(output, /^## Strategy switching and evidence reuse$/m);
+    assert.doesNotMatch(output, /^## Current-draft revision convergence and reports$/m);
+    assert.doesNotMatch(output, /^## Current-draft revision convergence$/m);
+    assert.match(output, /^## 3\. Diagnostics$/m);
+    assert.match(output, /^### Both diagnostics routes$/m);
+    assert.match(output, /^## Coverage index$/m);
+    assert.match(output, /^## Review brief$/m);
+    assert.match(output, /^## Review brief and decision reuse$/m);
+    assert.match(output, /^## Living tracker$/m);
+    assert.match(output, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+  }
 });
 
 test("resolves --route relative to setupRoot in an installed skills layout", async (t) => {
