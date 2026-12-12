@@ -151,6 +151,14 @@ test("draft baseline validation accepts keep, revise, moves, and directly drafte
   const result = validateDraftBaseline(fixture());
   assert.deepEqual(result.errors, []);
   assert.equal(result.valid, true);
+  assert.deepEqual(result.summary, {
+    observed: 2,
+    review_rows: 4,
+    keep: 1,
+    revise: 1,
+    move_inferred: 1,
+    move_unknown: 1,
+  });
 
   const legacy = fixture().replaceAll("Moved assertion ID", "Source ID");
   assert.equal(validateDraftBaseline(legacy).valid, true, messages(legacy));
@@ -648,6 +656,7 @@ test("draft baseline CLI validates Markdown and resolves project-relative paths"
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /With exactly one --project-root, draft-baseline Markdown also receives/);
   assert.match(help.stdout, /standalone and pure --manifest modes stay structural/);
+  assert.match(help.stdout, /disposition summary/);
 
   const project = path.join(directory, "project");
   await cp(exampleRoot(), project, { recursive: true });
@@ -892,4 +901,121 @@ test("project-aware draft baseline validation scopes table citations per cell wi
       `Missing expected failure for ${needle} on baseline line ${baselineLine}: ${failureResult.errors.map((error) => error.message).join("\n")}`,
     );
   }
+});
+
+test("draft baseline validation returns disposition summary and validate CLI prints it on pass", async (t) => {
+  const { directory, project } = await copyProject(t);
+  const template = await readFile(draftBaselineTemplate, "utf8");
+  const templateStructural = validateDraftBaseline(template);
+  assert.equal(templateStructural.valid, true);
+  assert.deepEqual(templateStructural.summary, {
+    observed: 0,
+    review_rows: 0,
+    keep: 0,
+    revise: 0,
+    move_inferred: 0,
+    move_unknown: 0,
+  });
+  const templateProject = await validateDraftBaselineWithProject(template, project);
+  assert.equal(templateProject.valid, true);
+  assert.deepEqual(templateProject.summary, templateStructural.summary);
+
+  const mixed = projectFixture({
+    observed: [
+      "- [O-001] The meeting lasts three days. (`manuscript/chapter-01.md:3`)",
+      "- [O-002] She returned at 18:00. (`manuscript/chapter-01.md:5`)",
+      "- [O-005] Salt remained on the quay. (`manuscript/chapter-01.md:7`)",
+    ],
+    inferred: [
+      "| O-003 | The object may have been left deliberately. | `manuscript/chapter-01.md:3` | It may be unrelated. | Undecided |",
+      "| O-006 | The clerk waited for rain. | `manuscript/chapter-01.md:5` | It may be routine. | Undecided |",
+      "| — | Directly drafted inference. | `manuscript/chapter-01.md:7` | Alternative. | Undecided |",
+    ],
+    unknown: [
+      "| O-004 | The current meeting day | Unwritten | Does not block diagnosis |",
+    ],
+    review: [
+      "| O-001 | — | — | keep | — |",
+      "| O-002 | Today is the first meeting day. | No direct support. | revise | She returned at 18:00. |",
+      "| O-003 | The object was left deliberately. | `manuscript/chapter-01.md:3` | move to Inferred from the text | The object may have been left deliberately. |",
+      "| O-004 | Today is the first meeting day. | No direct support. | move to Unknown or unwritten | The current meeting day |",
+      "| O-005 | — | — | keep | — |",
+      "| O-006 | The clerk waited for rain. | `manuscript/chapter-01.md:5` | move to Inferred from the text | The clerk waited for rain. |",
+    ],
+  });
+  const expectedSummary = {
+    observed: 3,
+    review_rows: 6,
+    keep: 2,
+    revise: 1,
+    move_inferred: 2,
+    move_unknown: 1,
+  };
+  const structural = validateDraftBaseline(mixed);
+  assert.equal(structural.valid, true, structural.errors.map((error) => error.message).join("\n"));
+  assert.deepEqual(structural.summary, expectedSummary);
+
+  const projectValid = await validateDraftBaselineWithProject(mixed, project);
+  assert.equal(projectValid.valid, true, projectValid.errors.map((error) => error.message).join("\n"));
+  assert.deepEqual(projectValid.summary, expectedSummary);
+
+  const badCitation = mixed.replace(
+    "`manuscript/chapter-01.md:3`",
+    "`manuscript/chapter-01.md:3`，「not in source」",
+  );
+  const projectInvalid = await validateDraftBaselineWithProject(badCitation, project);
+  assert.equal(projectInvalid.valid, false);
+  assert.deepEqual(projectInvalid.summary, expectedSummary);
+
+  const unsupportedDisposition = fixture({
+    review: defaultReview().map((row) => row.startsWith("| O-001")
+      ? row.replace("| keep |", "| drop |")
+      : row),
+  });
+  const unsupportedResult = validateDraftBaseline(unsupportedDisposition);
+  assert.equal(unsupportedResult.valid, false);
+  assert.deepEqual(unsupportedResult.summary, {
+    observed: 2,
+    review_rows: 4,
+    keep: 0,
+    revise: 1,
+    move_inferred: 1,
+    move_unknown: 1,
+  });
+
+  const baselineFile = path.join(project, "draft-baseline.md");
+  await writeFile(baselineFile, mixed, "utf8");
+
+  const standalone = runValidator(["--draft-baseline", baselineFile], directory);
+  assert.equal(standalone.status, 0, standalone.stderr);
+  assert.ok(
+    standalone.stdout.includes(
+      `ok - ${baselineFile}\n  summary: observed=3, review_rows=6 (keep=2, revise=1, move_inferred=2, move_unknown=1)\n`,
+    ),
+    standalone.stdout,
+  );
+
+  const withProject = runValidator(["--project-root", project, "--draft-baseline", "draft-baseline.md"], directory);
+  assert.equal(withProject.status, 0, withProject.stderr);
+  assert.ok(
+    withProject.stdout.includes(
+      `ok - ${baselineFile}\n  summary: observed=3, review_rows=6 (keep=2, revise=1, move_inferred=2, move_unknown=1)\n`,
+    ),
+    withProject.stdout,
+  );
+  assert.equal(withProject.stdout.match(/  summary:/g)?.length, 1, withProject.stdout);
+
+  const invalidFile = path.join(project, "bad-citation-baseline.md");
+  await writeFile(invalidFile, badCitation, "utf8");
+  const failingProject = runValidator(["--project-root", project, "--draft-baseline", "bad-citation-baseline.md"], directory);
+  assert.equal(failingProject.status, 1);
+  assert.doesNotMatch(failingProject.stdout, /  summary:/);
+  assert.doesNotMatch(failingProject.stderr, /  summary:/);
+
+  const structuralInvalidFile = path.join(directory, "structural-invalid.md");
+  await writeFile(structuralInvalidFile, unsupportedDisposition, "utf8");
+  const failingStandalone = runValidator(["--draft-baseline", structuralInvalidFile], directory);
+  assert.equal(failingStandalone.status, 1);
+  assert.doesNotMatch(failingStandalone.stdout, /  summary:/);
+  assert.doesNotMatch(failingStandalone.stderr, /  summary:/);
 });

@@ -658,6 +658,9 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /when both --created-at\s+and envelope\.created_at are omitted, the CLI uses the current UTC time/);
   assert.match(result.stdout, /--created-at as an RFC 3339 date-time,\s+for example 2026-11-29T18:10:56Z/);
   assert.match(result.stdout, /--dependency PATH/);
+  assert.match(result.stdout, /--no-baseline-dependency/);
+  assert.match(result.stdout, /--preset diagnostics or --preset characters/);
+  assert.match(result.stdout, /draft-baseline\.md/);
   assert.match(result.stdout, /--output-dir PATH/);
   assert.match(result.stdout, /--cleanup-inputs/);
   assert.match(result.stdout, /report_id to\s+<STAGE>-<YYYYMMDDTHHMMSSZ>/);
@@ -695,6 +698,23 @@ test("scaffold CLI uses exit 2 for argument errors", async (t) => {
   ]);
   assert.equal(invalidPreset.status, 2, invalidPreset.stdout);
   assert.match(invalidPreset.stderr, /--preset must be one of/);
+
+  const noBaselineWithoutPreset = run([...argumentsFor(values), "--no-baseline-dependency"]);
+  assert.equal(noBaselineWithoutPreset.status, 2, noBaselineWithoutPreset.stdout);
+  assert.match(noBaselineWithoutPreset.stderr, /--no-baseline-dependency requires --preset diagnostics or --preset characters/);
+
+  for (const disallowedPreset of ["intake", "structure", "current-scope-review"]) {
+    const disallowed = run([
+      ...argumentsFor(values),
+      "--preset",
+      disallowedPreset,
+      "--scope-id",
+      values.manifest.current_scope.scope_id,
+      "--no-baseline-dependency",
+    ]);
+    assert.equal(disallowed.status, 2, `${disallowedPreset}: ${disallowed.stdout}`);
+    assert.match(disallowed.stderr, /--no-baseline-dependency requires --preset diagnostics or --preset characters/);
+  }
 });
 
 test("scaffold CLI --dependency hashes non-scope files with and without --preset", async (t) => {
@@ -1400,5 +1420,256 @@ test("scaffold auto-generates report_id when omitted and preserves explicit repo
   await assert.rejects(
     readFile(path.join(values.project, "reports/diagnostics/empty-id.md"), "utf8"),
     { code: "ENOENT" },
+  );
+});
+
+test("scaffold CLI guards diagnostics and characters presets when draft-baseline.md exists", async (t) => {
+  const values = await fixture(t);
+  const tmpDir = path.join(values.project, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+  const manifestPath = path.join(values.project, ".author-toolkit", "project.json");
+  const scopeId = values.manifest.current_scope.scope_id;
+
+  const prepareStageInputs = async (preset, extraEnvelope = {}, dir = tmpDir, prefix = preset) => {
+    const source = clone(values.source);
+    for (const field of ["schema_version", "stage", "created_at", "language", "inputs", "findings", "report_id"]) {
+      delete source[field];
+    }
+    source.audit = preset;
+    source.engine.notes = "operation_coverage=full; subchecks=structure; coverage=full (en); unit=chapter-01; parent=none.";
+    Object.assign(source, extraEnvelope);
+    const bodyFile = path.join(dir, `${prefix}-body.md`);
+    const envelopeFile = path.join(dir, `${prefix}-envelope.json`);
+    const bodyText = `# ${preset}\n\n## Language coverage\n\nfull (en)\n`;
+    await Promise.all([
+      writeFile(bodyFile, bodyText, "utf8"),
+      writeFile(envelopeFile, JSON.stringify(source, null, 2), "utf8"),
+    ]);
+    return { bodyFile, envelopeFile, bodyText };
+  };
+
+  for (const preset of ["diagnostics", "characters"]) {
+    const { bodyFile, envelopeFile } = await prepareStageInputs(preset, {}, values.directory, `no-file-${preset}`);
+    const outPath = `reports/${preset}/without-baseline-file.md`;
+    const result = run([
+      "--manifest", manifestPath,
+      "--output", outPath,
+      "--body", bodyFile,
+      "--envelope", envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--json",
+    ]);
+    assert.equal(result.status, 0, `${preset} without baseline file: ${result.stderr}`);
+  }
+
+  const baselineContent = Buffer.from("# Draft Baseline\nObserved fact.\n", "utf8");
+  const baselineHash = createHash("sha256").update(baselineContent).digest("hex");
+  await writeFile(path.join(values.project, "draft-baseline.md"), baselineContent);
+
+  for (const preset of ["diagnostics", "characters"]) {
+    const { bodyFile, envelopeFile } = await prepareStageInputs(preset, {}, tmpDir, `guard-${preset}`);
+    const outPath = `reports/${preset}/blocked.md`;
+    const result = run([
+      "--manifest", manifestPath,
+      "--output", outPath,
+      "--body", bodyFile,
+      "--envelope", envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--cleanup-inputs",
+      "--json",
+    ]);
+    assert.equal(result.status, 1, `${preset} should fail fast: ${result.stdout}`);
+    assert.match(result.stderr, /draft-baseline\.md/);
+    assert.match(result.stderr, /--dependency draft-baseline\.md/);
+    assert.match(result.stderr, /--no-baseline-dependency/);
+    await assert.rejects(readFile(path.join(values.project, outPath), "utf8"), { code: "ENOENT" });
+    assert.ok(await readFile(bodyFile, "utf8"), `${preset} .tmp body must be preserved`);
+    assert.ok(await readFile(envelopeFile, "utf8"), `${preset} .tmp envelope must be preserved`);
+
+    const badQuoteInputs = await prepareStageInputs(
+      preset,
+      {
+        findings: [{
+          id: "DIAG-BAD-001",
+          audit: preset,
+          technique: "quote-check",
+          severity: "note",
+          location: {
+            file: values.manifest.current_scope.files[0].path,
+            scope: "passage",
+            quote: "Fabricated quote that would fail quote verification.",
+          },
+          issue: "Test issue.",
+          recommendation: "Test recommendation.",
+          confidence: "judgment",
+        }],
+      },
+      tmpDir,
+      `failfast-order-${preset}`,
+    );
+    const failFastOrder = run([
+      "--manifest", manifestPath,
+      "--output", `reports/${preset}/failfast-order.md`,
+      "--body", badQuoteInputs.bodyFile,
+      "--envelope", badQuoteInputs.envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--cleanup-inputs",
+      "--json",
+    ]);
+    assert.equal(failFastOrder.status, 1, failFastOrder.stdout);
+    assert.match(failFastOrder.stderr, /draft-baseline\.md exists at project root/);
+    assert.doesNotMatch(failFastOrder.stderr, /location\.quote/);
+    await assert.rejects(
+      readFile(path.join(values.project, `reports/${preset}/failfast-order.md`), "utf8"),
+      { code: "ENOENT" },
+    );
+    assert.ok(await readFile(badQuoteInputs.bodyFile, "utf8"));
+    assert.ok(await readFile(badQuoteInputs.envelopeFile, "utf8"));
+
+    const conflictWithDep = run([
+      "--manifest", manifestPath,
+      "--output", outPath,
+      "--body", bodyFile,
+      "--envelope", envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--dependency", "draft-baseline.md",
+      "--no-baseline-dependency",
+      "--cleanup-inputs",
+      "--json",
+    ]);
+    assert.equal(conflictWithDep.status, 1, `${preset} conflict with --dependency: ${conflictWithDep.stdout}`);
+    assert.match(conflictWithDep.stderr, /--no-baseline-dependency/);
+    assert.match(conflictWithDep.stderr, /draft-baseline\.md/);
+    await assert.rejects(readFile(path.join(values.project, outPath), "utf8"), { code: "ENOENT" });
+    assert.ok(await readFile(bodyFile, "utf8"));
+    assert.ok(await readFile(envelopeFile, "utf8"));
+
+    const withDep = run([
+      "--manifest", manifestPath,
+      "--output", `reports/${preset}/with-dep.md`,
+      "--body", bodyFile,
+      "--envelope", envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--dependency", "draft-baseline.md",
+      "--cleanup-inputs",
+      "--json",
+    ]);
+    assert.equal(withDep.status, 0, `${preset} with --dependency: ${withDep.stderr}`);
+    const depEnvelope = extractReportEnvelope(
+      await readFile(path.join(values.project, `reports/${preset}/with-dep.md`), "utf8"),
+    );
+    assert.ok(depEnvelope.inputs.some((input) => input.path === "draft-baseline.md" && input.version === baselineHash));
+    await assert.rejects(readFile(bodyFile, "utf8"), { code: "ENOENT" });
+    await assert.rejects(readFile(envelopeFile, "utf8"), { code: "ENOENT" });
+
+    const optOutInputs = await prepareStageInputs(preset, {}, tmpDir, `optout-${preset}`);
+    const optOut = run([
+      "--manifest", manifestPath,
+      "--output", `reports/${preset}/opt-out.md`,
+      "--body", optOutInputs.bodyFile,
+      "--envelope", optOutInputs.envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--no-baseline-dependency",
+      "--cleanup-inputs",
+      "--json",
+    ]);
+    assert.equal(optOut.status, 0, `${preset} with --no-baseline-dependency: ${optOut.stderr}`);
+    const optOutEnvelope = extractReportEnvelope(
+      await readFile(path.join(values.project, `reports/${preset}/opt-out.md`), "utf8"),
+    );
+    assert.equal(optOutEnvelope.inputs.some((input) => input.path === "draft-baseline.md"), false);
+
+    const envelopeBaselineInputs = await prepareStageInputs(
+      preset,
+      { inputs: [{ path: "draft-baseline.md", version: baselineHash, version_type: "sha256" }] },
+      tmpDir,
+      `env-baseline-${preset}`,
+    );
+    const conflictWithEnvelope = run([
+      "--manifest", manifestPath,
+      "--output", `reports/${preset}/env-conflict.md`,
+      "--body", envelopeBaselineInputs.bodyFile,
+      "--envelope", envelopeBaselineInputs.envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--no-baseline-dependency",
+      "--cleanup-inputs",
+      "--json",
+    ]);
+    assert.equal(conflictWithEnvelope.status, 1, `${preset} conflict with envelope.inputs: ${conflictWithEnvelope.stdout}`);
+    assert.match(conflictWithEnvelope.stderr, /--no-baseline-dependency/);
+    await assert.rejects(readFile(path.join(values.project, `reports/${preset}/env-conflict.md`), "utf8"), { code: "ENOENT" });
+    assert.ok(await readFile(envelopeBaselineInputs.bodyFile, "utf8"));
+    assert.ok(await readFile(envelopeBaselineInputs.envelopeFile, "utf8"));
+
+    const viaEnvelope = run([
+      "--manifest", manifestPath,
+      "--output", `reports/${preset}/via-envelope.md`,
+      "--body", envelopeBaselineInputs.bodyFile,
+      "--envelope", envelopeBaselineInputs.envelopeFile,
+      "--preset", preset,
+      "--scope-id", scopeId,
+      "--json",
+    ]);
+    assert.equal(viaEnvelope.status, 0, `${preset} with envelope.inputs draft-baseline.md: ${viaEnvelope.stderr}`);
+  }
+
+  const reviewInputs = await prepareStageInputs("current-scope-review", {}, values.directory, "other-stage");
+  const reviewEnvelope = JSON.parse(await readFile(reviewInputs.envelopeFile, "utf8"));
+  reviewEnvelope.audit = "author-review-standards";
+  reviewEnvelope.engine.notes = "review_mode=current-scope; operation_coverage=full; subchecks=standards; Language coverage: full (en); unit=chapter-01; parent=none.";
+  await writeFile(reviewInputs.envelopeFile, JSON.stringify(reviewEnvelope, null, 2), "utf8");
+  await writeFile(reviewInputs.bodyFile, "# Review\n\n## Language coverage\n\nfull\n\n## Review coverage\n\nfull\n", "utf8");
+  const otherStage = run([
+    "--manifest", manifestPath,
+    "--output", "reports/current-scope-review/not-guarded.md",
+    "--body", reviewInputs.bodyFile,
+    "--envelope", reviewInputs.envelopeFile,
+    "--preset", "current-scope-review",
+    "--scope-id", scopeId,
+    "--json",
+  ]);
+  assert.equal(otherStage.status, 0, `current-scope-review should not be guarded: ${otherStage.stderr}`);
+
+  const linkedTarget = path.join(values.directory, "outside-baseline.md");
+  await writeFile(linkedTarget, "# Linked\n", "utf8");
+  await rm(path.join(values.project, "draft-baseline.md"));
+  await symlink(linkedTarget, path.join(values.project, "draft-baseline.md"));
+  const symlinkInputs = await prepareStageInputs("diagnostics", {}, values.directory, "symlink-baseline");
+  const symlinkResult = run([
+    "--manifest", manifestPath,
+    "--output", "reports/diagnostics/symlink-not-regular.md",
+    "--body", symlinkInputs.bodyFile,
+    "--envelope", symlinkInputs.envelopeFile,
+    "--preset", "diagnostics",
+    "--scope-id", scopeId,
+    "--json",
+  ]);
+  assert.equal(symlinkResult.status, 0, `non-regular draft-baseline.md should not block: ${symlinkResult.stderr}`);
+
+  await assert.rejects(
+    writeScaffoldedReport({
+      projectRoot: values.project,
+      manifestPath,
+      setupRoot: path.join(root, "skills", "setup-author-toolkit"),
+      manifest: values.manifest,
+      destination: "reports/current-scope-review/direct-bad-flag.md",
+      bodyFile: reviewInputs.bodyFile,
+      envelopeFile: reviewInputs.envelopeFile,
+      preset: "current-scope-review",
+      scopeId,
+      noBaselineDependency: true,
+    }),
+    (error) => {
+      assert.equal(error.code, "ERR_REPORT_SCAFFOLD");
+      assert.match(error.message, /--no-baseline-dependency requires --preset diagnostics or --preset characters/);
+      return true;
+    },
   );
 });
