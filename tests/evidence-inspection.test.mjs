@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { extractReportEnvelope } from "../scripts/lib/index.mjs";
+import { trackerAuditRunReports } from "../scripts/lib/tracker.mjs";
 import { createEvidenceFixture } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
@@ -94,6 +95,11 @@ async function intakeFixture(t) {
     "--output", report,
     "--body", body,
     "--envelope", envelope,
+  ]);
+  succeed("findings.mjs", [
+    "record-findings",
+    "--manifest", manifest,
+    "--report", report,
   ]);
   succeed("set-pending.mjs", [
     "--project-root", projectRoot,
@@ -360,4 +366,71 @@ test("full check validates coverage unit dependencies against loaded source repo
   const matchingParsed = JSON.parse(matching.stdout);
   assert.equal(matchingParsed.evidence.valid, true);
   assert.equal(matchingParsed.evidence.checks.length, 15);
+});
+
+test("full check fails when a selected-scope report is missing from tracker ## Audit runs", async (t) => {
+  const { projectRoot, manifest } = await fixture(t);
+  const trackerPath = path.join(projectRoot, manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  const missingIntent = tracker.replace(
+    /\n\| current-scope-review \|[^\n]*intent-r2\.md[^\n]*/,
+    "",
+  );
+  await writeFile(trackerPath, missingIntent, "utf8");
+
+  const result = run(["--project-root", projectRoot, "--full", "--json"]);
+  assert.equal(result.status, 1);
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.valid, false);
+  assert.equal(parsed.validation.valid, true);
+  assert.equal(parsed.execution_gate.valid, true);
+  assert.equal(parsed.evidence.valid, false);
+  const failed = parsed.evidence.checks.find(
+    (item) => item.path === "reports/current-scope-review/intent-r2.md#audit-run",
+  );
+  assert.ok(failed && !failed.valid);
+  assert.match(failed.errors[0].message, /## Audit runs/);
+  assert.equal(
+    parsed.evidence.checks.some((item) => item.path === "reports/current-scope-review/standards-r2.md#audit-run"),
+    false,
+  );
+  assert.equal(
+    parsed.evidence.checks.some((item) => item.path === "reports/current-scope-review/fresh-r2.md#audit-run"),
+    false,
+  );
+
+  const text = run(["--project-root", projectRoot, "--full"]);
+  assert.equal(text.status, 1);
+  assert.match(text.stdout, /Blocking evidence error: reports\/current-scope-review\/intent-r2\.md#audit-run:/);
+  assert.match(text.stdout, /Preflight: failed/);
+});
+
+test("full check preserves legacy trackers without ## Audit runs and trackerAuditRunReports excludes none", async (t) => {
+  const { projectRoot, manifest } = await fixture(t);
+  const trackerPath = path.join(projectRoot, manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+
+  const withNone = tracker.replace(
+    "\n\n## Approvals",
+    `\n| prose | ${scopeId} | \`none\` | \`conversational\`, version \`unknown\`, degraded: false | full | 2026-11-15T03:00:00Z | Bounded retention summary. |\n\n## Approvals`,
+  );
+  const extracted = trackerAuditRunReports(withNone);
+  assert.equal(extracted.present, true);
+  assert.equal(extracted.reports.has("none"), false);
+  assert.equal(extracted.reports.has("reports/current-scope-review/intent-r2.md"), true);
+  assert.equal(extracted.reports.has("reports/current-scope-review/standards-r2.md"), true);
+  assert.equal(extracted.reports.has("reports/current-scope-review/fresh-r2.md"), true);
+  assert.equal(extracted.reports.has("reports/structure/2026-01-17_structure.md"), true);
+
+  const legacyTracker = tracker.replace(/\n## Audit runs[\s\S]*?(?=\n## Approvals)/, "");
+  assert.deepEqual(trackerAuditRunReports(legacyTracker), { present: false, reports: new Set() });
+  await writeFile(trackerPath, legacyTracker, "utf8");
+
+  const result = run(["--project-root", projectRoot, "--full", "--json"]);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const parsed = JSON.parse(result.stdout);
+  assert.equal(parsed.valid, true);
+  assert.equal(parsed.validation.valid, true);
+  assert.equal(parsed.evidence.valid, true);
+  assert.equal(parsed.evidence.checks.some((item) => item.path.endsWith("#audit-run")), false);
 });

@@ -762,3 +762,97 @@ test("preflight reports an installed toolkit separately from blocked evidence-de
     strategy_gate: "failed",
   });
 });
+
+test("preflight diagnose reports leftover .author-toolkit/.tmp files without failing validate or check", async (t) => {
+  const { projectRoot, manifestPath } = await fixture(t);
+
+  const cleanJson = run(["--project-root", projectRoot, "--diagnose", "--json"]);
+  assert.equal(cleanJson.status, 0, cleanJson.stderr);
+  assert.deepEqual(JSON.parse(cleanJson.stdout).diagnosis.temp_files, {
+    read_only: true,
+    directory: ".author-toolkit/.tmp",
+    count: 0,
+    paths: [],
+  });
+  const cleanText = run(["--project-root", projectRoot, "--diagnose"]);
+  assert.equal(cleanText.status, 0, cleanText.stderr);
+  assert.doesNotMatch(cleanText.stdout, /residual temp files/i);
+
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  await mkdir(path.join(tmpDir, "nested"), { recursive: true });
+  for (let index = 1; index <= 13; index += 1) {
+    await writeFile(path.join(tmpDir, `item-${String(index).padStart(2, "0")}.tmp`), "residual\n");
+  }
+  await writeFile(path.join(tmpDir, "nested", "item-14.tmp"), "residual\n");
+  await symlink(path.join(projectRoot, "AGENTS.md"), path.join(tmpDir, "ignored-link.tmp"));
+
+  const validated = spawnSync(
+    process.execPath,
+    [path.join(root, "scripts", "validate.mjs"), "--project-root", projectRoot],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(validated.status, 0, validated.stderr || validated.stdout);
+
+  const ordinary = run(["--project-root", projectRoot, "--json"], path.join(root, "scripts", "check.mjs"));
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+  assert.equal(JSON.parse(ordinary.stdout).valid, true);
+  assert.equal(JSON.parse(ordinary.stdout).diagnosis, null);
+
+  const diagnosedJson = run(["--project-root", projectRoot, "--diagnose", "--json"], path.join(root, "scripts", "check.mjs"));
+  assert.equal(diagnosedJson.status, 0, diagnosedJson.stderr);
+  const parsed = JSON.parse(diagnosedJson.stdout);
+  assert.equal(parsed.valid, true);
+  assert.equal(parsed.diagnosis.temp_files.read_only, true);
+  assert.equal(parsed.diagnosis.temp_files.directory, ".author-toolkit/.tmp");
+  assert.equal(parsed.diagnosis.temp_files.count, 14);
+  assert.equal(parsed.diagnosis.temp_files.paths.length, 12);
+  assert.equal(parsed.diagnosis.temp_files.omitted_count, 2);
+  assert.equal(parsed.diagnosis.temp_files.paths[0], ".author-toolkit/.tmp/item-01.tmp");
+  assert.equal(parsed.diagnosis.temp_files.paths[11], ".author-toolkit/.tmp/item-12.tmp");
+  assert.equal(await readFile(path.join(tmpDir, "nested", "item-14.tmp"), "utf8"), "residual\n");
+
+  const diagnosedText = run(["--project-root", projectRoot, "--diagnose"], path.join(root, "scripts", "check.mjs"));
+  assert.equal(diagnosedText.status, 0, diagnosedText.stderr);
+  assert.match(diagnosedText.stdout, /Non-blocking residual temp files: 14 regular files in \.author-toolkit\/\.tmp; read-only diagnostic notice/);
+  assert.match(diagnosedText.stdout, /- \.author-toolkit\/\.tmp\/item-01\.tmp/);
+  assert.match(diagnosedText.stdout, /- \.author-toolkit\/\.tmp\/item-12\.tmp/);
+  assert.doesNotMatch(diagnosedText.stdout, /item-13\.tmp/);
+  assert.match(diagnosedText.stdout, /- \.\.\. 2 more residual temp files; use --json for bounded structured diagnostics/);
+  assert.match(diagnosedText.stdout, /Preflight: passed/);
+
+  await rm(tmpDir, { recursive: true, force: true });
+  await mkdir(tmpDir, { recursive: true });
+  await writeFile(path.join(tmpDir, "leftover.tmp"), "residual\n");
+
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.current_scope.files[0].sha256 = "0".repeat(64);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+
+  const invalidJson = run(["--project-root", projectRoot, "--diagnose", "--json"]);
+  assert.equal(invalidJson.status, 1, invalidJson.stderr);
+  const invalidParsed = JSON.parse(invalidJson.stdout);
+  assert.equal(invalidParsed.validation.valid, false);
+  assert.deepEqual(invalidParsed.diagnosis.temp_files, {
+    read_only: true,
+    directory: ".author-toolkit/.tmp",
+    count: 1,
+    paths: [".author-toolkit/.tmp/leftover.tmp"],
+  });
+
+  const invalidText = run(["--project-root", projectRoot, "--diagnose"]);
+  assert.equal(invalidText.status, 1, invalidText.stderr);
+  assert.match(invalidText.stdout, /Non-blocking residual temp files: 1 regular file in \.author-toolkit\/\.tmp; read-only diagnostic notice/);
+  assert.match(invalidText.stdout, /- \.author-toolkit\/\.tmp\/leftover\.tmp/);
+
+  await writeFile(manifestPath, "{ invalid\n");
+  const malformedJson = run(["--project-root", projectRoot, "--diagnose", "--json"]);
+  assert.equal(malformedJson.status, 1, malformedJson.stderr);
+  const malformedParsed = JSON.parse(malformedJson.stdout);
+  assert.equal(malformedParsed.validation.valid, false);
+  assert.deepEqual(malformedParsed.diagnosis.temp_files, {
+    read_only: true,
+    directory: ".author-toolkit/.tmp",
+    count: 1,
+    paths: [".author-toolkit/.tmp/leftover.tmp"],
+  });
+});

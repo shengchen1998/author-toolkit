@@ -440,6 +440,45 @@ export function validateAuditRunsMarkdown(markdown) {
   return { valid: errors.length === 0, errors };
 }
 
+export function trackerAuditRunReports(markdown) {
+  const section = auditRunsSection(markdown);
+  if (section.error !== undefined) {
+    return { present: false, reports: new Set() };
+  }
+
+  const tables = [];
+  for (let index = 0; index < section.lines.length - 1; index += 1) {
+    const header = splitTrackerRow(section.lines[index]);
+    const separator = splitTrackerRow(section.lines[index + 1]);
+    if (header && isSeparator(separator)) tables.push({ header, index });
+  }
+  if (tables.length !== 1) {
+    return { present: false, reports: new Set() };
+  }
+
+  const [{ header, index: headerIndex }] = tables;
+  const normalized = header.map(normalizeHeader);
+  const columns = Object.fromEntries(
+    AUDIT_RUN_COLUMNS.map(([name, label]) => [name, normalized.indexOf(label)]),
+  );
+  if (header.length !== AUDIT_RUN_COLUMNS.length || Object.values(columns).some((index) => index < 0)) {
+    return { present: false, reports: new Set() };
+  }
+
+  const reports = new Set();
+  for (const line of section.lines.slice(headerIndex + 2)) {
+    if (!line.trim()) continue;
+    const row = splitTrackerRow(line);
+    if (!row) break;
+    if (row.length !== AUDIT_RUN_COLUMNS.length) continue;
+    const report = trackerReportPath(row[columns.report]);
+    if (report && report !== "none" && validateRelativePath(report).valid) {
+      reports.add(report);
+    }
+  }
+  return { present: true, reports };
+}
+
 export const APPROVAL_STATUSES = Object.freeze([
   "approved",
   "deferred",
