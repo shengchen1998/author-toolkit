@@ -6,6 +6,7 @@ import { validateCreationCommit } from "./artifacts.mjs";
 import { inspectExecutionReceipts, validateExecutionReceiptBatch } from "./execution-receipts.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { projectRootFromManifest, validateProjectFiles, validateScopeCurrency } from "./project-files.mjs";
+import { inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
 import { validateExecutionEvidenceSchema, validateRelativePath } from "./schemas.mjs";
 import { parseApprovalsMarkdown } from "./tracker.mjs";
 import { portablePath, readJson, resolveProjectInput, sha256, writeJsonAtomic } from "./state-files.mjs";
@@ -547,6 +548,58 @@ async function updateCommitJournal(commit, selection, status) {
   await writeJsonAtomic(commit.path, commit.journal);
 }
 
+async function verifyPostWrite(manifestPath, scopeId) {
+  const inspection = await inspectProjectManifest(manifestPath, { scopeId });
+  const validation = {
+    valid: inspection.valid,
+    checks: inspection.checks.map((check) => ({
+      path: check.path,
+      valid: check.valid,
+      errors: check.errors,
+      ...(check.unsupported ? { unsupported: true } : {}),
+    })),
+  };
+  let executionGate;
+  if (inspection.manifest) {
+    try {
+      const status = await inspectProjectStatus(inspection.manifest, manifestPath, { scopeId });
+      executionGate = {
+        valid: status.execution.unverified_count === 0,
+        scope_id: scopeId,
+        required: status.execution.required,
+        executed: status.execution.executed,
+        unverified_count: status.execution.unverified_count,
+        unverified: status.execution.unverified,
+      };
+    } catch (error) {
+      executionGate = {
+        valid: false,
+        scope_id: scopeId,
+        required: 0,
+        executed: 0,
+        unverified_count: 0,
+        unverified: [],
+        error: error.message,
+      };
+    }
+  } else {
+    executionGate = {
+      valid: false,
+      scope_id: scopeId,
+      required: 0,
+      executed: 0,
+      unverified_count: 0,
+      unverified: [],
+      error: "project manifest could not be validated",
+    };
+  }
+  return {
+    valid: validation.valid && executionGate.valid,
+    validation,
+    execution_gate: executionGate,
+  };
+}
+
 export async function completeWrite(manifestPath, selection) {
   validateBatchFiles(selection.files, { publication: true });
   const project = await validProject(manifestPath, { currentScope: false });
@@ -576,7 +629,7 @@ export async function completeWrite(manifestPath, selection) {
     const cleanedInputs = selection.cleanupInputs
       ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
       : [];
-    return {
+    const output = {
       evidence_path: saved.source.path,
       receipt: existing,
       commit_journal: selection.commit ? portablePath(project.projectRoot, selection.commit) : null,
@@ -584,6 +637,10 @@ export async function completeWrite(manifestPath, selection) {
       already_recorded: true,
       cleaned_inputs: cleanedInputs,
     };
+    if (selection.verify) {
+      output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
+    }
+    return output;
   }
   const pending = (index.pending_backups ?? []).filter((backup) => backup.approval_id === selection.approvalId);
   const backupIds = pending.filter((backup) => backup.files.some((file) => file.backup_path !== null)).map((backup) => backup.backup_id).sort();
@@ -706,8 +763,12 @@ export async function completeWrite(manifestPath, selection) {
   const cleanedInputs = selection.cleanupInputs
     ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
     : [];
-  return {
+  const output = {
     ...published,
     cleaned_inputs: cleanedInputs,
   };
+  if (selection.verify) {
+    output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
+  }
+  return output;
 }

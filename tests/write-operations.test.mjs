@@ -4,6 +4,7 @@ import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, write
 import path from "node:path";
 import test from "node:test";
 
+import { completeWrite } from "../scripts/lib/index.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const scopeId = "scope-example-revision";
@@ -1258,4 +1259,258 @@ test("complete-write --cleanup-inputs preserves tmp inputs on failure and guards
     const index = JSON.parse(await readFile(path.join(project.projectRoot, project.manifest.paths.backups, "index.json"), "utf8"));
     assert.equal(index.executions.length, 1);
   });
+});
+
+test("writes CLI rejects --verify on every subcommand except complete-write with exit 2", async (t) => {
+  const help = run(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /complete-write[\s\S]*\[--cleanup-inputs\] \[--verify\]/);
+  assert.match(help.stdout, /--verify is accepted only by complete-write/);
+
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | draft-baseline | ${scopeId} | \`draft-baseline.md\` | approved | Verify rejection check. | ${timestamp} |`,
+    ),
+  );
+  const batchPath = path.join(project.projectRoot, "verify-reject-batch.json");
+  await writeFile(batchPath, JSON.stringify({
+    files: [{ path: "draft-baseline.md", action: "create", input_sha256: null }],
+  }));
+  const indexPath = path.join(project.projectRoot, project.manifest.paths.backups, "index.json");
+  const indexBefore = await readFile(indexPath, "utf8");
+
+  const rejectedCommands = [
+    ["next-approval-id", "EDIT", "--manifest", project.manifestPath, "--verify"],
+    [
+      "record-approval", "--manifest", project.manifestPath, "--approval-id", "EDIT-009",
+      "--type", "edit", "--operation", "draft-baseline", "--scope-id", scopeId,
+      "--path", "draft-baseline.md", "--reason", "Test.", "--verify",
+    ],
+    [
+      "record-backup", "--manifest", project.manifestPath, "--operation", "draft-baseline",
+      "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", batchPath,
+      "--recorded-at", timestamp, "--verify",
+    ],
+    ["record-execution", "--manifest", project.manifestPath, "--evidence", project.evidencePath, "--verify"],
+    ["check-index", "--manifest", project.manifestPath, "--explain", "--verify"],
+    ["reconcile-executions", "--manifest", project.manifestPath, "--evidence", project.evidencePath, "--verify"],
+  ];
+
+  for (const args of rejectedCommands) {
+    const result = run(args);
+    assert.equal(result.status, 2, `${args[0]}: status=${result.status} stderr=${result.stderr}`);
+    assert.match(result.stderr, /does not accept --verify/);
+  }
+  assert.equal(await readFile(indexPath, "utf8"), indexBefore);
+});
+
+test("complete-write --verify passes on valid post-write state and preserves default output without --verify", async (t) => {
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | draft-baseline | ${scopeId} | \`draft-baseline.md\` | approved | Publish confirmed baseline. | ${timestamp} |`,
+    ),
+  );
+  const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+  const contentRel = ".author-toolkit/.tmp/draft-baseline.md";
+  const batchRel = ".author-toolkit/.tmp/baseline-batch.json";
+  const baselineText = "# Draft Baseline\n";
+  await writeFile(path.join(project.projectRoot, contentRel), baselineText, "utf8");
+  const { createHash } = await import("node:crypto");
+  const baselineHash = createHash("sha256").update(baselineText).digest("hex");
+  await writeFile(path.join(project.projectRoot, batchRel), JSON.stringify({
+    files: [{
+      path: "draft-baseline.md",
+      action: "create",
+      input_sha256: null,
+      content_file: contentRel,
+      output_sha256: baselineHash,
+    }],
+  }, null, 2));
+
+  const backed = run([
+    "record-backup", "--manifest", project.manifestPath,
+    "--operation", "draft-baseline", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", batchRel,
+    "--recorded-at", timestamp,
+  ]);
+  assert.equal(backed.status, 0, backed.stderr);
+
+  const completed = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "draft-baseline", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", batchRel,
+    "--recorded-at", timestamp, "--cleanup-inputs", "--verify",
+  ]);
+  assert.equal(completed.status, 0, completed.stderr);
+  const out = JSON.parse(completed.stdout);
+  assert.equal(out.already_recorded, false);
+  assert.equal(out.unverified_count, 0);
+  assert.deepEqual(out.cleaned_inputs, [batchRel, contentRel]);
+  assert.equal(out.verification.valid, true);
+  assert.equal(out.verification.validation.valid, true);
+  assert.ok(out.verification.validation.checks.length >= 5);
+  assert.ok(out.verification.validation.checks.every((check) => check.valid));
+  assert.deepEqual(out.verification.execution_gate, {
+    valid: true,
+    scope_id: scopeId,
+    required: 1,
+    executed: 1,
+    unverified_count: 0,
+    unverified: [],
+  });
+  assert.equal(await readFile(path.join(project.projectRoot, "draft-baseline.md"), "utf8"), baselineText);
+
+  const retryBatchPath = path.join(project.projectRoot, "retry-baseline-batch.json");
+  await writeFile(retryBatchPath, JSON.stringify({
+    files: [{
+      path: "draft-baseline.md",
+      action: "create",
+      input_sha256: null,
+      output_sha256: baselineHash,
+      content: baselineText,
+    }],
+  }, null, 2));
+
+  const defaultRetry = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "draft-baseline", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", retryBatchPath,
+    "--recorded-at", timestamp,
+  ]);
+  assert.equal(defaultRetry.status, 0, defaultRetry.stderr);
+  const defaultOut = JSON.parse(defaultRetry.stdout);
+  assert.equal(defaultOut.already_recorded, true);
+  assert.equal(Object.hasOwn(defaultOut, "verification"), false);
+
+  const direct = await completeWrite(project.manifestPath, {
+    operation: "draft-baseline",
+    scopeId,
+    approvalId: "EDIT-001",
+    recordedAt: timestamp,
+    files: [{
+      path: "draft-baseline.md",
+      action: "create",
+      input_sha256: null,
+      output_sha256: baselineHash,
+      content: baselineText,
+    }],
+    verify: true,
+  });
+  assert.equal(direct.already_recorded, true);
+  assert.equal(direct.verification.valid, true);
+  assert.equal(direct.verification.execution_gate.valid, true);
+});
+
+test("complete-write --verify exits 1 while printing complete JSON on post-write validation failure", async (t) => {
+  const project = await publicationFixture(t);
+  const result = complete(project, ["--verify"]);
+  assert.equal(result.status, 1, result.stdout);
+  const out = JSON.parse(result.stdout);
+  assert.equal(out.already_recorded, false);
+  assert.equal(out.unverified_count, 0);
+  assert.equal(out.receipt.approval_id, "EDIT-001");
+  assert.equal(out.verification.valid, false);
+  assert.equal(out.verification.validation.valid, false);
+  const scopeCheck = out.verification.validation.checks.find((check) => check.path === "scope");
+  assert.ok(scopeCheck);
+  assert.equal(scopeCheck.valid, false);
+  assert.ok(
+    scopeCheck.errors.some((error) => /manuscript content changed since the scope was recorded/.test(error.message)),
+    JSON.stringify(scopeCheck.errors),
+  );
+  assert.deepEqual(out.verification.execution_gate, {
+    valid: true,
+    scope_id: scopeId,
+    required: 1,
+    executed: 1,
+    unverified_count: 0,
+    unverified: [],
+  });
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), project.output);
+});
+
+test("complete-write --verify exits 1 while printing complete JSON on strict execution-gate failure", async (t) => {
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | draft-baseline | ${scopeId} | \`draft-baseline.md\` | approved | Publish baseline. | ${timestamp} |`,
+    ),
+  );
+  const baselineText = "# Draft Baseline\n";
+  const { createHash } = await import("node:crypto");
+  const baselineHash = createHash("sha256").update(baselineText).digest("hex");
+  const batchPath = path.join(project.projectRoot, "baseline-batch.json");
+  await writeFile(batchPath, JSON.stringify({
+    files: [{
+      path: "draft-baseline.md",
+      action: "create",
+      input_sha256: null,
+      output_sha256: baselineHash,
+      content: baselineText,
+    }],
+  }, null, 2));
+
+  const backed = run([
+    "record-backup", "--manifest", project.manifestPath,
+    "--operation", "draft-baseline", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", batchPath,
+    "--recorded-at", timestamp,
+  ]);
+  assert.equal(backed.status, 0, backed.stderr);
+
+  const first = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "draft-baseline", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", batchPath,
+    "--recorded-at", timestamp,
+  ]);
+  assert.equal(first.status, 0, first.stderr);
+
+  const updatedTracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    updatedTracker.replace(
+      `| EDIT-001 | edit | draft-baseline | ${scopeId} | \`draft-baseline.md\` | approved | Publish baseline. | ${timestamp} |`,
+      [
+        `| EDIT-001 | edit | draft-baseline | ${scopeId} | \`draft-baseline.md\` | approved | Publish baseline. | ${timestamp} |`,
+        `| EDIT-002 | edit | story-bible | ${scopeId} | \`story-bible.md\` | approved | Pending unverified edit. | ${timestamp} |`,
+      ].join("\n"),
+    ),
+  );
+
+  const verified = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "draft-baseline", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", batchPath,
+    "--recorded-at", timestamp, "--verify",
+  ]);
+  assert.equal(verified.status, 1, verified.stdout);
+  const out = JSON.parse(verified.stdout);
+  assert.equal(out.already_recorded, true);
+  assert.equal(out.verification.valid, false);
+  assert.equal(out.verification.validation.valid, true);
+  assert.equal(out.verification.execution_gate.valid, false);
+  assert.equal(out.verification.execution_gate.scope_id, scopeId);
+  assert.equal(out.verification.execution_gate.required, 2);
+  assert.equal(out.verification.execution_gate.executed, 1);
+  assert.equal(out.verification.execution_gate.unverified_count, 1);
+  assert.deepEqual(
+    out.verification.execution_gate.unverified.map((entry) => entry.approval_id),
+    ["EDIT-002"],
+  );
 });

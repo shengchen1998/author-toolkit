@@ -1019,3 +1019,121 @@ test("draft baseline validation returns disposition summary and validate CLI pri
   assert.doesNotMatch(failingStandalone.stdout, /  summary:/);
   assert.doesNotMatch(failingStandalone.stderr, /  summary:/);
 });
+
+test("draft baseline validation flags bare-citation revise rows as non-blocking warnings", async (t) => {
+  const { project } = await copyProject(t);
+
+  const bareReviseSupports = [
+    "`manuscript/chapter-01.md:3`",
+    "manuscript/chapter-01.md:3",
+    "`manuscript/chapter-01.md:3-5`",
+    "`manuscript/chapter-01.md:3,5`",
+    "`manuscript/chapter-01.md:3`, `manuscript/chapter-01.md:5`",
+    "`manuscript/chapter-01.md:3`；`manuscript/chapter-01.md:5`",
+    "(`manuscript/chapter-01.md:3`、`manuscript/chapter-01.md:5`)",
+    "`manuscript/chapter-01.md:3` / `manuscript/chapter-01.md:5`",
+  ];
+  for (const support of bareReviseSupports) {
+    const markdown = projectFixture({
+      review: defaultReview().map((row) => row.startsWith("| O-002")
+        ? `| O-002 | Today is the first meeting day. | ${support} | revise | She returned at 18:00. |`
+        : row),
+    });
+    const structural = validateDraftBaseline(markdown);
+    assert.equal(structural.valid, true, support);
+    assert.deepEqual(structural.errors, [], support);
+    assert.equal(structural.warnings.length, 1, support);
+    assert.equal(structural.warnings[0].instancePath, "/Source-fidelity review/1/support");
+    assert.equal(structural.warnings[0].keyword, "draft-baseline-warning");
+    assert.match(structural.warnings[0].message, /revise row for O-002.*bare path-and-line citation/);
+
+    const projectResult = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(projectResult.valid, true, projectResult.errors.map((error) => error.message).join("\n"));
+    assert.deepEqual(projectResult.warnings, structural.warnings, support);
+  }
+
+  const substantiveReviseSupports = [
+    "No direct support for first day.",
+    "`manuscript/chapter-01.md:3` records 23:10 rather than first day.",
+    "`manuscript/chapter-01.md:3` 仅写时间，未写首日。",
+    "`manuscript/chapter-01.md:3`，「At 23:10」",
+    "「At 23:10」（`manuscript/chapter-01.md:3`）",
+  ];
+  for (const support of substantiveReviseSupports) {
+    const markdown = projectFixture({
+      review: defaultReview().map((row) => row.startsWith("| O-002")
+        ? `| O-002 | Today is the first meeting day. | ${support} | revise | She returned at 18:00. |`
+        : row),
+    });
+    const structural = validateDraftBaseline(markdown);
+    assert.equal(structural.valid, true, support);
+    assert.deepEqual(structural.warnings, [], support);
+
+    const projectResult = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(projectResult.valid, true, projectResult.errors.map((error) => error.message).join("\n"));
+    assert.deepEqual(projectResult.warnings, [], support);
+  }
+
+  const nonReviseBare = projectFixture({
+    review: [
+      "| O-001 | The meeting lasts three days. | `manuscript/chapter-01.md:3` | keep | — |",
+      "| O-002 | Today is the first meeting day. | No direct support for first day. | revise | She returned at 18:00. |",
+      "| O-003 | The object was left deliberately. | `manuscript/chapter-01.md:3` | move to Inferred from the text | The object may have been left deliberately. |",
+      "| O-004 | Today is the first meeting day. | `manuscript/chapter-01.md:5` | move to Unknown or unwritten | The current meeting day |",
+    ],
+  });
+  assert.deepEqual(validateDraftBaseline(nonReviseBare).warnings, []);
+  assert.deepEqual((await validateDraftBaselineWithProject(nonReviseBare, project)).warnings, []);
+});
+
+test("validate CLI prints non-blocking draft-baseline warnings on pass and exits 0", async (t) => {
+  const { directory, project } = await copyProject(t);
+
+  const help = runValidator(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /non-blocking warning lines/);
+
+  const warnedMarkdown = projectFixture({
+    review: defaultReview().map((row) => row.startsWith("| O-002")
+      ? "| O-002 | Today is the first meeting day. | `manuscript/chapter-01.md:5` | revise | She returned at 18:00. |"
+      : row),
+  });
+  const warnedFile = path.join(project, "warned-baseline.md");
+  await writeFile(warnedFile, warnedMarkdown, "utf8");
+
+  const standalone = runValidator(["--draft-baseline", warnedFile], directory);
+  assert.equal(standalone.status, 0, standalone.stderr);
+  assert.equal(standalone.stderr, "");
+  assert.match(standalone.stdout, /ok - .*warned-baseline\.md/);
+  assert.match(standalone.stdout, /  summary: observed=2, review_rows=4 \(keep=1, revise=1, move_inferred=1, move_unknown=1\)/);
+  assert.match(
+    standalone.stdout,
+    /  warning: \/Source-fidelity review\/1\/support revise row for O-002 cites only bare path-and-line citation\(s\) without explanatory rationale or verbatim quotation/,
+  );
+  assert.match(standalone.stdout, /1 checks, 0 failures/);
+
+  const withProject = runValidator(["--project-root", project, "--draft-baseline", "warned-baseline.md"], directory);
+  assert.equal(withProject.status, 0, withProject.stderr);
+  assert.equal(withProject.stderr, "");
+  assert.match(
+    withProject.stdout,
+    /  warning: \/Source-fidelity review\/1\/support revise row for O-002 cites only bare path-and-line citation\(s\) without explanatory rationale or verbatim quotation/,
+  );
+  assert.match(withProject.stdout, /6 checks, 0 failures/);
+
+  const cleanFile = path.join(project, "clean-baseline.md");
+  await writeFile(cleanFile, projectFixture(), "utf8");
+  const clean = runValidator(["--draft-baseline", cleanFile], directory);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.doesNotMatch(clean.stdout, /  warning:/);
+
+  const failingWarned = warnedMarkdown.replace(
+    "- [O-001] The meeting lasts three days. (`manuscript/chapter-01.md:3`)",
+    "- [O-001] The meeting lasts three days. (`manuscript/chapter-01.md:3`，「not in source」)",
+  );
+  const failingFile = path.join(project, "failing-warned-baseline.md");
+  await writeFile(failingFile, failingWarned, "utf8");
+  const failing = runValidator(["--project-root", project, "--draft-baseline", "failing-warned-baseline.md"], directory);
+  assert.equal(failing.status, 1);
+  assert.doesNotMatch(failing.stdout, /  warning:/);
+});
