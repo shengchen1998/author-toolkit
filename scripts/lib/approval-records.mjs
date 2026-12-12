@@ -9,12 +9,14 @@ import { validateRelativePath } from "./schemas.mjs";
 import {
   APPROVAL_STATUSES,
   cleanTrackerCell,
+  parseApprovalsMarkdown,
   splitTrackerRow,
   trackerApprovalsTable,
   validateTrackerV3Markdown,
 } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 
+const APPROVAL_PREFIX = /^[A-Z][A-Z0-9]*$/;
 const APPROVAL_ID = /^[A-Z][A-Z0-9]*-[0-9]{3,}$/;
 
 function argumentError(message) {
@@ -100,6 +102,43 @@ function requireCellField(value, flag) {
   if (!trimmed) throw argumentError(`${flag} requires non-empty text`);
   trackerCell(trimmed);
   return trimmed;
+}
+
+export function allocateApprovalIds(trackerMarkdown, prefix, count = 1) {
+  if (typeof prefix !== "string" || !APPROVAL_PREFIX.test(prefix)) {
+    throw argumentError("prefix must start with an uppercase letter and contain only uppercase letters or digits");
+  }
+  if (!Number.isInteger(count) || count < 1 || !Number.isSafeInteger(count)) {
+    throw argumentError("count must be a positive integer");
+  }
+  if (typeof trackerMarkdown !== "string") {
+    throw new Error("tracker markdown must be a string");
+  }
+  const parsed = parseApprovalsMarkdown(trackerMarkdown);
+  if (!parsed.valid) {
+    throw new Error(parsed.errors.map((error) => error.message).join("; "));
+  }
+  const pattern = new RegExp(`^${prefix}-([0-9]+)$`);
+  let maxNumber = 0;
+  let width = 3;
+  for (const approval of parsed.approvals) {
+    const match = approval.id.match(pattern);
+    if (!match) continue;
+    const digits = match[1];
+    const value = Number(digits);
+    if (value > maxNumber) maxNumber = value;
+    if (digits.length > width) width = digits.length;
+  }
+  const ids = [];
+  for (let offset = 1; offset <= count; offset += 1) {
+    ids.push(`${prefix}-${String(maxNumber + offset).padStart(width, "0")}`);
+  }
+  return {
+    prefix,
+    count,
+    next_id: ids[0],
+    ids,
+  };
 }
 
 export function prepareApprovalRecord(selection) {
