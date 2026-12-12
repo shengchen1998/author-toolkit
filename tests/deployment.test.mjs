@@ -160,6 +160,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.match(writesHelp.stdout, /content_file/);
   assert.match(writesHelp.stdout, /--cleanup-inputs/);
+  assert.match(writesHelp.stdout, /--verify/);
 
   const scaffoldHelp = spawnSync(
     process.execPath,
@@ -314,6 +315,35 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     /  summary: observed=1, review_rows=1 \(keep=1, revise=0, move_inferred=0, move_unknown=0\)/,
   );
   assert.match(projectDraftBaselineValidation.stdout, /6 checks, 0 failures/);
+
+  const warningDraftBaseline = path.join(temporaryRoot, "warning-draft-baseline.md");
+  await writeFile(
+    warningDraftBaseline,
+    (await readFile(draftBaseline, "utf8")).replace(
+      "| O-001 | — | — | keep | — |",
+      "| O-001 | The meeting lasts two days. | `manuscript/1.md:3` | revise | The meeting lasts three days. |",
+    ),
+    "utf8",
+  );
+  const warningDraftBaselineValidation = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "validate.mjs"),
+      "--draft-baseline",
+      warningDraftBaseline,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(warningDraftBaselineValidation.status, 0, warningDraftBaselineValidation.stderr);
+  assert.match(
+    warningDraftBaselineValidation.stdout,
+    /  summary: observed=1, review_rows=1 \(keep=0, revise=1, move_inferred=0, move_unknown=0\)/,
+  );
+  assert.match(
+    warningDraftBaselineValidation.stdout,
+    /  warning: \/Source-fidelity review\/0\/support revise row for O-001 cites only bare path-and-line citation\(s\) without explanatory rationale or verbatim quotation/,
+  );
 
   const projection = spawnSync(
     process.execPath,
@@ -578,6 +608,104 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(pendingWithNoteResult.session_note.path, "sessions/2026-11-16T020500Z_intake.md");
   assert.deepEqual(pendingWithNoteResult.cleaned_inputs, [".author-toolkit/.tmp/session-note.md"]);
   assert.equal(pendingWithNoteResult.digest.refreshed, true);
+
+  const baselineApproval = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "writes.mjs"),
+      "record-approval",
+      "--manifest",
+      newProjectManifest,
+      "--approval-id",
+      "EDIT-001",
+      "--type",
+      "edit",
+      "--operation",
+      "draft-baseline",
+      "--scope-id",
+      "scope-installation",
+      "--path",
+      "draft-baseline.md",
+      "--reason",
+      "Author approved creating draft-baseline.md; action=create; input_sha256=null.",
+      "--updated-at",
+      "2026-11-16T02:10:00Z",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(baselineApproval.status, 0, baselineApproval.stderr);
+
+  const tmpBaselineContent = path.join(newProject, ".author-toolkit", ".tmp", "draft-baseline-content.md");
+  const tmpBaselineBatch = path.join(newProject, ".author-toolkit", ".tmp", "draft-baseline-batch.json");
+  await writeFile(tmpBaselineContent, "# Draft Baseline\n\nConfirmed smoke baseline.\n", "utf8");
+  await writeFile(
+    tmpBaselineBatch,
+    JSON.stringify({
+      files: [
+        {
+          path: "draft-baseline.md",
+          action: "create",
+          input_sha256: null,
+          content_file: ".author-toolkit/.tmp/draft-baseline-content.md",
+        },
+      ],
+    }),
+    "utf8",
+  );
+  const baselineBackup = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "writes.mjs"),
+      "record-backup",
+      "--manifest",
+      newProjectManifest,
+      "--operation",
+      "draft-baseline",
+      "--scope-id",
+      "scope-installation",
+      "--approval-id",
+      "EDIT-001",
+      "--batch",
+      ".author-toolkit/.tmp/draft-baseline-batch.json",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(baselineBackup.status, 0, baselineBackup.stderr);
+  const baselineWrite = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "writes.mjs"),
+      "complete-write",
+      "--manifest",
+      newProjectManifest,
+      "--operation",
+      "draft-baseline",
+      "--scope-id",
+      "scope-installation",
+      "--approval-id",
+      "EDIT-001",
+      "--batch",
+      ".author-toolkit/.tmp/draft-baseline-batch.json",
+      "--recorded-at",
+      "2026-11-16T02:15:00Z",
+      "--cleanup-inputs",
+      "--verify",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(baselineWrite.status, 0, baselineWrite.stderr);
+  const baselineWriteResult = JSON.parse(baselineWrite.stdout);
+  assert.equal(baselineWriteResult.verification.valid, true);
+  assert.equal(baselineWriteResult.verification.validation.valid, true);
+  assert.equal(baselineWriteResult.verification.execution_gate.valid, true);
+  assert.equal(baselineWriteResult.verification.execution_gate.unverified_count, 0);
+  assert.deepEqual(baselineWriteResult.cleaned_inputs.sort(), [
+    ".author-toolkit/.tmp/draft-baseline-batch.json",
+    ".author-toolkit/.tmp/draft-baseline-content.md",
+  ]);
 
   const project = path.join(temporaryRoot, "writing-project");
   await cp(path.join(root, "examples", "fiction-revision-zh"), project, { recursive: true });
@@ -1040,6 +1168,25 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(unknownSection.status, 1);
   assert.match(unknownSection.stderr, /closest matches:.*Record scope/);
   assert.match(unknownSection.stderr, /available sections:/);
+
+  for (const sibling of ["revise-draft", "revise-fiction", "fiction-workshop"]) {
+    await cp(path.join(root, "skills", sibling), path.join(temporaryRoot, sibling), { recursive: true });
+  }
+  const diagnosticsContRoute = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "markdown-sections.mjs"),
+      "--route",
+      "revise-draft:diagnostics-cont",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(diagnosticsContRoute.status, 0, diagnosticsContRoute.stderr);
+  assert.match(diagnosticsContRoute.stdout, /<!-- source: author-project\/references\/operations\.md -->/);
+  assert.match(diagnosticsContRoute.stdout, /## Recording finding decisions/);
+  assert.match(diagnosticsContRoute.stdout, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
+  assert.match(diagnosticsContRoute.stdout, /## Diagnostic boundary/);
 
   const allocation = spawnSync(
     process.execPath,

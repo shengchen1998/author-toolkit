@@ -59,6 +59,10 @@ function baselineError(instancePath, message) {
   return { instancePath, keyword: "draft-baseline", message, params: {} };
 }
 
+function baselineWarning(instancePath, message) {
+  return { instancePath, keyword: "draft-baseline-warning", message, params: {} };
+}
+
 function locatedSection(lines, heading, errors) {
   const starts = lines.flatMap((line, index) => line === `## ${heading}` ? [index] : []);
   if (starts.length !== 1) {
@@ -277,6 +281,7 @@ function validateHeaderAndHistory(lines, errors) {
 
 export function validateDraftBaseline(markdown) {
   const errors = [];
+  const warnings = [];
   const lines = markdown.split(/\r?\n/);
   validateHeaderAndHistory(lines, errors);
   const locations = new Map();
@@ -316,6 +321,12 @@ export function validateDraftBaseline(markdown) {
     }
     if (disposition !== "keep" && (!result || result === "—")) {
       errors.push(baselineError(`${instancePath}/result`, "revise and move require a resulting statement or destination"));
+    }
+    if (disposition === "revise" && isBareCitationOnlySupport(cells[2])) {
+      warnings.push(baselineWarning(
+        `${instancePath}/support`,
+        `revise row for ${id} cites only bare path-and-line citation(s) without explanatory rationale or verbatim quotation`,
+      ));
     }
     reviewed.set(id, { disposition, result, normalizedResult, index });
   }
@@ -373,7 +384,7 @@ export function validateDraftBaseline(markdown) {
     else if (review.disposition === `move to ${INFERRED}`) summary.move_inferred += 1;
     else if (review.disposition === `move to ${UNKNOWN}`) summary.move_unknown += 1;
   }
-  return { valid: errors.length === 0, errors, summary };
+  return { valid: errors.length === 0, errors, warnings, summary };
 }
 
 const CITATION_TEXT = /^(.+):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)$/;
@@ -423,6 +434,22 @@ function lineCitations(line) {
 }
 
 const CITATION_SUPPORT_ONLY = /^[\s()（）\[\]|，。；、.,;!?]*$/;
+const BARE_CITATION_SEPARATOR_ONLY = /^[\s()（）\[\]|，。；、.,;!?/]*$/;
+
+function isBareCitationOnlySupport(rawCell) {
+  const text = rawCell.trim();
+  if (!text) return false;
+  const citations = lineCitations(text);
+  if (citations.length === 0) return false;
+  if (citations.some((citation) => citation.quotations.some((quotation) => quotation.text.trim().length > 0))) {
+    return false;
+  }
+  let remainder = text;
+  for (const citation of citations) {
+    remainder = blankRange(remainder, citation.start, citation.end);
+  }
+  return BARE_CITATION_SEPARATOR_ONLY.test(remainder);
+}
 
 function normalizedAssertionText(text) {
   return cleanTrackerCell(text).replaceAll("\\|", "|");
@@ -606,6 +633,7 @@ export async function validateDraftBaselineWithProject(markdown, projectRoot) {
   return {
     valid: structural.valid && citationErrors.length === 0,
     errors: [...structural.errors, ...citationErrors],
+    warnings: structural.warnings,
     summary: structural.summary,
   };
 }

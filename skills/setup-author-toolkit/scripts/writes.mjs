@@ -63,7 +63,7 @@ function usage() {
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs complete-write --manifest FILE --operation ID
     --scope-id ID --approval-id ID --batch FILE [--commit FILE]
-    [--recorded-at TIMESTAMP] [--cleanup-inputs]
+    [--recorded-at TIMESTAMP] [--cleanup-inputs] [--verify]
   node scripts/writes.mjs record-execution --manifest FILE --evidence FILE
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs check-index --manifest FILE --explain
@@ -95,6 +95,10 @@ differences without selecting a historical repair or changing project state.
 referenced content_file inputs only after successful publication and receipt
 recording, and only when each is a regular non-symlink file inside
 <project-root>/.author-toolkit/.tmp/.
+--verify is accepted only by complete-write; after publication and receipt
+recording, it runs post-write project validation and the strict scoped
+execution-gate check, attaches a structured verification object to JSON output,
+and exits 1 when verification fails while still printing the complete JSON.
 Relative --batch and --commit paths resolve against the manifest's project
 root; absolute paths are preserved.`);
 }
@@ -106,6 +110,7 @@ function options(args) {
     if (argument === "--write") result.write = true;
     else if (argument === "--explain") result.explain = true;
     else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
+    else if (argument === "--verify") result.verify = true;
     else if (["--evidence", "--path", "--supersede"].includes(argument) && index + 1 < args.length) {
       const value = args[++index];
       const key = { "--evidence": "evidence", "--path": "paths", "--supersede": "supersede" }[argument];
@@ -138,6 +143,9 @@ function validateArguments(operation, selection) {
   }
   if (selection.cleanupInputs && operation !== "complete-write") {
     throw argumentError(`${operation} does not accept --cleanup-inputs`);
+  }
+  if (selection.verify && operation !== "complete-write") {
+    throw argumentError(`${operation} does not accept --verify`);
   }
   if (operation === "next-approval-id") {
     if (typeof selection.prefix !== "string" || !/^[A-Z][A-Z0-9]*$/.test(selection.prefix)) {
@@ -291,6 +299,7 @@ async function execute(operation, selection) {
       batchPath,
       files: batch.files,
       cleanupInputs: Boolean(selection.cleanupInputs),
+      verify: Boolean(selection.verify),
     });
   }
   if (operation === "record-execution") {
@@ -342,6 +351,9 @@ try {
         : await withProjectWriteLock(selection.manifest, await readJson(selection.manifest), () => execute(operation, selection));
       console.log(JSON.stringify(result, null, 2));
       if (operation === "check-index" && !result.valid) process.exitCode = 1;
+      if (operation === "complete-write" && selection.verify && !result.verification?.valid) {
+        process.exitCode = 1;
+      }
     }
   }
 } catch (error) {

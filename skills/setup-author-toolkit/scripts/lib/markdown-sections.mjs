@@ -45,7 +45,7 @@ export const READING_ROUTES = Object.freeze({
       path: "author-project/references/operations.md",
       preamble: false,
       sections: Object.freeze([
-        "Finding records and audit runs",
+        "Finding allocation and ingestion",
         "Scaffold report",
       ]),
     }),
@@ -75,7 +75,7 @@ export const READING_ROUTES = Object.freeze({
       sections: Object.freeze([
         "Paths and manifest identity",
         "Shared scope and evidence",
-        "Finding records and audit runs",
+        "Finding allocation and ingestion",
         "Intake inventory",
         "Record scope",
         "Scaffold report",
@@ -165,6 +165,7 @@ export const READING_ROUTES = Object.freeze({
       path: "author-project/references/operations.md",
       preamble: false,
       sections: Object.freeze([
+        "Recording finding decisions",
         "Coverage index",
         "Review brief",
       ]),
@@ -187,6 +188,11 @@ export const READING_ROUTES = Object.freeze({
         "Finding Format",
       ]),
     }),
+    Object.freeze({
+      path: "setup-author-toolkit/assets/references/workflow-reporting.md",
+      preamble: true,
+      sections: Object.freeze(["Diagnostic boundary"]),
+    }),
   ]),
   "revise-draft:diagnostics-new": Object.freeze([
     Object.freeze({
@@ -204,7 +210,8 @@ export const READING_ROUTES = Object.freeze({
       sections: Object.freeze([
         "Paths and manifest identity",
         "Shared scope and evidence",
-        "Finding records and audit runs",
+        "Finding allocation and ingestion",
+        "Recording finding decisions",
         "Scaffold report",
         "Coverage index",
         "Review brief",
@@ -237,6 +244,11 @@ export const READING_ROUTES = Object.freeze({
         "Stopping Points",
         "Finding Format",
       ]),
+    }),
+    Object.freeze({
+      path: "setup-author-toolkit/assets/references/workflow-reporting.md",
+      preamble: true,
+      sections: Object.freeze(["Diagnostic boundary"]),
     }),
   ]),
 });
