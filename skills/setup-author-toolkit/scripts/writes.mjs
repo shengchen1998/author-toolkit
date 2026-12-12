@@ -63,7 +63,7 @@ function usage() {
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs complete-write --manifest FILE --operation ID
     --scope-id ID --approval-id ID --batch FILE [--commit FILE]
-    [--recorded-at TIMESTAMP]
+    [--recorded-at TIMESTAMP] [--cleanup-inputs]
   node scripts/writes.mjs record-execution --manifest FILE --evidence FILE
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs check-index --manifest FILE --explain
@@ -91,6 +91,10 @@ every new edit batch while any unverified approval remains. Reconciliation is a
 dry run unless --write is present; rejected evidence never creates a receipt.
 check-index --explain is read-only and explains backup and approval identity
 differences without selecting a historical repair or changing project state.
+--cleanup-inputs is accepted only by complete-write; it removes --batch and any
+referenced content_file inputs only after successful publication and receipt
+recording, and only when each is a regular non-symlink file inside
+<project-root>/.author-toolkit/.tmp/.
 Relative --batch and --commit paths resolve against the manifest's project
 root; absolute paths are preserved.`);
 }
@@ -101,6 +105,7 @@ function options(args) {
     const argument = args[index];
     if (argument === "--write") result.write = true;
     else if (argument === "--explain") result.explain = true;
+    else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (["--evidence", "--path", "--supersede"].includes(argument) && index + 1 < args.length) {
       const value = args[++index];
       const key = { "--evidence": "evidence", "--path": "paths", "--supersede": "supersede" }[argument];
@@ -130,6 +135,9 @@ function validateArguments(operation, selection) {
     throw argumentError(
       "expected next-approval-id PREFIX, record-approval, record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE",
     );
+  }
+  if (selection.cleanupInputs && operation !== "complete-write") {
+    throw argumentError(`${operation} does not accept --cleanup-inputs`);
   }
   if (operation === "next-approval-id") {
     if (typeof selection.prefix !== "string" || !/^[A-Z][A-Z0-9]*$/.test(selection.prefix)) {
@@ -273,11 +281,17 @@ async function execute(operation, selection) {
     return recordBackup(selection.manifest, { ...selection, files: batch.files });
   }
   if (operation === "complete-write") {
-    const batch = await readJson(path.resolve(selection.batch));
+    const batchPath = path.resolve(selection.batch);
+    const batch = await readJson(batchPath);
     if (!batch || !Array.isArray(batch.files) || batch.files.length === 0 || Object.keys(batch).some((key) => key !== "files")) {
       throw argumentError("batch JSON must contain only a nonempty files array");
     }
-    return completeWrite(selection.manifest, { ...selection, files: batch.files });
+    return completeWrite(selection.manifest, {
+      ...selection,
+      batchPath,
+      files: batch.files,
+      cleanupInputs: Boolean(selection.cleanupInputs),
+    });
   }
   if (operation === "record-execution") {
     return recordExecution(selection.manifest, { ...selection, evidence: selection.evidence[0] });
