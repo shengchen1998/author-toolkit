@@ -2270,6 +2270,87 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(agents, /npm run preflight/);
 });
 
+test("skills, operations, state, and architecture docs stay synchronized with M70-M72 CLI and route additions", async () => {
+  const [draftGates, operations, readOperations, state, architecture] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/read-operations.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
+    readFile(path.join(root, "docs/architecture.md"), "utf8"),
+  ]);
+
+  const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
+  const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+  const charactersSection = draftGates.split("## 4. Characters\n")[1]?.split("\n## ")[0];
+  const scaffoldReport = operations.split("## Scaffold report\n")[1]?.split("\n## ")[0];
+  const coverageIndex = operations.split("## Coverage index\n")[1]?.split("\n## ")[0];
+  const setPending = operations.split("## Set pending\n")[1]?.split("\n## ")[0];
+  const readValidate = readOperations.split("## Read and validate\n")[1]?.split("\n## ")[0];
+  const digestSection = readOperations.split("### Digest\n")[1];
+  const pendingWrites = state.split("## Pending actions and session writes\n")[1]?.split("\n## ")[0];
+
+  assert.ok(bothPublicationRoutes);
+  assert.ok(bothDiagnosticsRoutes);
+  assert.ok(charactersSection);
+  assert.ok(scaffoldReport);
+  assert.ok(coverageIndex);
+  assert.ok(setPending);
+  assert.ok(readValidate);
+  assert.ok(digestSection);
+  assert.ok(pendingWrites);
+
+  assert.match(bothPublicationRoutes, /single `\.author-toolkit\/\.tmp\/` batch JSON using `content_file` \(omitting `output_sha256`, which `complete-write` computes automatically\) may be reused for both `record-backup` and `complete-write --cleanup-inputs`/);
+  assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*included in the default route/);
+  assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
+
+  assert.match(bothDiagnosticsRoutes, /four conditional sections \(`Direct entry and skips`, `Strategy switching and evidence reuse`, `Current-draft revision convergence and reports`, and `Current-draft revision convergence`\) are omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
+  assert.match(bothDiagnosticsRoutes, /load any needed section on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
+  assert.match(bothDiagnosticsRoutes, /--dependency draft-baseline\.md/);
+  assert.match(bothDiagnosticsRoutes, /--no-baseline-dependency/);
+
+  assert.match(charactersSection, /--dependency draft-baseline\.md/);
+  assert.match(charactersSection, /--no-baseline-dependency/);
+
+  assert.match(scaffoldReport, /\[--no-baseline-dependency\]/);
+  assert.match(scaffoldReport, /--preset diagnostics` or `--preset characters`/);
+  assert.match(scaffoldReport, /draft-baseline\.md` exists at the project root/);
+
+  assert.match(coverageIndex, /coverage-index\.mjs[^\n]*--scaffold-unit/);
+  assert.match(coverageIndex, /--source-report/);
+  assert.match(coverageIndex, /--unit-id/);
+  assert.match(coverageIndex, /--unit-out/);
+  assert.match(coverageIndex, /--subcheck/);
+  assert.match(coverageIndex, /--register/);
+  assert.match(coverageIndex, /rolling back the unit file if registration fails/);
+
+  assert.match(setPending, /set-pending\.mjs[^\n]*\[--session-note-file <path> \[--cleanup-inputs\]\]/);
+  assert.match(setPending, /<paths\.sessions>\/<YYYY-MM-DDTHHMMSSZ>_<operation>\.md/);
+  assert.match(setPending, /session_note: \{ path \}/);
+  assert.match(setPending, /cleaned_inputs/);
+
+  assert.match(readValidate, /summary: observed=\.\.\., review_rows=\.\.\. \(keep=\.\.\., revise=\.\.\., move_inferred=\.\.\., move_unknown=\.\.\.\)/);
+  assert.match(digestSection, /--session-note-file <path> \[--cleanup-inputs\]/);
+  assert.match(pendingWrites, /set-pending --session-note-file <file> \[--cleanup-inputs\] --digest/);
+
+  for (const token of [
+    /--no-baseline-dependency/,
+    /draft-baseline\.md` exists at the project root/,
+    /summary: observed=\.\.\., review_rows=\.\.\./,
+    /--session-note-file/,
+    /--scaffold-unit/,
+    /scaffoldCoverageUnit/,
+    /--register/,
+    /trimmed `READING_ROUTES`/,
+    /Evidence reuse across skills/,
+    /Coverage units and synthesis/,
+    /Direct entry and skips/,
+    /Strategy switching and evidence reuse/,
+    /Current-draft revision convergence and reports/,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
 test("revise-draft reading routes and installed AGENTS.md stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
@@ -2284,10 +2365,10 @@ test("revise-draft reading routes and installed AGENTS.md stay within determinis
     "revise-draft:first-scope-before": 30000,
     "revise-draft:first-scope-after-cont": 46500,
     "revise-draft:first-scope-after-new": 76000,
-    "revise-draft:baseline-pub-cont": 26500,
-    "revise-draft:baseline-pub-new": 54000,
-    "revise-draft:diagnostics-cont": 37500,
-    "revise-draft:diagnostics-new": 88500,
+    "revise-draft:baseline-pub-cont": 23500,
+    "revise-draft:baseline-pub-new": 51000,
+    "revise-draft:diagnostics-cont": 30000,
+    "revise-draft:diagnostics-new": 82000,
   };
   for (const [route, budget] of Object.entries(routeBudgets)) {
     const result = spawnSync(process.execPath, [markdownSections, "--route", route], {
