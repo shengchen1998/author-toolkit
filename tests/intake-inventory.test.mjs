@@ -57,9 +57,30 @@ test("intake inventory returns Unicode counts, raw-byte hashes, and exclusions w
   assert.equal(inventory.valid, true);
   assert.equal(inventory.manuscript_root, "manuscript");
   assert.deepEqual(inventory.files, [
-    { path: "manuscript/1.md", characters: 6, sha256: sha256(Buffer.from(bomText)) },
-    { path: "manuscript/2.txt", characters: 4, sha256: sha256(Buffer.from(emojiText)) },
-    { path: "manuscript/nested/3.markdown", characters: 5, sha256: sha256(Buffer.from("third")) },
+    {
+      path: "manuscript/1.md",
+      characters: 6,
+      sha256: sha256(Buffer.from(bomText)),
+      lines: 1,
+      paragraphs: 1,
+      quartiles: { p25_line: 1, p50_line: 1, p75_line: 1 },
+    },
+    {
+      path: "manuscript/2.txt",
+      characters: 4,
+      sha256: sha256(Buffer.from(emojiText)),
+      lines: 1,
+      paragraphs: 1,
+      quartiles: { p25_line: 1, p50_line: 1, p75_line: 1 },
+    },
+    {
+      path: "manuscript/nested/3.markdown",
+      characters: 5,
+      sha256: sha256(Buffer.from("third")),
+      lines: 1,
+      paragraphs: 1,
+      quartiles: { p25_line: 1, p50_line: 1, p75_line: 1 },
+    },
   ]);
   assert.deepEqual(inventory.excluded_files, ["manuscript/cover.png", "manuscript/reports/hidden.md"]);
   assert.equal(await readFile(values.manifestPath, "utf8"), before);
@@ -67,6 +88,67 @@ test("intake inventory returns Unicode counts, raw-byte hashes, and exclusions w
   const byManifest = run(["--manifest", values.manifestPath]);
   assert.equal(byManifest.status, 0, byManifest.stderr);
   assert.deepEqual(JSON.parse(byManifest.stdout), inventory);
+});
+
+test("intake inventory computes deterministic lines, paragraphs, and quartile lines", async (t) => {
+  const emptyText = "";
+  const blankNewlines = "\n\n";
+  const crlfMultiParagraph = "alpha\r\nbeta\r\n\r\ngamma\r\n   \t \r\ndelta\r\n";
+  const unicodeNoTrailingNewline = "一二\n三四五六七八\n\n😀😀😀😀\n九十";
+  const equalLines = "aaa\nbbb\nccc\nddd\n";
+  const values = await fixture(t, {
+    "manuscript/01-empty.md": emptyText,
+    "manuscript/02-blanks.md": blankNewlines,
+    "manuscript/03-crlf.md": crlfMultiParagraph,
+    "manuscript/04-unicode.md": unicodeNoTrailingNewline,
+    "manuscript/05-equal.md": equalLines,
+  });
+
+  const result = run(["--project-root", values.projectRoot]);
+  assert.equal(result.status, 0, result.stderr);
+  const inventory = JSON.parse(result.stdout);
+  assert.deepEqual(inventory.files, [
+    {
+      path: "manuscript/01-empty.md",
+      characters: 0,
+      sha256: sha256(Buffer.from(emptyText)),
+      lines: 0,
+      paragraphs: 0,
+      quartiles: { p25_line: null, p50_line: null, p75_line: null },
+    },
+    {
+      path: "manuscript/02-blanks.md",
+      characters: 2,
+      sha256: sha256(Buffer.from(blankNewlines)),
+      lines: 2,
+      paragraphs: 0,
+      quartiles: { p25_line: 1, p50_line: 1, p75_line: 2 },
+    },
+    {
+      path: "manuscript/03-crlf.md",
+      characters: 36,
+      sha256: sha256(Buffer.from(crlfMultiParagraph)),
+      lines: 6,
+      paragraphs: 3,
+      quartiles: { p25_line: 2, p50_line: 4, p75_line: 5 },
+    },
+    {
+      path: "manuscript/04-unicode.md",
+      characters: 18,
+      sha256: sha256(Buffer.from(unicodeNoTrailingNewline)),
+      lines: 5,
+      paragraphs: 2,
+      quartiles: { p25_line: 2, p50_line: 2, p75_line: 4 },
+    },
+    {
+      path: "manuscript/05-equal.md",
+      characters: 16,
+      sha256: sha256(Buffer.from(equalLines)),
+      lines: 4,
+      paragraphs: 1,
+      quartiles: { p25_line: 1, p50_line: 2, p75_line: 3 },
+    },
+  ]);
 });
 
 test("intake inventory rejects invalid UTF-8 instead of counting replacement characters", async (t) => {
@@ -90,6 +172,9 @@ test("intake inventory validates arguments and exposes help", async (t) => {
   const help = run(["--help"]);
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /Unicode code-point count/);
+  assert.match(help.stdout, /lines, paragraphs, and quartiles/);
+  assert.match(help.stdout, /p25_line, p50_line/);
+  assert.match(help.stdout, /p75_line/);
   assert.match(help.stdout, /inventory order, not author-/);
   assert.match(help.stdout, /writes nothing/);
 });

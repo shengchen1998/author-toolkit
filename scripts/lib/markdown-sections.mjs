@@ -1,4 +1,259 @@
 import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+export const READING_ROUTES = Object.freeze({
+  "revise-draft:first-scope-before": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: true,
+      sections: Object.freeze(["1. Intake"]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Paths and manifest identity",
+        "Shared scope and evidence",
+        "Intake inventory",
+        "Record scope",
+        "Set pending",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Task-based reading",
+        "Author decision loop",
+        "Author approvals",
+        "Scope and input currency",
+        "Pending actions and session writes",
+      ]),
+    }),
+  ]),
+  "revise-draft:first-scope-after-cont": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Operation routing",
+        "2. Draft baseline",
+        "Both routes",
+      ]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Finding records and audit runs",
+        "Scaffold report",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Report envelope",
+        "Finding identity across reruns",
+      ]),
+    }),
+  ]),
+  "revise-draft:first-scope-after-new": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Operation routing",
+        "1. Intake",
+        "2. Draft baseline",
+        "Both routes",
+      ]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Paths and manifest identity",
+        "Shared scope and evidence",
+        "Finding records and audit runs",
+        "Intake inventory",
+        "Record scope",
+        "Scaffold report",
+        "Set pending",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Task-based reading",
+        "Report envelope",
+        "Finding identity across reruns",
+        "Author decision loop",
+        "Author approvals",
+        "Scope and input currency",
+        "Pending actions and session writes",
+      ]),
+    }),
+  ]),
+  "revise-draft:baseline-pub-cont": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: false,
+      sections: Object.freeze(["Both publication routes"]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Tracker and approvals",
+        "Backup and creation commit",
+        "Complete write",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Stale propagation",
+        "Evidence reuse across skills",
+        "Coverage units and synthesis",
+      ]),
+    }),
+  ]),
+  "revise-draft:baseline-pub-new": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Operation routing",
+        "Author confirmation and revision history",
+        "Both publication routes",
+      ]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Paths and manifest identity",
+        "Shared scope and evidence",
+        "Tracker and approvals",
+        "Set pending",
+        "Backup and creation commit",
+        "Complete write",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Task-based reading",
+        "Author decision loop",
+        "Author approvals",
+        "Scope and input currency",
+        "Stale propagation",
+        "Evidence reuse across skills",
+        "Coverage units and synthesis",
+        "Pending actions and session writes",
+      ]),
+    }),
+  ]),
+  "revise-draft:diagnostics-cont": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: false,
+      sections: Object.freeze([
+        "3. Diagnostics",
+        "Both diagnostics routes",
+        "Direct entry and skips",
+        "Strategy switching and evidence reuse",
+        "Current-draft revision convergence and reports",
+      ]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Coverage index",
+        "Review brief",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: false,
+      sections: Object.freeze([
+        "Review brief and decision reuse",
+        "Living tracker",
+        "Current-draft revision convergence",
+      ]),
+    }),
+    Object.freeze({
+      path: "fiction-workshop/SKILL.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Session Continuity",
+        "Editorial Personas",
+        "Stopping Points",
+        "Finding Format",
+      ]),
+    }),
+  ]),
+  "revise-draft:diagnostics-new": Object.freeze([
+    Object.freeze({
+      path: "revise-draft/references/stage-gates.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Operation routing",
+        "3. Diagnostics",
+        "Both diagnostics routes",
+        "Direct entry and skips",
+        "Strategy switching and evidence reuse",
+        "Current-draft revision convergence and reports",
+      ]),
+    }),
+    Object.freeze({
+      path: "author-project/references/operations.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Paths and manifest identity",
+        "Shared scope and evidence",
+        "Finding records and audit runs",
+        "Scaffold report",
+        "Coverage index",
+        "Review brief",
+        "Set pending",
+      ]),
+    }),
+    Object.freeze({
+      path: "revise-fiction/references/state-and-findings.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Task-based reading",
+        "Report envelope",
+        "Finding identity across reruns",
+        "Review brief and decision reuse",
+        "Living tracker",
+        "Author decision loop",
+        "Scope and input currency",
+        "Stale propagation",
+        "Evidence reuse across skills",
+        "Coverage units and synthesis",
+        "Current-draft revision convergence",
+        "Pending actions and session writes",
+      ]),
+    }),
+    Object.freeze({
+      path: "fiction-workshop/SKILL.md",
+      preamble: true,
+      sections: Object.freeze([
+        "Session Continuity",
+        "Editorial Personas",
+        "Stopping Points",
+        "Finding Format",
+      ]),
+    }),
+  ]),
+});
 
 function markdownHeadings(text) {
   const headings = [];
@@ -134,4 +389,32 @@ export async function readMarkdownSections({ filePath, sections = [], preamble =
   const ambiguous = requested.filter((section) => headings.filter((heading) => heading.title === section).length > 1);
   if (ambiguous.length > 0) throw new Error(`ambiguous Markdown section: ${ambiguous.join(", ")}`);
   return selectMarkdownSections(text, requested, { preamble }).join("\n\n");
+}
+
+function unknownRouteError(route) {
+  const error = new Error(
+    `unknown Markdown reading route: ${route} (available routes: ${Object.keys(READING_ROUTES).join(", ")})`,
+  );
+  error.code = "ERR_ARGUMENT";
+  return error;
+}
+
+export async function readMarkdownRoute({ route, setupRoot }) {
+  if (typeof route !== "string" || !Object.hasOwn(READING_ROUTES, route)) {
+    throw unknownRouteError(route);
+  }
+  if (typeof setupRoot !== "string" || setupRoot.length === 0) {
+    throw new Error("setupRoot is required to resolve reading routes");
+  }
+  const blocks = [];
+  for (const entry of READING_ROUTES[route]) {
+    const filePath = path.join(setupRoot, "..", entry.path);
+    const content = await readMarkdownSections({
+      filePath,
+      sections: entry.sections,
+      preamble: Boolean(entry.preamble),
+    });
+    blocks.push(`<!-- source: ${entry.path} -->\n\n${content}`);
+  }
+  return blocks.join("\n\n");
 }
