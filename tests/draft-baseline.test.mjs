@@ -801,3 +801,95 @@ test("project-aware draft baseline validation verifies confirmed Scope ID agains
   const proposedResult = await validateDraftBaselineWithProject(proposedMismatched, project);
   assert.equal(proposedResult.valid, true, proposedResult.errors.map((error) => error.message).join("\n"));
 });
+
+test("project-aware draft baseline validation scopes table citations per cell without leaking quotations across columns", async (t) => {
+  const { project } = await copyProject(t);
+
+  const crossColumnIsolated = projectFixture({
+    observed: [
+      "- [O-001] She returned | left. (`manuscript/chapter-01.md:3`，「At 23:10」)",
+      "- [O-002] The narrator never writes 「not in line 3」. (`manuscript/chapter-01.md:5`)",
+    ],
+    inferred: [
+      "| O-003 | The file entry may be deliberate. | `manuscript/chapter-01.md:3` | Alternative wording mentions 「not in line 3」. | Undecided |",
+      "| — | The attendant may return. | `manuscript/chapter-01.md:5` | `a | b` 「not in line 5」 | Undecided |",
+    ],
+    unknown: [
+      "| O-004 | The current meeting day (`manuscript/chapter-01.md:3`) | Unwritten 「not in line 3」 | Does not block diagnosis |",
+    ],
+    review: [
+      "| O-001 | — | — | keep | — |",
+      "| O-002 | Drafted with `manuscript/chapter-01.md:3`. | `manuscript/chapter-01.md:3`，「At 23:10」 | revise | The narrator never writes 「not in line 3」. |",
+      "| O-003 | Drafted with `manuscript/chapter-01.md:3`. | Support mentions 「not in line 3」 without citing line 3 here. | move to Inferred from the text | Moved note mentioning 「not in line 3」. |",
+      "| O-004 | Today is the first day. | `manuscript/chapter-01.md:3` | move to Unknown or unwritten | Unwritten 「not in line 3」 |",
+    ],
+  });
+  assert.equal(validateDraftBaseline(crossColumnIsolated).valid, true, messages(crossColumnIsolated));
+  const isolatedResult = await validateDraftBaselineWithProject(crossColumnIsolated, project);
+  assert.equal(isolatedResult.valid, true, isolatedResult.errors.map((error) => error.message).join("\n"));
+
+  const sameCellFailures = projectFixture({
+    observed: [
+      "- [O-001] She returned | left. (`manuscript/chapter-01.md:3`，「wrong in observed bullet」)",
+      "- [O-002] She returned at 18:00. (`manuscript/chapter-01.md:5`)",
+    ],
+    inferred: [
+      "| O-003 | The file entry may be deliberate. | `manuscript/chapter-01.md:3` | Alternative cites `manuscript/chapter-01.md:5`，「wrong in inferred col 4」. | Undecided |",
+      "| — | Escaped pipe stays in one cell. | `manuscript/chapter-01.md:3` \\| note 「wrong after escaped pipe」 | Unrelated. | Undecided |",
+    ],
+    unknown: [
+      "| O-004 | The current meeting day (`manuscript/chapter-01.md:3`) | Unwritten (`manuscript/chapter-01.md:5`，「wrong in unknown col 3」) | Does not block diagnosis |",
+    ],
+    review: [
+      "| O-001 | — | — | keep | — |",
+      "| O-002 | Today is the first day. | `manuscript/chapter-01.md:3`，「wrong in review col 3」 | revise | She returned at 18:00. |",
+      "| O-003 | The entry was deliberate. | `manuscript/chapter-01.md:3`，「At 23:10」 | move to Inferred from the text | See `manuscript/chapter-01.md:5`，「wrong in review col 5」 |",
+      "| O-004 | Today is the first day. | No direct support. | move to Unknown or unwritten | The current meeting day |",
+    ],
+  });
+  assert.equal(validateDraftBaseline(sameCellFailures).valid, true, messages(sameCellFailures));
+  const failureResult = await validateDraftBaselineWithProject(sameCellFailures, project);
+  assert.equal(failureResult.valid, false);
+  const failureLines = sameCellFailures.split("\n");
+  const expectedErrors = [
+    {
+      needle: "[O-001] She returned | left.",
+      location: "manuscript/chapter-01.md:3",
+    },
+    {
+      needle: "wrong in inferred col 4",
+      location: "manuscript/chapter-01.md:5",
+    },
+    {
+      needle: "wrong after escaped pipe",
+      location: "manuscript/chapter-01.md:3",
+    },
+    {
+      needle: "wrong in unknown col 3",
+      location: "manuscript/chapter-01.md:5",
+    },
+    {
+      needle: "wrong in review col 3",
+      location: "manuscript/chapter-01.md:3",
+    },
+    {
+      needle: "wrong in review col 5",
+      location: "manuscript/chapter-01.md:5",
+    },
+  ];
+  assert.equal(
+    failureResult.errors.length,
+    expectedErrors.length,
+    failureResult.errors.map((error) => error.message).join("\n"),
+  );
+  for (const { needle, location } of expectedErrors) {
+    const baselineLine = failureLines.findIndex((line) => line.includes(needle)) + 1;
+    assert.ok(baselineLine > 0, `Could not find fixture line for ${needle}`);
+    assert.ok(
+      failureResult.errors.some((error) => (
+        error.message === `baseline line ${baselineLine}: direct quotation 1 does not match ${location} verbatim or as ordered ellipsis fragments`
+      )),
+      `Missing expected failure for ${needle} on baseline line ${baselineLine}: ${failureResult.errors.map((error) => error.message).join("\n")}`,
+    );
+  }
+});

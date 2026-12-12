@@ -528,6 +528,22 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /Use `keep` only when both checks pass/);
   assert.match(sourceFidelityContract, /otherwise revise the assertion or move it to the applicable destination/);
   assert.match(sourceFidelityContract, /A completed row without these semantic checks does not satisfy the review/);
+  assert.match(
+    sourceFidelityContract,
+    /An `atomic` assertion may cover consecutive actions within one cohesive event beat when every clause is directly supported by the cited lines and belongs to the same classification\./,
+  );
+  assert.match(
+    sourceFidelityContract,
+    /An assertion fails atomicity only when it mixes independent topics where part lacks direct support or belongs in `Inferred from the text` or `Unknown or unwritten`, which triggers `revise` to remove unsupported or mixed clauses or rewrite to the directly supported fact \(there is no `split` disposition\)\./,
+  );
+  assert.match(
+    sourceFidelityContract,
+    /For example, in English, `keep` ``She unlocks the door, steps inside, and sets her bag on the table\. \(`manuscript\/1\.md:4-5`\)``.*`revise` ``She unlocks the door and feels trapped by her marriage\. \(`manuscript\/1\.md:4`\)`` to ``She unlocks the door\. \(`manuscript\/1\.md:4`\)``/,
+  );
+  assert.match(
+    sourceFidelityContract,
+    /In Chinese, `keep` ``她推开门走进房间，把钥匙放在桌上。（`manuscript\/1\.md:4-5`）``.*`revise` ``她推开门走进房间，并决定明天辞职。（`manuscript\/1\.md:4`）`` to ``她推开门走进房间。（`manuscript\/1\.md:4`）``/,
+  );
   const freshContextPass = sourceFidelityContract
     .split("After drafting the complete proposal and before showing it,")[1]
     ?.split("Across every ID,")[0];
@@ -544,6 +560,11 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /one complete row for every ID/);
   assert.match(freshContextPass, /independently chosen `keep`, `revise`, or applicable move disposition/);
   assert.match(freshContextPass, /every required cell completed/);
+  assert.match(freshContextPass, /Evaluate each ID in one single ascending pass without revisiting earlier decided IDs/);
+  assert.match(
+    freshContextPass,
+    /reserve `「…」` exclusively for verbatim manuscript quotations—when mentioning non-verbatim draft wording or words absent from the manuscript \(for example, `未写` `` `自己` ``\), use backticks or plain prose without `「…」`\./,
+  );
   assert.match(freshContextPass, /The reviewer writes to neither the manuscript nor project state/);
   assert.match(freshContextPass, /main drafting flow transfers those independent rows into the existing per-ID table/);
   assert.match(freshContextPass, /applies every correction and move, then reruns the installed validator/);
@@ -554,10 +575,23 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /a belief into an established fact/);
   assert.match(sourceFidelityContract, /an intention into a completed action/);
   assert.match(sourceFidelityContract, /equivalents in the manuscript's language/);
+  assert.match(
+    sourceFidelityContract,
+    /Also enforce two explicit hard checks on every ID: \(a\) verify that event and causal sequence matches the manuscript order \(do not invert cause-and-effect or time order across lines\); and \(b\) verify that every clause of the assertion falls within the cited line numbers \(missing a line that supports a later clause requires `revise` with the complete supporting lines\)\./,
+  );
   assert.match(sourceFidelityContract, /Run the installed draft-baseline validator with `--project-root`/);
   assert.match(sourceFidelityContract, /checks the required `Observed in the text` subsections/);
   assert.match(sourceFidelityContract, /portable manuscript path with 1-based lines, comma-separated lines, or an inclusive range/);
   assert.match(sourceFidelityContract, /`manuscript\/1\.md:3,5`, or `manuscript\/1\.md:23-31`/);
+  assert.match(
+    sourceFidelityContract,
+    /Reserve `「…」` exclusively for verbatim manuscript quotations; when mentioning non-verbatim draft wording or words absent from the manuscript \(for example, `未写` `` `自己` ``\), use backticks or plain prose without `「…」`\./,
+  );
+  assert.match(
+    sourceFidelityContract,
+    /Any `「…」` direct quotations later in the same baseline bullet or table cell apply to the nearest preceding path-and-line citation\./,
+  );
+  assert.doesNotMatch(sourceFidelityContract, /later on the same baseline line/);
   assert.match(sourceFidelityContract, /nearest preceding path-and-line citation/);
   assert.match(sourceFidelityContract, /verbatim within the union of the cited lines/);
   assert.match(sourceFidelityContract, /`…` or `\.\.\.` separates nonempty fragments that must match in order/);
