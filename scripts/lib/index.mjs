@@ -44,6 +44,7 @@ export {
   composeCoverageIndex,
   updateCoverageIndex,
   validateCoverageRegistration,
+  validateCoverageUnitDependencies,
 } from "./coverage-index.mjs";
 export { validateManifest } from "./manifest.mjs";
 export { validateDraftBaseline, validateDraftBaselineWithProject } from "./draft-baseline.mjs";

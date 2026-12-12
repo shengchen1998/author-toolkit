@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -656,6 +657,8 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /checks scope currency and rejects --input/);
   assert.match(result.stdout, /when both --created-at\s+and envelope\.created_at are omitted, the CLI uses the current UTC time/);
   assert.match(result.stdout, /--created-at as an RFC 3339 date-time,\s+for example 2026-11-29T18:10:56Z/);
+  assert.match(result.stdout, /--dependency PATH/);
+  assert.match(result.stdout, /location\.quote/);
 });
 
 test("scaffold CLI uses exit 2 for argument errors", async (t) => {
@@ -663,6 +666,14 @@ test("scaffold CLI uses exit 2 for argument errors", async (t) => {
   const result = run([...argumentsFor(values), "--created-at"]);
   assert.equal(result.status, 2, result.stdout);
   assert.match(result.stderr, /unknown or incomplete argument/);
+
+  const missingDependency = run([...argumentsFor(values), "--dependency"]);
+  assert.equal(missingDependency.status, 2, missingDependency.stdout);
+  assert.match(missingDependency.stderr, /unknown or incomplete argument/);
+
+  const flagLikeDependency = run([...argumentsFor(values), "--dependency", "--json"]);
+  assert.equal(flagLikeDependency.status, 2, flagLikeDependency.stdout);
+  assert.match(flagLikeDependency.stderr, /unknown or incomplete argument/);
 
   const missingScope = run([...argumentsFor(values), "--preset", "intake"]);
   assert.equal(missingScope.status, 2, missingScope.stdout);
@@ -681,4 +692,284 @@ test("scaffold CLI uses exit 2 for argument errors", async (t) => {
   ]);
   assert.equal(invalidPreset.status, 2, invalidPreset.stdout);
   assert.match(invalidPreset.stderr, /--preset must be one of/);
+});
+
+test("scaffold CLI --dependency hashes non-scope files with and without --preset", async (t) => {
+  const values = await fixture(t);
+  const storyBibleContent = Buffer.from("\uFEFF# Story Bible\r\nLine two\r\n", "utf8");
+  const baselineContent = Buffer.from("# Draft Baseline\nObserved line.\n", "utf8");
+  await Promise.all([
+    writeFile(path.join(values.project, "story-bible.md"), storyBibleContent),
+    writeFile(path.join(values.project, "draft-baseline.md"), baselineContent),
+  ]);
+  const storyBibleHash = createHash("sha256").update(storyBibleContent).digest("hex");
+  const baselineHash = createHash("sha256").update(baselineContent).digest("hex");
+
+  const withoutPresetSource = clone(values.source);
+  withoutPresetSource.inputs = [
+    { path: "manuscript/chapter-01.md", version: values.manifest.current_scope.files[0].sha256, version_type: "sha256" },
+  ];
+  await writeFile(values.envelopePath, JSON.stringify(withoutPresetSource), "utf8");
+
+  const noPresetResult = run([
+    ...argumentsFor(values, "reports/current-scope-review/dep-no-preset.md"),
+    "--dependency",
+    "story-bible.md",
+    "--dependency",
+    "draft-baseline.md",
+  ]);
+  assert.equal(noPresetResult.status, 0, noPresetResult.stderr);
+  const noPresetEnvelope = extractReportEnvelope(
+    await readFile(path.join(values.project, "reports/current-scope-review/dep-no-preset.md"), "utf8"),
+  );
+  assert.deepEqual(noPresetEnvelope.inputs, [
+    { path: "manuscript/chapter-01.md", version: values.manifest.current_scope.files[0].sha256, version_type: "sha256" },
+    { path: "story-bible.md", version: storyBibleHash, version_type: "sha256" },
+    { path: "draft-baseline.md", version: baselineHash, version_type: "sha256" },
+  ]);
+
+  const presetSource = clone(values.source);
+  for (const field of ["schema_version", "stage", "created_at", "language", "findings"]) {
+    delete presetSource[field];
+  }
+  const authorInput = { path: "notes.md", version: "author-v1", version_type: "author" };
+  presetSource.inputs = [authorInput];
+  presetSource.engine.notes = presetSource.engine.notes.replace(/^scope_id=[^;]+; /, "");
+  await writeFile(values.envelopePath, JSON.stringify(presetSource), "utf8");
+  const selected = values.manifest.current_scope.files[0];
+
+  const withPresetResult = run([
+    ...argumentsFor(values, "reports/current-scope-review/dep-with-preset.md"),
+    "--preset",
+    "current-scope-review",
+    "--scope-id",
+    values.manifest.current_scope.scope_id,
+    "--input",
+    selected.path,
+    "--dependency",
+    "story-bible.md",
+    "--dependency",
+    "draft-baseline.md",
+  ]);
+  assert.equal(withPresetResult.status, 0, withPresetResult.stderr);
+  const withPresetEnvelope = extractReportEnvelope(
+    await readFile(path.join(values.project, "reports/current-scope-review/dep-with-preset.md"), "utf8"),
+  );
+  assert.deepEqual(withPresetEnvelope.inputs, [
+    { path: selected.path, version: selected.sha256, version_type: "sha256" },
+    authorInput,
+    { path: "story-bible.md", version: storyBibleHash, version_type: "sha256" },
+    { path: "draft-baseline.md", version: baselineHash, version_type: "sha256" },
+  ]);
+});
+
+test("scaffold CLI --dependency rejects invalid paths, non-regular files, root escapes, and duplicates", async (t) => {
+  const values = await fixture(t);
+  const destination = path.join(values.project, "reports/current-scope-review/dep-bad.md");
+  const outsideDir = path.join(values.directory, "outside");
+  await mkdir(outsideDir, { recursive: true });
+  await Promise.all([
+    writeFile(path.join(values.project, "story-bible.md"), "Story Bible.\n", "utf8"),
+    writeFile(path.join(outsideDir, "secret.md"), "Outside secret.\n", "utf8"),
+  ]);
+  await Promise.all([
+    symlink(path.join(outsideDir, "secret.md"), path.join(values.project, "direct-link.md")),
+    symlink(outsideDir, path.join(values.project, "linked-dir")),
+  ]);
+
+  const base = argumentsFor(values, "reports/current-scope-review/dep-bad.md");
+  const cases = [
+    { extra: ["--dependency", "../outside/secret.md"], error: /portable project-relative path/ },
+    { extra: ["--dependency", path.join(outsideDir, "secret.md")], error: /portable project-relative path/ },
+    { extra: ["--dependency", "missing.md"], error: /missing or unreadable/ },
+    { extra: ["--dependency", "manuscript"], error: /regular file/ },
+    { extra: ["--dependency", "direct-link.md"], error: /regular file/ },
+    { extra: ["--dependency", "linked-dir/secret.md"], error: /escapes the project root/ },
+    { extra: ["--dependency", "story-bible.md", "--dependency", "story-bible.md"], error: /duplicate report input: story-bible\.md/ },
+    { extra: ["--dependency", "story-bible.md"], error: /duplicate report input: story-bible\.md/ },
+  ];
+  for (const item of cases) {
+    const result = run([...base, ...item.extra]);
+    assert.equal(result.status, 1, `${item.extra.join(" ")}: ${result.stdout}`);
+    assert.match(result.stderr, item.error);
+    await assert.rejects(readFile(destination, "utf8"), { code: "ENOENT" });
+  }
+
+  const presetSource = clone(values.source);
+  for (const field of ["schema_version", "stage", "created_at", "language", "findings"]) {
+    delete presetSource[field];
+  }
+  presetSource.inputs = [];
+  presetSource.engine.notes = presetSource.engine.notes.replace(/^scope_id=[^;]+; /, "");
+  await writeFile(values.envelopePath, JSON.stringify(presetSource), "utf8");
+  const duplicateScope = run([
+    ...base,
+    "--preset",
+    "current-scope-review",
+    "--scope-id",
+    values.manifest.current_scope.scope_id,
+    "--dependency",
+    values.manifest.current_scope.files[0].path,
+  ]);
+  assert.equal(duplicateScope.status, 1, duplicateScope.stdout);
+  assert.match(duplicateScope.stderr, /duplicate report input: manuscript\/chapter-01\.md/);
+  await assert.rejects(readFile(destination, "utf8"), { code: "ENOENT" });
+});
+
+test("scaffold CLI verifies findings[].location.quote against current-hash sha256 inputs", async (t) => {
+  const values = await fixture(t);
+  const bomCrlfBytes = Buffer.from("\uFEFFFirst line of chapter.\r\nSecond line with detail.\r\nThird line closes scene.\r\n", "utf8");
+  const bomCrlfPath = "manuscript/bom-crlf.md";
+  const bomCrlfHash = createHash("sha256").update(bomCrlfBytes).digest("hex");
+  await writeFile(path.join(values.project, bomCrlfPath), bomCrlfBytes);
+  await writeFile(path.join(values.project, "draft-baseline.md"), "# Baseline\nObserved fact alpha.\n", "utf8");
+
+  const chapter1 = values.manifest.current_scope.files[0];
+  const makeFinding = (id, location) => ({
+    id,
+    audit: "author-review-standards",
+    technique: "quote-check",
+    severity: "note",
+    location,
+    issue: "Test issue.",
+    recommendation: "Test recommendation.",
+    confidence: "judgment",
+  });
+
+  const validSource = clone(values.source);
+  validSource.inputs = [
+    { path: chapter1.path, version: chapter1.sha256, version_type: "sha256" },
+    { path: bomCrlfPath, version: bomCrlfHash, version_type: "sha256" },
+    { path: "manuscript/chapter-02.md", version: "0".repeat(64), version_type: "sha256" },
+    { path: "manuscript/chapter-03.md", version: "author-v1", version_type: "author" },
+    { path: "manuscript/deleted-historical.md", version: "f".repeat(64), version_type: "sha256" },
+  ];
+  validSource.findings = [
+    makeFinding("STD-001", {
+      file: chapter1.path,
+      scope: "passage",
+      quote: "At 23:10, the Tide Archive announced that it had lost twelve years of voices.",
+    }),
+    makeFinding("STD-002", {
+      file: chapter1.path,
+      scope: "line",
+      line: 3,
+      quote: "At 23:10…twelve years of voices.",
+    }),
+    makeFinding("STD-003", {
+      file: bomCrlfPath,
+      scope: "passage",
+      line: 1,
+      end_line: 3,
+      quote: "First line of chapter.\nSecond line...closes scene.",
+    }),
+    makeFinding("STD-004", {
+      file: bomCrlfPath,
+      scope: "line",
+      line: 1,
+      quote: "First line of chapter.",
+    }),
+    makeFinding("STD-005", {
+      file: "draft-baseline.md",
+      scope: "passage",
+      line: 2,
+      quote: "Observed fact alpha.",
+    }),
+    makeFinding("STD-006", {
+      file: "manuscript/chapter-02.md",
+      scope: "passage",
+      quote: "Non-matching historical sha256 input is not verified.",
+    }),
+    makeFinding("STD-007", {
+      file: "manuscript/chapter-03.md",
+      scope: "passage",
+      quote: "Author-versioned input is not verified.",
+    }),
+    makeFinding("STD-008", {
+      file: "manuscript/unlisted.md",
+      scope: "passage",
+      quote: "Input absent from report inputs is not verified.",
+    }),
+    makeFinding("STD-009", {
+      file: "manuscript/deleted-historical.md",
+      scope: "passage",
+      quote: "Missing historical file on disk is not verified.",
+    }),
+  ];
+  await writeFile(values.envelopePath, JSON.stringify(validSource), "utf8");
+
+  const okResult = run([
+    ...argumentsFor(values, "reports/current-scope-review/quotes-ok.md"),
+    "--dependency",
+    "draft-baseline.md",
+  ]);
+  assert.equal(okResult.status, 0, okResult.stderr);
+
+  const destination = path.join(values.project, "reports/current-scope-review/quotes-bad.md");
+  const failureCases = [
+    {
+      label: "verbatim mismatch full file",
+      finding: makeFinding("STD-101", { file: chapter1.path, scope: "passage", quote: "Fabricated quotation." }),
+      pattern: /STD-101.*manuscript\/chapter-01\.md/,
+    },
+    {
+      label: "wrong line range",
+      finding: makeFinding("STD-102", {
+        file: chapter1.path,
+        scope: "line",
+        line: 1,
+        quote: "At 23:10, the Tide Archive announced",
+      }),
+      pattern: /STD-102.*manuscript\/chapter-01\.md:1/,
+    },
+    {
+      label: "wrong fragment order",
+      finding: makeFinding("STD-103", {
+        file: bomCrlfPath,
+        scope: "passage",
+        line: 1,
+        end_line: 3,
+        quote: "Third line…First line",
+      }),
+      pattern: /STD-103.*manuscript\/bom-crlf\.md:1-3/,
+    },
+    {
+      label: "ellipsis only quote",
+      finding: makeFinding("STD-104", { file: bomCrlfPath, scope: "passage", quote: "..." }),
+      pattern: /STD-104.*manuscript\/bom-crlf\.md/,
+    },
+    {
+      label: "line out of bounds",
+      finding: makeFinding("STD-105", { file: bomCrlfPath, scope: "line", line: 4, quote: "First" }),
+      pattern: /STD-105.*manuscript\/bom-crlf\.md/,
+    },
+    {
+      label: "end_line out of bounds",
+      finding: makeFinding("STD-106", { file: bomCrlfPath, scope: "passage", line: 2, end_line: 9, quote: "Second" }),
+      pattern: /STD-106.*manuscript\/bom-crlf\.md/,
+    },
+    {
+      label: "end_line before line",
+      finding: makeFinding("STD-107", { file: bomCrlfPath, scope: "passage", line: 3, end_line: 1, quote: "Second" }),
+      pattern: /STD-107.*manuscript\/bom-crlf\.md/,
+    },
+    {
+      label: "dependency quote mismatch",
+      finding: makeFinding("STD-108", { file: "draft-baseline.md", scope: "passage", quote: "Wrong baseline quote." }),
+      pattern: /STD-108.*draft-baseline\.md/,
+    },
+  ];
+  for (const item of failureCases) {
+    const badSource = clone(validSource);
+    badSource.findings = [item.finding];
+    await writeFile(values.envelopePath, JSON.stringify(badSource), "utf8");
+    const result = run([
+      ...argumentsFor(values, "reports/current-scope-review/quotes-bad.md"),
+      "--dependency",
+      "draft-baseline.md",
+    ]);
+    assert.equal(result.status, 1, `${item.label}: ${result.stdout}`);
+    assert.match(result.stderr, item.pattern, item.label);
+    await assert.rejects(readFile(destination, "utf8"), { code: "ENOENT" });
+  }
 });

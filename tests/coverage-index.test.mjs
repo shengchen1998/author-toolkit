@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import path from "node:path";
 import test from "node:test";
 
+import { extractReportEnvelope, validateCoverageUnitDependencies } from "../scripts/lib/index.mjs";
 import { createEvidenceFixture, evidenceScopeId } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
@@ -213,4 +214,95 @@ test("coverage index CLI rejects invalid existing indexes and global duplicate u
   const duplicate = run(["--manifest", manifestPath, "--entry", prose.file]);
   assert.equal(duplicate.status, 1);
   assert.match(duplicate.stderr, /referenced more than once/);
+});
+
+test("validateCoverageUnitDependencies checks unit.dependencies against source report sha256 inputs", () => {
+  const depHash = "b".repeat(64);
+  const otherHash = "c".repeat(64);
+  const unit = {
+    paths: [{ path: "manuscript/chapter-01.md", sha256: "d".repeat(64) }],
+    dependencies: [{ path: "draft-baseline.md", sha256: depHash }],
+  };
+  const validEnvelope = {
+    inputs: [
+      { path: "manuscript/chapter-01.md", version: "a".repeat(64), version_type: "sha256" },
+      { path: "draft-baseline.md", version: depHash, version_type: "sha256" },
+    ],
+  };
+  assert.deepEqual(validateCoverageUnitDependencies(unit, validEnvelope, "/entries/0/units/0"), {
+    valid: true,
+    errors: [],
+  });
+  assert.deepEqual(validateCoverageUnitDependencies({ ...unit, dependencies: [] }, { inputs: [] }), {
+    valid: true,
+    errors: [],
+  });
+
+  const missing = validateCoverageUnitDependencies(unit, { inputs: [] }, "/entries/0/units/0");
+  assert.equal(missing.valid, false);
+  assert.equal(missing.errors[0].instancePath, "/entries/0/units/0/dependencies/0");
+  assert.match(missing.errors[0].message, /missing from source report inputs: draft-baseline\.md/);
+
+  const wrongType = validateCoverageUnitDependencies(unit, {
+    inputs: [{ path: "draft-baseline.md", version: "author-v1", version_type: "author" }],
+  });
+  assert.equal(wrongType.valid, false);
+  assert.equal(wrongType.errors[0].instancePath, "/dependencies/0");
+  assert.match(wrongType.errors[0].message, /requires a sha256 entry.*version_type=author/);
+
+  const wrongHash = validateCoverageUnitDependencies(unit, {
+    inputs: [{ path: "draft-baseline.md", version: otherHash, version_type: "sha256" }],
+  });
+  assert.equal(wrongHash.valid, false);
+  assert.match(wrongHash.errors[0].message, /SHA-256 does not match.*draft-baseline\.md/);
+});
+
+test("coverage index CLI validates unit.dependencies against source_report inputs", async (t) => {
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const prose = await entry(projectRoot, manifest);
+  const indexPath = path.join(projectRoot, "reports/coverage-index.json");
+  const originalIndex = await readFile(indexPath, "utf8");
+  const depHash = "b".repeat(64);
+  const unit = JSON.parse(await readFile(path.join(projectRoot, prose.unitPath), "utf8"));
+  unit.dependencies = [{ path: "draft-baseline.md", sha256: depHash }];
+  await writeJson(projectRoot, prose.unitPath, unit);
+
+  const missing = run(["--manifest", manifestPath, "--entry", prose.file]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /missing from source report inputs: draft-baseline\.md/);
+  assert.equal(await readFile(indexPath, "utf8"), originalIndex);
+
+  const reportFullPath = path.join(projectRoot, prose.reportPath);
+  const reportText = await readFile(reportFullPath, "utf8");
+  const envelope = extractReportEnvelope(reportText);
+  const writeReportWithInputs = async (inputs) => {
+    const updated = { ...envelope, inputs };
+    const rewritten = reportText.replace(/```json\n[\s\S]*?\n```/, `\`\`\`json\n${JSON.stringify(updated, null, 2)}\n\`\`\``);
+    await writeFile(reportFullPath, rewritten, "utf8");
+  };
+
+  await writeReportWithInputs([
+    ...envelope.inputs,
+    { path: "draft-baseline.md", version: "author-v1", version_type: "author" },
+  ]);
+  const wrongType = run(["--manifest", manifestPath, "--entry", prose.file]);
+  assert.equal(wrongType.status, 1);
+  assert.match(wrongType.stderr, /requires a sha256 entry/);
+  assert.equal(await readFile(indexPath, "utf8"), originalIndex);
+
+  await writeReportWithInputs([
+    ...envelope.inputs,
+    { path: "draft-baseline.md", version: "c".repeat(64), version_type: "sha256" },
+  ]);
+  const wrongHash = run(["--manifest", manifestPath, "--entry", prose.file]);
+  assert.equal(wrongHash.status, 1);
+  assert.match(wrongHash.stderr, /SHA-256 does not match/);
+  assert.equal(await readFile(indexPath, "utf8"), originalIndex);
+
+  await writeReportWithInputs([
+    ...envelope.inputs,
+    { path: "draft-baseline.md", version: depHash, version_type: "sha256" },
+  ]);
+  const ok = run(["--manifest", manifestPath, "--entry", prose.file, "--updated-at", timestamp, "--json"]);
+  assert.equal(ok.status, 0, ok.stderr);
 });

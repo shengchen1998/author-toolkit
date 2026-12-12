@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { extractReportEnvelope } from "../scripts/lib/index.mjs";
 import { createEvidenceFixture } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
@@ -300,4 +301,63 @@ test("full check discovers reader state in registered sessions and rejects inval
   const missing = run(["--project-root", projectRoot, "--full", "--json"]);
   assert.equal(missing.status, 1);
   assert.equal(JSON.parse(missing.stdout).evidence.checks[0].path, "evidence/scope");
+});
+
+test("full check validates coverage unit dependencies against loaded source report inputs", async (t) => {
+  const { projectRoot } = await fixture(t);
+  const unitRel = "reports/coverage/unit-intent-r2.json";
+  const reportRel = "reports/current-scope-review/intent-r2.md";
+  const unitFullPath = path.join(projectRoot, unitRel);
+  const reportFullPath = path.join(projectRoot, reportRel);
+  const unit = JSON.parse(await readFile(unitFullPath, "utf8"));
+  const reportText = await readFile(reportFullPath, "utf8");
+  const envelope = extractReportEnvelope(reportText);
+  const depHash = "b".repeat(64);
+
+  const writeReportWithInputs = async (inputs) => {
+    const updated = { ...envelope, inputs };
+    const rewritten = reportText.replace(/```json\n[\s\S]*?\n```/, `\`\`\`json\n${JSON.stringify(updated, null, 2)}\n\`\`\``);
+    await writeFile(reportFullPath, rewritten, "utf8");
+  };
+
+  unit.dependencies = [{ path: "draft-baseline.md", sha256: depHash }];
+  await writeJson(projectRoot, unitRel, unit);
+
+  const missingDep = run(["--project-root", projectRoot, "--full", "--json"]);
+  assert.equal(missingDep.status, 1);
+  const missingParsed = JSON.parse(missingDep.stdout);
+  assert.equal(missingParsed.evidence.valid, false);
+  const missingCheck = missingParsed.evidence.checks.find((item) => item.path === `${unitRel}#dependencies`);
+  assert.ok(missingCheck && !missingCheck.valid);
+  assert.match(missingCheck.errors[0].message, /missing from source report inputs: draft-baseline\.md/);
+
+  await writeReportWithInputs([
+    ...envelope.inputs,
+    { path: "draft-baseline.md", version: "author-v1", version_type: "author" },
+  ]);
+  const wrongType = run(["--project-root", projectRoot, "--full", "--json"]);
+  assert.equal(wrongType.status, 1);
+  const wrongTypeCheck = JSON.parse(wrongType.stdout).evidence.checks.find((item) => item.path === `${unitRel}#dependencies`);
+  assert.ok(wrongTypeCheck && !wrongTypeCheck.valid);
+  assert.match(wrongTypeCheck.errors[0].message, /requires a sha256 entry/);
+
+  await writeReportWithInputs([
+    ...envelope.inputs,
+    { path: "draft-baseline.md", version: "c".repeat(64), version_type: "sha256" },
+  ]);
+  const wrongHash = run(["--project-root", projectRoot, "--full", "--json"]);
+  assert.equal(wrongHash.status, 1);
+  const wrongHashCheck = JSON.parse(wrongHash.stdout).evidence.checks.find((item) => item.path === `${unitRel}#dependencies`);
+  assert.ok(wrongHashCheck && !wrongHashCheck.valid);
+  assert.match(wrongHashCheck.errors[0].message, /SHA-256 does not match/);
+
+  await writeReportWithInputs([
+    ...envelope.inputs,
+    { path: "draft-baseline.md", version: depHash, version_type: "sha256" },
+  ]);
+  const matching = run(["--project-root", projectRoot, "--full", "--json"]);
+  assert.equal(matching.status, 0, matching.stderr || matching.stdout);
+  const matchingParsed = JSON.parse(matching.stdout);
+  assert.equal(matchingParsed.evidence.valid, true);
+  assert.equal(matchingParsed.evidence.checks.length, 15);
 });

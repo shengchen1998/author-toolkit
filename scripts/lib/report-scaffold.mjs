@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -11,6 +11,7 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { validateRelativePath } from "./schemas.mjs";
+import { sha256 } from "./state-files.mjs";
 import { splitTrackerRow } from "./tracker.mjs";
 
 function reportError(message) {
@@ -315,6 +316,171 @@ async function assertReviseDraftIntakeInventory({
   }
 }
 
+function isInsideRoot(rootReal, targetReal) {
+  const relative = path.relative(rootReal, targetReal);
+  return Boolean(relative) && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+async function resolveDependencyInputs(projectRoot, dependencyPaths = []) {
+  if (dependencyPaths.length === 0) return [];
+  const rootReal = await realpath(projectRoot);
+  const seen = new Set();
+  const inputs = [];
+  for (const dependencyPath of dependencyPaths) {
+    if (typeof dependencyPath !== "string" || !validateRelativePath(dependencyPath).valid) {
+      throw reportError(`--dependency must be a portable project-relative path: ${dependencyPath}`);
+    }
+    if (seen.has(dependencyPath)) {
+      throw reportError(`duplicate report input: ${dependencyPath}`);
+    }
+    seen.add(dependencyPath);
+    const target = path.resolve(projectRoot, dependencyPath);
+    let stats;
+    try {
+      stats = await lstat(target);
+    } catch (error) {
+      throw reportError(`dependency is missing or unreadable: ${dependencyPath}: ${error.message}`);
+    }
+    if (!stats.isFile()) {
+      throw reportError(`dependency must be a regular file: ${dependencyPath}`);
+    }
+    const real = await realpath(target);
+    if (!isInsideRoot(rootReal, real)) {
+      throw reportError(`dependency escapes the project root: ${dependencyPath}`);
+    }
+    const bytes = await readFile(real);
+    inputs.push({ path: dependencyPath, version: sha256(bytes), version_type: "sha256" });
+  }
+  return inputs;
+}
+
+function appendDependencyInputs(envelope, dependencyInputs) {
+  if (dependencyInputs.length === 0) return envelope;
+  const existing = envelope.inputs ?? [];
+  if (!Array.isArray(existing)) {
+    throw reportError("envelope.inputs must be an array");
+  }
+  const seen = new Set();
+  for (const input of existing) {
+    if (input && typeof input === "object" && typeof input.path === "string") {
+      if (seen.has(input.path)) throw reportError(`duplicate report input: ${input.path}`);
+      seen.add(input.path);
+    }
+  }
+  for (const dependency of dependencyInputs) {
+    if (seen.has(dependency.path)) {
+      throw reportError(`duplicate report input: ${dependency.path}`);
+    }
+    seen.add(dependency.path);
+  }
+  return {
+    ...envelope,
+    inputs: [...existing, ...dependencyInputs],
+  };
+}
+
+function normalizeFileText(text) {
+  const withoutBom = text.startsWith(String.fromCodePoint(0xfeff)) ? text.slice(1) : text;
+  return withoutBom.replaceAll("\r\n", "\n");
+}
+
+function normalizedLines(normalizedText) {
+  const lines = normalizedText.split("\n");
+  if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+function quotationMatches(source, quotation) {
+  if (!/[…]|\.\.\./.test(quotation)) return source.includes(quotation);
+  const fragments = quotation.split(/…|\.\.\./).filter((fragment) => fragment.length > 0);
+  if (fragments.length === 0) return false;
+  let offset = 0;
+  for (const fragment of fragments) {
+    const index = source.indexOf(fragment, offset);
+    if (index === -1) return false;
+    offset = index + fragment.length;
+  }
+  return true;
+}
+
+async function readVerifiedSource(projectRoot, rootReal, relativePath) {
+  const target = path.resolve(projectRoot, relativePath);
+  let stats;
+  try {
+    stats = await lstat(target);
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    throw reportError(`cannot inspect finding source file ${relativePath}: ${error.message}`);
+  }
+  if (!stats.isFile()) return null;
+  const real = await realpath(target);
+  if (!isInsideRoot(rootReal, real)) return null;
+  const bytes = await readFile(real);
+  const text = normalizeFileText(bytes.toString("utf8"));
+  return {
+    hash: sha256(bytes),
+    text,
+    lines: normalizedLines(text),
+  };
+}
+
+async function verifyFindingQuotes(projectRoot, envelope) {
+  const findings = Array.isArray(envelope?.findings) ? envelope.findings : [];
+  if (findings.length === 0) return;
+
+  const sha256Inputs = new Map();
+  for (const input of Array.isArray(envelope?.inputs) ? envelope.inputs : []) {
+    if (!input || typeof input !== "object" || input.version_type !== "sha256" || typeof input.path !== "string") {
+      continue;
+    }
+    if (!sha256Inputs.has(input.path)) sha256Inputs.set(input.path, new Set());
+    sha256Inputs.get(input.path).add(input.version);
+  }
+  if (sha256Inputs.size === 0) return;
+
+  let rootReal = null;
+  const sources = new Map();
+  for (const finding of findings) {
+    const location = finding?.location;
+    const quote = location?.quote;
+    if (typeof quote !== "string" || quote.length === 0) continue;
+    const file = location?.file;
+    if (typeof file !== "string" || !validateRelativePath(file).valid) continue;
+    const recordedHashes = sha256Inputs.get(file);
+    if (!recordedHashes) continue;
+
+    if (!sources.has(file)) {
+      if (rootReal === null) rootReal = await realpath(projectRoot);
+      sources.set(file, await readVerifiedSource(projectRoot, rootReal, file));
+    }
+    const source = sources.get(file);
+    if (!source || !recordedHashes.has(source.hash)) continue;
+
+    const normalizedQuote = quote.replaceAll("\r\n", "\n");
+    if (Number.isInteger(location.line)) {
+      const startLine = location.line;
+      const endLine = Number.isInteger(location.end_line) ? location.end_line : startLine;
+      if (startLine < 1 || endLine < startLine || endLine > source.lines.length) {
+        const range = endLine !== startLine ? `${startLine}-${endLine}` : `${startLine}`;
+        throw reportError(
+          `finding ${finding.id} location line ${range} is outside ${file} (${source.lines.length} lines)`,
+        );
+      }
+      const excerpt = source.lines.slice(startLine - 1, endLine).join("\n");
+      if (!quotationMatches(excerpt, normalizedQuote)) {
+        const range = endLine !== startLine ? `${startLine}-${endLine}` : `${startLine}`;
+        throw reportError(
+          `finding ${finding.id} location.quote does not match ${file}:${range} verbatim or as ordered ellipsis fragments`,
+        );
+      }
+    } else if (!quotationMatches(source.text, normalizedQuote)) {
+      throw reportError(
+        `finding ${finding.id} location.quote does not match ${file} verbatim or as ordered ellipsis fragments`,
+      );
+    }
+  }
+}
+
 export async function writeScaffoldedReport({
   projectRoot,
   manifestPath,
@@ -327,6 +493,7 @@ export async function writeScaffoldedReport({
   preset,
   scopeId,
   inputPaths,
+  dependencyPaths = [],
 }) {
   const { reportsRoot, target } = resolveReportDestination(projectRoot, manifest, destination);
   await Promise.all([assertAbsent(target), assertRegularInput(bodyFile), assertRegularInput(envelopeFile)]);
@@ -351,9 +518,13 @@ export async function writeScaffoldedReport({
   if ("created_at" in envelope && createdAt !== undefined && envelope.created_at !== createdAt) {
     throw reportError("--created-at conflicts with envelope.created_at");
   }
-  const resolvedEnvelope = preset
+  let resolvedEnvelope = preset
     ? applyReportPreset({ manifest, envelope: versionedEnvelope, preset, scopeId, inputPaths })
     : versionedEnvelope;
+  if (dependencyPaths.length > 0) {
+    const dependencyInputs = await resolveDependencyInputs(projectRoot, dependencyPaths);
+    resolvedEnvelope = appendDependencyInputs(resolvedEnvelope, dependencyInputs);
+  }
   if (preset === "intake" && versionedEnvelope.skill.name === "revise-draft") {
     await assertReviseDraftIntakeBody(body, setupRoot);
     await assertReviseDraftIntakeInventory({
@@ -365,6 +536,7 @@ export async function writeScaffoldedReport({
     });
   }
   const result = scaffoldReport({ body, envelope: resolvedEnvelope, createdAt });
+  await verifyFindingQuotes(projectRoot, result.envelope);
 
   await assertAbsent(target);
   await mkdir(path.dirname(target), { recursive: true });
