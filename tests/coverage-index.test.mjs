@@ -4,7 +4,11 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import path from "node:path";
 import test from "node:test";
 
-import { extractReportEnvelope, validateCoverageUnitDependencies } from "../scripts/lib/index.mjs";
+import {
+  extractReportEnvelope,
+  scaffoldCoverageUnit,
+  validateCoverageUnitDependencies,
+} from "../scripts/lib/index.mjs";
 import { createEvidenceFixture, evidenceScopeId } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
@@ -421,4 +425,480 @@ test("coverage index CLI --cleanup-inputs preserves entry on failure and guards 
   assert.equal(symlinkTmpRootResult.status, 0, symlinkTmpRootResult.stderr);
   assert.deepEqual(JSON.parse(symlinkTmpRootResult.stdout).cleaned_inputs, []);
   assert.ok(await readFile(outsideEntry, "utf8"));
+});
+
+async function writeReportWithEnvelope(projectRoot, relativePath, sourceReportPath, mutateEnvelope) {
+  const source = await readFile(path.join(projectRoot, sourceReportPath), "utf8");
+  const envelope = structuredClone(extractReportEnvelope(source));
+  mutateEnvelope(envelope);
+  const rewritten = source.replace(
+    /```json\n[\s\S]*?\n```/,
+    `\`\`\`json\n${JSON.stringify(envelope, null, 2)}\n\`\`\``,
+  );
+  await mkdir(path.dirname(path.join(projectRoot, relativePath)), { recursive: true });
+  await writeFile(path.join(projectRoot, relativePath), rewritten, "utf8");
+  return envelope;
+}
+
+test("coverage index CLI --scaffold-unit builds and validates standalone local coverage units", async (t) => {
+  const help = run(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--scaffold-unit/);
+  assert.match(help.stdout, /--register/);
+
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const indexPath = path.join(projectRoot, "reports/coverage-index.json");
+  const originalIndex = await readFile(indexPath, "utf8");
+  const depHash = "e".repeat(64);
+  const sourceReport = "reports/current-scope-review/scaffold-source.md";
+  const envelope = await writeReportWithEnvelope(
+    projectRoot,
+    sourceReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-SCAFFOLD-1";
+      env.inputs = [
+        { path: "manuscript/chapter-01.md", version: manifest.current_scope.files[0].sha256, version_type: "sha256" },
+        { path: "draft-baseline.md", version: depHash, version_type: "sha256" },
+        { path: "story-bible.md", version: "author-v1", version_type: "author" },
+      ];
+    },
+  );
+
+  const unitOut = "reports/coverage/nested/unit-scaffold-1.json";
+  const result = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", sourceReport,
+    "--unit-id", "unit-scaffold-1",
+    "--unit-out", unitOut,
+    "--subcheck", "  intent  ",
+    "--subcheck", "consistency",
+    "--json",
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    valid: true,
+    path: unitOut,
+    unit_id: "unit-scaffold-1",
+    operation: "current-scope-review",
+    scope_id: evidenceScopeId,
+    source_report: sourceReport,
+    path_count: 1,
+    dependency_count: 1,
+    subchecks: ["intent", "consistency"],
+    created_at: envelope.created_at,
+  });
+  const unit = JSON.parse(await readFile(path.join(projectRoot, unitOut), "utf8"));
+  assert.deepEqual(unit, {
+    schema_version: "1.0.0",
+    unit_id: "unit-scaffold-1",
+    source_report: sourceReport,
+    scope_id: evidenceScopeId,
+    operation: "current-scope-review",
+    kind: "local",
+    paths: [{ path: "manuscript/chapter-01.md", sha256: manifest.current_scope.files[0].sha256 }],
+    subchecks: ["intent", "consistency"],
+    dependencies: [{ path: "draft-baseline.md", sha256: depHash }],
+    coverage: "full",
+    created_at: envelope.created_at,
+  });
+  assert.equal(await readFile(indexPath, "utf8"), originalIndex);
+
+  const proseReport = "reports/prose/prose-no-scope-note.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    proseReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-PROSE-NO-SCOPE";
+      env.stage = "prose";
+      env.engine = { ...env.engine, notes: "Language coverage: full" };
+    },
+  );
+  const proseUnitOut = "reports/coverage/unit-prose-fallback.json";
+  const plain = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-prose-fallback",
+    "--unit-out", proseUnitOut,
+    "--subcheck", "sentences",
+    "--created-at", timestamp,
+  ]);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /ok - reports\/coverage\/unit-prose-fallback\.json/);
+  assert.match(plain.stdout, /operation: prose; paths: 1; dependencies: 0; subchecks: 1/);
+  const proseUnit = JSON.parse(await readFile(path.join(projectRoot, proseUnitOut), "utf8"));
+  assert.equal(proseUnit.scope_id, evidenceScopeId);
+  assert.equal(proseUnit.created_at, timestamp);
+
+  const directResult = await scaffoldCoverageUnit({
+    projectRoot,
+    manifestPath,
+    manifest,
+    sourceReportPath: proseReport,
+    unitId: "unit-prose-direct",
+    unitOutPath: "reports/coverage/unit-prose-direct.json",
+    subchecks: ["voice"],
+  });
+  assert.equal(directResult.unit_id, "unit-prose-direct");
+  assert.equal(directResult.registration, undefined);
+});
+
+test("coverage index CLI --scaffold-unit supports custom --path and --dependency order and validates inputs", async (t) => {
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const ch2Hash = "1".repeat(64);
+  const dep1Hash = "2".repeat(64);
+  const dep2Hash = "3".repeat(64);
+  const extendedManifest = structuredClone(manifest);
+  extendedManifest.current_scope.files.push({ path: "manuscript/chapter-02.md", sha256: ch2Hash });
+  await writeJson(projectRoot, ".author-toolkit/project.json", extendedManifest);
+
+  const sourceReport = "reports/prose/prose-multi.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    sourceReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-PROSE-MULTI";
+      env.stage = "prose";
+      env.inputs = [
+        { path: "manuscript/chapter-01.md", version: manifest.current_scope.files[0].sha256, version_type: "sha256" },
+        { path: "manuscript/chapter-02.md", version: ch2Hash, version_type: "sha256" },
+        { path: "draft-baseline.md", version: dep1Hash, version_type: "sha256" },
+        { path: "story-bible.md", version: dep2Hash, version_type: "sha256" },
+      ];
+    },
+  );
+
+  const customOut = "reports/coverage/unit-custom-order.json";
+  const custom = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", sourceReport,
+    "--unit-id", "unit-custom-order",
+    "--unit-out", customOut,
+    "--subcheck", "rhythm",
+    "--path", "manuscript/chapter-02.md",
+    "--dependency", "story-bible.md",
+    "--dependency", "manuscript/chapter-01.md",
+    "--json",
+  ]);
+  assert.equal(custom.status, 0, custom.stderr);
+  const customUnit = JSON.parse(await readFile(path.join(projectRoot, customOut), "utf8"));
+  assert.deepEqual(customUnit.paths, [{ path: "manuscript/chapter-02.md", sha256: ch2Hash }]);
+  assert.deepEqual(customUnit.dependencies, [
+    { path: "story-bible.md", sha256: dep2Hash },
+    { path: "manuscript/chapter-01.md", sha256: manifest.current_scope.files[0].sha256 },
+  ]);
+
+  const badOut = "reports/coverage/should-not-exist.json";
+  for (const [label, extra] of [
+    ["path not in scope", ["--path", "draft-baseline.md"]],
+    ["duplicate path", ["--path", "manuscript/chapter-01.md", "--path", "manuscript/chapter-01.md"]],
+    ["dependency overlaps path", ["--path", "manuscript/chapter-01.md", "--dependency", "manuscript/chapter-01.md"]],
+    ["duplicate dependency", ["--dependency", "story-bible.md", "--dependency", "story-bible.md"]],
+    ["dependency missing from report", ["--dependency", "audit-tracker.md"]],
+    ["duplicate subcheck after trim", ["--subcheck", " rhythm "]],
+    ["empty trimmed subcheck", ["--subcheck", "   "]],
+  ]) {
+    const failed = run([
+      "--manifest", manifestPath,
+      "--scaffold-unit",
+      "--source-report", sourceReport,
+      "--unit-id", "unit-bad",
+      "--unit-out", badOut,
+      "--subcheck", "rhythm",
+      ...extra,
+    ]);
+    assert.equal(failed.status, 1, `${label}: expected exit 1, got ${failed.status}`);
+    await assert.rejects(readFile(path.join(projectRoot, badOut), "utf8"), { code: "ENOENT" });
+  }
+
+  const noScopeInputsReport = "reports/prose/prose-no-scope-inputs.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    noScopeInputsReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-PROSE-NO-SCOPE-INPUTS";
+      env.stage = "prose";
+      env.inputs = [{ path: "draft-baseline.md", version: dep1Hash, version_type: "sha256" }];
+    },
+  );
+  const noScopeRes = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", noScopeInputsReport,
+    "--unit-id", "unit-no-scope",
+    "--unit-out", badOut,
+    "--subcheck", "rhythm",
+  ]);
+  assert.equal(noScopeRes.status, 1);
+  assert.match(noScopeRes.stderr, /no current-scope sha256 inputs/);
+});
+
+test("coverage index CLI --scaffold-unit --register registers atomically and rolls back unit on registration failure", async (t) => {
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const indexPath = path.join(projectRoot, "reports/coverage-index.json");
+  const proseReport = "reports/prose/prose-reg.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    proseReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-PROSE-REG";
+      env.stage = "prose";
+    },
+  );
+
+  const unitOut = "reports/coverage/unit-prose-reg.json";
+  const registered = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-prose-reg",
+    "--unit-out", unitOut,
+    "--subcheck", "sentences",
+    "--register",
+    "--updated-at", timestamp,
+    "--json",
+  ]);
+  assert.equal(registered.status, 0, registered.stderr);
+  const out = JSON.parse(registered.stdout);
+  assert.equal(out.valid, true);
+  assert.equal(out.unit_id, "unit-prose-reg");
+  assert.deepEqual(out.registration, {
+    path: "reports/coverage-index.json",
+    operation: "prose",
+    scope_id: evidenceScopeId,
+    unit_count: 1,
+    synthesis_report: proseReport,
+    synthesis_coverage: "full",
+    operation_count: 2,
+    updated_at: timestamp,
+    evidence_retention: null,
+  });
+
+  const synthReport = "reports/prose/prose-synth.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    synthReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-PROSE-SYNTH";
+      env.stage = "prose";
+    },
+  );
+  const updatedReg = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-prose-reg",
+    "--unit-out", unitOut,
+    "--subcheck", "sentences",
+    "--subcheck", "cadence",
+    "--register",
+    "--synthesis-report", synthReport,
+    "--synthesis-coverage", "partial",
+    "--updated-at", "2026-11-15T05:00:00Z",
+  ]);
+  assert.equal(updatedReg.status, 0, updatedReg.stderr);
+  assert.match(updatedReg.stdout, /registered - reports\/coverage-index\.json \(units: 1; synthesis: partial\)/);
+  const savedUnit = await readFile(path.join(projectRoot, unitOut), "utf8");
+  const savedIndex = await readFile(indexPath, "utf8");
+  assert.equal(JSON.parse(savedIndex).entries.find((item) => item.operation === "prose").synthesis_report, synthReport);
+
+  const newUnitOut = "reports/coverage/unit-orphan-check.json";
+  const failedNew = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-orphan-check",
+    "--unit-out", newUnitOut,
+    "--subcheck", "sentences",
+    "--register",
+    "--synthesis-report", "reports/prose/missing-synth.md",
+    "--updated-at", "2026-11-15T06:00:00Z",
+  ]);
+  assert.equal(failedNew.status, 1);
+  await assert.rejects(readFile(path.join(projectRoot, newUnitOut), "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(indexPath, "utf8"), savedIndex);
+
+  const collidingId = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-intent-r2",
+    "--unit-out", newUnitOut,
+    "--subcheck", "sentences",
+    "--register",
+    "--updated-at", "2026-11-15T06:00:00Z",
+  ]);
+  assert.equal(collidingId.status, 1);
+  assert.match(collidingId.stderr, /referenced more than once/);
+  await assert.rejects(readFile(path.join(projectRoot, newUnitOut), "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(indexPath, "utf8"), savedIndex);
+
+  const failedOverwrite = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-prose-reg-modified",
+    "--unit-out", unitOut,
+    "--subcheck", "changed",
+    "--register",
+    "--synthesis-report", "reports/prose/missing-synth.md",
+    "--updated-at", "2026-11-15T07:00:00Z",
+  ]);
+  assert.equal(failedOverwrite.status, 1);
+  assert.equal(await readFile(path.join(projectRoot, unitOut), "utf8"), savedUnit);
+  assert.equal(await readFile(indexPath, "utf8"), savedIndex);
+
+  const lock = path.join(projectRoot, manifest.paths.backups, ".writes.lock");
+  await writeFile(lock, "test\n");
+  const locked = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", proseReport,
+    "--unit-id", "unit-locked",
+    "--unit-out", newUnitOut,
+    "--subcheck", "sentences",
+    "--register",
+  ]);
+  assert.equal(locked.status, 1);
+  assert.match(locked.stderr, /another project write is active/);
+  await rm(lock);
+});
+
+test("coverage index CLI --scaffold-unit rejects argument conflicts, bad reports, and unsafe destinations", async (t) => {
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  const prose = await entry(projectRoot, manifest);
+  const validScaffold = [
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", prose.reportPath,
+    "--unit-id", "unit-arg-check",
+    "--unit-out", "reports/coverage/unit-arg-check.json",
+    "--subcheck", "sentences",
+  ];
+
+  for (const badArgs of [
+    [...validScaffold, "--entry", prose.file],
+    [...validScaffold, "--cleanup-inputs"],
+    ["--manifest", manifestPath, "--entry", prose.file, "--source-report", prose.reportPath],
+    ["--manifest", manifestPath, "--entry", prose.file, "--register"],
+    ["--manifest", manifestPath, "--entry", prose.file, "--subcheck", "sentences"],
+    ["--manifest", manifestPath, "--scaffold-unit", "--source-report", prose.reportPath, "--unit-id", "u1", "--unit-out", "reports/coverage/u1.json"],
+    ["--manifest", manifestPath, "--scaffold-unit", "--unit-id", "u1", "--unit-out", "reports/coverage/u1.json", "--subcheck", "s1"],
+    [...validScaffold, "--synthesis-report", prose.reportPath],
+    [...validScaffold, "--synthesis-coverage", "full"],
+    [...validScaffold, "--updated-at", timestamp],
+    [...validScaffold, "--register", "--synthesis-coverage", "invalid"],
+    [...validScaffold, "--created-at", "not-a-timestamp"],
+    [...validScaffold, "--register", "--updated-at", "not-a-timestamp"],
+  ]) {
+    assert.equal(run(badArgs).status, 2, `expected exit 2 for ${badArgs.join(" ")}`);
+  }
+
+  const badEvidenceReport = "reports/diagnostics/bad-evidence.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    badEvidenceReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-DIAG-BAD";
+      env.stage = "diagnostics";
+      env.engine = { ...env.engine, notes: "Language coverage: full" };
+    },
+  );
+  const badEvidence = run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", badEvidenceReport,
+    "--unit-id", "unit-diag-bad",
+    "--unit-out", "reports/coverage/unit-diag-bad.json",
+    "--subcheck", "pacing",
+  ]);
+  assert.equal(badEvidence.status, 1);
+  assert.match(badEvidence.stderr, /evidence validation failed/);
+
+  const wrongScopeReport = "reports/prose/wrong-scope.md";
+  await writeReportWithEnvelope(
+    projectRoot,
+    wrongScopeReport,
+    "reports/current-scope-review/intent-r2.md",
+    (env) => {
+      env.report_id = "REPORT-WRONG-SCOPE";
+      env.stage = "prose";
+      env.engine = { ...env.engine, notes: "scope_id=other-scope; Language coverage: full" };
+    },
+  );
+  assert.equal(run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", wrongScopeReport,
+    "--unit-id", "unit-wrong-scope",
+    "--unit-out", "reports/coverage/unit-wrong-scope.json",
+    "--subcheck", "sentences",
+  ]).status, 1);
+
+  const linkReport = path.join(projectRoot, "reports/prose/link-report.md");
+  await symlink(path.join(projectRoot, prose.reportPath), linkReport);
+  assert.equal(run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", "reports/prose/link-report.md",
+    "--unit-id", "unit-link-report",
+    "--unit-out", "reports/coverage/unit-link-report.json",
+    "--subcheck", "sentences",
+  ]).status, 1);
+
+  const dirOut = path.join(projectRoot, "reports/coverage/dir-target.json");
+  await mkdir(dirOut, { recursive: true });
+  assert.equal(run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", prose.reportPath,
+    "--unit-id", "unit-dir-out",
+    "--unit-out", "reports/coverage/dir-target.json",
+    "--subcheck", "sentences",
+  ]).status, 1);
+
+  const linkOut = path.join(projectRoot, "reports/coverage/link-target.json");
+  await symlink(path.join(projectRoot, prose.unitPath), linkOut);
+  assert.equal(run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", prose.reportPath,
+    "--unit-id", "unit-link-out",
+    "--unit-out", "reports/coverage/link-target.json",
+    "--subcheck", "sentences",
+  ]).status, 1);
+
+  assert.equal(run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", prose.reportPath,
+    "--unit-id", "unit-outside-out",
+    "--unit-out", ".author-toolkit/unit.json",
+    "--subcheck", "sentences",
+  ]).status, 1);
+
+  assert.equal(run([
+    "--manifest", manifestPath,
+    "--scaffold-unit",
+    "--source-report", prose.reportPath,
+    "--unit-id", "unit-index-out",
+    "--unit-out", "reports/coverage-index.json",
+    "--subcheck", "sentences",
+  ]).status, 1);
+
+  const proposed = structuredClone(manifest);
+  proposed.current_scope.status = "proposed";
+  await writeJson(projectRoot, ".author-toolkit/project.json", proposed);
+  const unconfirmed = run(validScaffold);
+  assert.equal(unconfirmed.status, 1);
+  assert.match(unconfirmed.stderr, /confirmed current scope/);
 });
