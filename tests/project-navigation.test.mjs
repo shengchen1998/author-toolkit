@@ -218,5 +218,58 @@ test("read and set-pending expose bounded help and argument errors", async (t) =
     assert.equal(run(script, ["--help"]).status, 0);
     assert.equal(run(script, []).status, 2);
   }
+  assert.match(run("set-pending.mjs", ["--help"]).stdout, /--digest/);
   assert.equal(run("read.mjs", ["--project-root", projectRoot, "--manifest", path.join(projectRoot, ".author-toolkit/project.json")]).status, 2);
+});
+
+test("set-pending --digest refreshes PROJECT_STATE.md only after updating pending_action", async (t) => {
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
+  const digestPath = path.join(projectRoot, "PROJECT_STATE.md");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+
+  await writeFile(digestPath, "# Stale digest\n", "utf8");
+  const withoutDigest = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "diagnostics",
+    "--status", "awaiting_author",
+    "--scope-id", manifest.current_scope.scope_id,
+    "--reason", "Wait without refreshing digest.",
+    "--updated-at", timestamp,
+  ]);
+  assert.equal(withoutDigest.status, 0, withoutDigest.stderr);
+  const withoutDigestOutput = JSON.parse(withoutDigest.stdout);
+  assert.equal(withoutDigestOutput.valid, true);
+  assert.equal(withoutDigestOutput.digest, undefined);
+  assert.equal(await readFile(digestPath, "utf8"), "# Stale digest\n");
+
+  const withDigest = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "current-scope-review",
+    "--status", "awaiting_author",
+    "--scope-id", manifest.current_scope.scope_id,
+    "--reason", "Await review confirmation.",
+    "--updated-at", "2026-11-12T00:00:00Z",
+    "--digest",
+  ]);
+  assert.equal(withDigest.status, 0, withDigest.stderr);
+  const withDigestOutput = JSON.parse(withDigest.stdout);
+  assert.equal(withDigestOutput.valid, true);
+  assert.deepEqual(withDigestOutput.digest, { path: "PROJECT_STATE.md", refreshed: true });
+  assert.equal(withDigestOutput.pending_action.operation, "current-scope-review");
+  const refreshedDigest = await readFile(digestPath, "utf8");
+  assert.match(refreshedDigest, /^# Project State/m);
+  assert.match(refreshedDigest, /`current-scope-review`/);
+  assert.match(refreshedDigest, /Await review confirmation\./);
+
+  const failedWithDigest = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "diagnostics",
+    "--status", "blocked",
+    "--reason", "Missing artifact should not refresh digest.",
+    "--artifact", "reports/does-not-exist.md",
+    "--digest",
+  ]);
+  assert.equal(failedWithDigest.status, 1, failedWithDigest.stdout);
+  assert.equal(await readFile(digestPath, "utf8"), refreshedDigest);
 });

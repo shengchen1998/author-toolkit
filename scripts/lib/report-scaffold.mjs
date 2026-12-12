@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -123,6 +123,67 @@ export function resolveReportDestination(projectRoot, manifest, destination) {
     throw reportError("report destination must be beneath the registered reports path");
   }
   return { reportsRoot, target };
+}
+
+export function resolveReportOutputDir(projectRoot, manifest, outputDir) {
+  if (typeof outputDir !== "string" || !validateRelativePath(outputDir).valid) {
+    throw reportError("--output-dir must be a portable project-relative path");
+  }
+  const normalized = outputDir.replace(/\/+$/, "");
+  if (!normalized || !validateRelativePath(normalized).valid) {
+    throw reportError("--output-dir must be a portable project-relative path");
+  }
+  const reportsRoot = path.resolve(projectRoot, manifest.paths.reports);
+  const dirTarget = path.resolve(projectRoot, normalized);
+  if (dirTarget !== reportsRoot && !dirTarget.startsWith(`${reportsRoot}${path.sep}`)) {
+    throw reportError("report destination must be beneath the registered reports path");
+  }
+  return { reportsRoot, normalizedDir: normalized, dirTarget };
+}
+
+function formatCompactUtcTimestamp(isoTimestamp) {
+  const date = new Date(isoTimestamp);
+  if (!Number.isFinite(date.getTime())) {
+    throw reportError(`invalid created_at timestamp: ${isoTimestamp}`);
+  }
+  return date.toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
+}
+
+async function cleanupTemporaryInputs(projectRoot, inputFiles) {
+  const projectReal = await realpath(projectRoot);
+  const tmpPath = path.join(projectRoot, ".author-toolkit", ".tmp");
+  let tmpStats;
+  try {
+    tmpStats = await lstat(tmpPath);
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+    throw error;
+  }
+  if (tmpStats.isSymbolicLink() || !tmpStats.isDirectory()) return [];
+  const tmpReal = await realpath(tmpPath);
+  if (tmpReal !== path.join(projectReal, ".author-toolkit", ".tmp")) return [];
+
+  const cleaned = [];
+  const seenReal = new Set();
+  for (const candidate of inputFiles) {
+    if (typeof candidate !== "string" || candidate.length === 0) continue;
+    const resolvedPath = path.resolve(candidate);
+    let stats;
+    try {
+      stats = await lstat(resolvedPath);
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") continue;
+      throw error;
+    }
+    if (stats.isSymbolicLink() || !stats.isFile()) continue;
+    const fileReal = await realpath(resolvedPath);
+    if (seenReal.has(fileReal)) continue;
+    if (!isInsideRoot(tmpReal, fileReal)) continue;
+    await unlink(fileReal);
+    seenReal.add(fileReal);
+    cleaned.push(path.relative(projectReal, fileReal).split(path.sep).join("/"));
+  }
+  return cleaned;
 }
 
 async function assertAbsent(target) {
@@ -487,6 +548,7 @@ export async function writeScaffoldedReport({
   setupRoot,
   manifest,
   destination,
+  outputDir,
   bodyFile,
   envelopeFile,
   createdAt,
@@ -494,9 +556,25 @@ export async function writeScaffoldedReport({
   scopeId,
   inputPaths,
   dependencyPaths = [],
+  cleanupInputs = false,
 }) {
-  const { reportsRoot, target } = resolveReportDestination(projectRoot, manifest, destination);
-  await Promise.all([assertAbsent(target), assertRegularInput(bodyFile), assertRegularInput(envelopeFile)]);
+  if (destination && outputDir) {
+    throw reportError("--output and --output-dir are mutually exclusive");
+  }
+  if (!destination && !outputDir) {
+    throw reportError("either --output or --output-dir is required");
+  }
+  let resolvedDestination = destination;
+  let reportsRoot;
+  let target;
+  let normalizedOutputDir;
+  if (destination) {
+    ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, destination));
+    await Promise.all([assertAbsent(target), assertRegularInput(bodyFile), assertRegularInput(envelopeFile)]);
+  } else {
+    ({ reportsRoot, normalizedDir: normalizedOutputDir } = resolveReportOutputDir(projectRoot, manifest, outputDir));
+    await Promise.all([assertRegularInput(bodyFile), assertRegularInput(envelopeFile)]);
+  }
   const [body, envelopeText] = await Promise.all([
     readFile(bodyFile, "utf8"),
     readFile(envelopeFile, "utf8"),
@@ -538,6 +616,12 @@ export async function writeScaffoldedReport({
   const result = scaffoldReport({ body, envelope: resolvedEnvelope, createdAt });
   await verifyFindingQuotes(projectRoot, result.envelope);
 
+  if (!resolvedDestination) {
+    const filename = `${formatCompactUtcTimestamp(result.envelope.created_at)}_${result.envelope.stage}.md`;
+    resolvedDestination = path.posix.join(normalizedOutputDir, filename);
+    ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, resolvedDestination));
+  }
+
   await assertAbsent(target);
   await mkdir(path.dirname(target), { recursive: true });
   const temporary = path.join(
@@ -557,13 +641,17 @@ export async function writeScaffoldedReport({
   } finally {
     await rm(temporary, { force: true });
   }
+  const cleanedInputs = cleanupInputs
+    ? await cleanupTemporaryInputs(projectRoot, [bodyFile, envelopeFile])
+    : [];
   return {
-    path: destination,
+    path: resolvedDestination,
     absolute_path: target,
     reports_root: reportsRoot,
     report_id: result.envelope.report_id,
     stage: result.envelope.stage,
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,
+    cleaned_inputs: cleanedInputs,
   };
 }

@@ -658,6 +658,8 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /when both --created-at\s+and envelope\.created_at are omitted, the CLI uses the current UTC time/);
   assert.match(result.stdout, /--created-at as an RFC 3339 date-time,\s+for example 2026-11-29T18:10:56Z/);
   assert.match(result.stdout, /--dependency PATH/);
+  assert.match(result.stdout, /--output-dir PATH/);
+  assert.match(result.stdout, /--cleanup-inputs/);
   assert.match(result.stdout, /location\.quote/);
 });
 
@@ -972,4 +974,315 @@ test("scaffold CLI verifies findings[].location.quote against current-hash sha25
     assert.match(result.stderr, item.pattern, item.label);
     await assert.rejects(readFile(destination, "utf8"), { code: "ENOENT" });
   }
+});
+
+test("scaffold CLI --output-dir auto-names reports from resolved UTC timestamp and stage", async (t) => {
+  const values = await fixture(t);
+  const offsetSource = clone(values.source);
+  offsetSource.created_at = "2026-11-29T20:10:56.456+02:00";
+  await writeFile(values.envelopePath, JSON.stringify(offsetSource), "utf8");
+
+  const fromEnvelope = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output-dir",
+    "reports/current-scope-review/",
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+    "--json",
+  ]);
+  assert.equal(fromEnvelope.status, 0, fromEnvelope.stderr);
+  const envelopeOut = JSON.parse(fromEnvelope.stdout);
+  assert.equal(envelopeOut.path, "reports/current-scope-review/2026-11-29T181056Z_current-scope-review.md");
+  assert.deepEqual(envelopeOut.cleaned_inputs, []);
+  const written = await readFile(path.join(values.project, envelopeOut.path), "utf8");
+  assert.equal(validateEvidenceReport(written).valid, true);
+
+  const duplicate = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output-dir",
+    "reports/current-scope-review",
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+    "--json",
+  ]);
+  assert.equal(duplicate.status, 1, duplicate.stdout);
+  assert.match(duplicate.stderr, /already exists/);
+
+  const presetSource = clone(values.source);
+  for (const field of ["schema_version", "stage", "created_at", "language", "inputs", "findings"]) {
+    delete presetSource[field];
+  }
+  presetSource.audit = "diagnostics";
+  presetSource.report_id = "DIAG-SCAFFOLD-001";
+  presetSource.engine.notes = "operation_coverage=full; subchecks=structure; coverage=full (en); unit=chapter-01; parent=none.";
+  await writeFile(values.envelopePath, JSON.stringify(presetSource), "utf8");
+  await writeFile(values.bodyPath, "# Diagnostics\n\n## Language coverage\n\nfull (en)\n", "utf8");
+
+  const fromPreset = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output-dir",
+    "reports",
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+    "--preset",
+    "diagnostics",
+    "--scope-id",
+    values.manifest.current_scope.scope_id,
+    "--json",
+  ]);
+  assert.equal(fromPreset.status, 0, fromPreset.stderr);
+  const presetOut = JSON.parse(fromPreset.stdout);
+  const expectedStamp = new Date(presetOut.created_at).toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
+  assert.equal(presetOut.path, `reports/${expectedStamp}_diagnostics.md`);
+  assert.equal(presetOut.stage, "diagnostics");
+  const presetMarkdown = await readFile(path.join(values.project, presetOut.path), "utf8");
+  assert.equal(validateEvidenceReport(presetMarkdown).valid, true);
+});
+
+test("scaffold CLI --output-dir enforces mutual exclusion and registered reports root", async (t) => {
+  const values = await fixture(t);
+  const both = run([
+    ...argumentsFor(values),
+    "--output-dir",
+    "reports/current-scope-review",
+  ]);
+  assert.equal(both.status, 2, both.stdout);
+  assert.match(both.stderr, /mutually exclusive/);
+
+  const neither = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+  ]);
+  assert.equal(neither.status, 2, neither.stdout);
+  assert.match(neither.stderr, /either --output or --output-dir is required/);
+
+  const incomplete = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output-dir",
+    "--body",
+    values.bodyPath,
+    "--envelope",
+    values.envelopePath,
+  ]);
+  assert.equal(incomplete.status, 2, incomplete.stdout);
+  assert.match(incomplete.stderr, /unknown or incomplete argument/);
+
+  for (const [badDir, pattern] of [
+    ["outside/reports", /registered reports path/],
+    ["reports-extra", /registered reports path/],
+    ["../reports", /portable project-relative path/],
+    [path.join(values.project, "reports"), /portable project-relative path/],
+  ]) {
+    const result = run([
+      "--manifest",
+      path.join(values.project, ".author-toolkit", "project.json"),
+      "--output-dir",
+      badDir,
+      "--body",
+      values.bodyPath,
+      "--envelope",
+      values.envelopePath,
+    ]);
+    assert.equal(result.status, 1, `${badDir}: ${result.stdout}`);
+    assert.match(result.stderr, pattern);
+  }
+});
+
+test("scaffold CLI --cleanup-inputs removes only regular files inside .author-toolkit/.tmp on success", async (t) => {
+  const values = await fixture(t);
+  const tmpDir = path.join(values.project, ".author-toolkit", ".tmp");
+  const nestedTmpDir = path.join(tmpDir, "run-1");
+  const siblingTmpDir = path.join(values.project, ".author-toolkit", ".tmp-other");
+  await Promise.all([
+    mkdir(nestedTmpDir, { recursive: true }),
+    mkdir(siblingTmpDir, { recursive: true }),
+  ]);
+
+  const tmpBody = path.join(tmpDir, "body.md");
+  const tmpEnvelope = path.join(nestedTmpDir, "envelope.json");
+  await Promise.all([
+    writeFile(tmpBody, values.body, "utf8"),
+    writeFile(tmpEnvelope, JSON.stringify(values.source, null, 2), "utf8"),
+  ]);
+
+  const noCleanup = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/no-cleanup.md",
+    "--body",
+    tmpBody,
+    "--envelope",
+    tmpEnvelope,
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--json",
+  ]);
+  assert.equal(noCleanup.status, 0, noCleanup.stderr);
+  assert.deepEqual(JSON.parse(noCleanup.stdout).cleaned_inputs, []);
+  assert.equal(await readFile(tmpBody, "utf8"), values.body);
+  assert.ok(await readFile(tmpEnvelope, "utf8"));
+
+  const withCleanup = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/with-cleanup.md",
+    "--body",
+    tmpBody,
+    "--envelope",
+    tmpEnvelope,
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(withCleanup.status, 0, withCleanup.stderr);
+  assert.deepEqual(JSON.parse(withCleanup.stdout).cleaned_inputs, [
+    ".author-toolkit/.tmp/body.md",
+    ".author-toolkit/.tmp/run-1/envelope.json",
+  ]);
+  await assert.rejects(readFile(tmpBody, "utf8"), { code: "ENOENT" });
+  await assert.rejects(readFile(tmpEnvelope, "utf8"), { code: "ENOENT" });
+
+  const mixedBody = path.join(tmpDir, "mixed-body.md");
+  const siblingEnvelope = path.join(siblingTmpDir, "envelope.json");
+  await Promise.all([
+    writeFile(mixedBody, values.body, "utf8"),
+    writeFile(siblingEnvelope, JSON.stringify(values.source, null, 2), "utf8"),
+  ]);
+  const mixedResult = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/mixed-cleanup.md",
+    "--body",
+    mixedBody,
+    "--envelope",
+    siblingEnvelope,
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(mixedResult.status, 0, mixedResult.stderr);
+  assert.deepEqual(JSON.parse(mixedResult.stdout).cleaned_inputs, [".author-toolkit/.tmp/mixed-body.md"]);
+  await assert.rejects(readFile(mixedBody, "utf8"), { code: "ENOENT" });
+  assert.ok(await readFile(siblingEnvelope, "utf8"));
+  assert.ok(await readFile(values.bodyPath, "utf8"));
+  assert.ok(await readFile(values.envelopePath, "utf8"));
+});
+
+test("scaffold CLI --cleanup-inputs preserves inputs on failure and guards against symlinks", async (t) => {
+  const values = await fixture(t);
+  const tmpDir = path.join(values.project, ".author-toolkit", ".tmp");
+  const outsideDir = path.join(values.directory, "outside-cleanup");
+  await Promise.all([
+    mkdir(tmpDir, { recursive: true }),
+    mkdir(outsideDir, { recursive: true }),
+  ]);
+
+  const failBody = path.join(tmpDir, "fenced-body.md");
+  const failEnvelope = path.join(tmpDir, "fail-envelope.json");
+  await Promise.all([
+    writeFile(failBody, `${values.body}\n\`\`\`json\n{}\n\`\`\`\n`, "utf8"),
+    writeFile(failEnvelope, JSON.stringify(values.source, null, 2), "utf8"),
+  ]);
+  const failed = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/failed-cleanup.md",
+    "--body",
+    failBody,
+    "--envelope",
+    failEnvelope,
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(failed.status, 1, failed.stdout);
+  assert.ok(await readFile(failBody, "utf8"));
+  assert.ok(await readFile(failEnvelope, "utf8"));
+
+  const linkedBody = path.join(tmpDir, "linked-body.md");
+  await symlink(values.bodyPath, linkedBody);
+  const symlinkFile = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/symlink-file.md",
+    "--body",
+    linkedBody,
+    "--envelope",
+    failEnvelope,
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--cleanup-inputs",
+  ]);
+  assert.equal(symlinkFile.status, 1, symlinkFile.stdout);
+  assert.match(symlinkFile.stderr, /regular file/);
+  assert.ok(await readFile(values.bodyPath, "utf8"));
+  assert.ok(await readFile(failEnvelope, "utf8"));
+
+  const outsideBody = path.join(outsideDir, "outside-body.md");
+  await writeFile(outsideBody, values.body, "utf8");
+  const escapedDirLink = path.join(tmpDir, "escaped-dir");
+  await symlink(outsideDir, escapedDirLink);
+  const escapedDirResult = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/escaped-dir.md",
+    "--body",
+    path.join(escapedDirLink, "outside-body.md"),
+    "--envelope",
+    failEnvelope,
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(escapedDirResult.status, 0, escapedDirResult.stderr);
+  assert.deepEqual(JSON.parse(escapedDirResult.stdout).cleaned_inputs, [".author-toolkit/.tmp/fail-envelope.json"]);
+  assert.equal(await readFile(outsideBody, "utf8"), values.body);
+  await assert.rejects(readFile(failEnvelope, "utf8"), { code: "ENOENT" });
+
+  await rm(tmpDir, { recursive: true, force: true });
+  await symlink(outsideDir, tmpDir);
+  const outsideEnvelope = path.join(outsideDir, "outside-envelope.json");
+  await writeFile(outsideEnvelope, JSON.stringify(values.source, null, 2), "utf8");
+  const symlinkTmpRootResult = run([
+    "--manifest",
+    path.join(values.project, ".author-toolkit", "project.json"),
+    "--output",
+    "reports/current-scope-review/symlink-tmp-root.md",
+    "--body",
+    path.join(tmpDir, "outside-body.md"),
+    "--envelope",
+    path.join(tmpDir, "outside-envelope.json"),
+    "--created-at",
+    "2026-11-15T00:00:00Z",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(symlinkTmpRootResult.status, 0, symlinkTmpRootResult.stderr);
+  assert.deepEqual(JSON.parse(symlinkTmpRootResult.stdout).cleaned_inputs, []);
+  assert.equal(await readFile(outsideBody, "utf8"), values.body);
+  assert.ok(await readFile(outsideEnvelope, "utf8"));
 });
