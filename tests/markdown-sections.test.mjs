@@ -96,7 +96,8 @@ test("rejects missing and ambiguous sections and invalid arguments", async (t) =
   const filePath = await fixture(t, "# Guide\n\n## Duplicate\n\nA\n\n## Duplicate\n\nB\n");
   const unknown = run(["--file", filePath, "--section", "Missing"]);
   assert.equal(unknown.status, 1);
-  assert.match(unknown.stderr, /unknown Markdown section: Missing/);
+  assert.match(unknown.stderr, /unknown Markdown section: Missing \(available sections: Guide, Duplicate\)/);
+  assert.doesNotMatch(unknown.stderr, /closest matches:/);
   assert.equal(unknown.stdout, "");
 
   const ambiguous = run(["--file", filePath, "--section", "Duplicate"]);
@@ -116,6 +117,72 @@ test("rejects missing and ambiguous sections and invalid arguments", async (t) =
     assert.equal(result.status, 2, args.join(" "));
     assert.match(result.stdout, /Usage:/);
   }
+});
+
+test("lists available sections and prioritizes close matches for unknown sections", async (t) => {
+  const filePath = await fixture(t, `# Guide
+
+\`\`\`md
+## Ignored Fence Heading
+\`\`\`
+
+## Draft baseline
+
+Baseline body.
+
+### Digest
+
+Digest body.
+
+## Review coverage
+
+Review body.
+
+## Final review
+
+Final body.
+`);
+
+  const caseMismatch = run(["--file", filePath, "--section", "digest"]);
+  assert.equal(caseMismatch.status, 1);
+  assert.match(
+    caseMismatch.stderr,
+    /^unknown Markdown section: digest \(closest matches: Digest; available sections: Guide, Draft baseline, Digest, Review coverage, Final review\)/,
+  );
+  assert.doesNotMatch(caseMismatch.stderr, /Ignored Fence Heading/);
+
+  const typo = run(["--file", filePath, "--section", "Digst"]);
+  assert.equal(typo.status, 1);
+  assert.match(
+    typo.stderr,
+    /^unknown Markdown section: Digst \(closest matches: Digest; available sections: Guide, Draft baseline, Digest, Review coverage, Final review\)/,
+  );
+
+  const separatorMismatch = run(["--file", filePath, "--section", "draft_baseline"]);
+  assert.equal(separatorMismatch.status, 1);
+  assert.match(
+    separatorMismatch.stderr,
+    /^unknown Markdown section: draft_baseline \(closest matches: Draft baseline; available sections:/,
+  );
+
+  const partial = run(["--file", filePath, "--section", "Review"]);
+  assert.equal(partial.status, 1);
+  assert.match(
+    partial.stderr,
+    /^unknown Markdown section: Review \(closest matches: Final review, Review coverage; available sections:/,
+  );
+
+  const multiMissing = run(["--file", filePath, "--section", "digest", "--section", "draft-baseline"]);
+  assert.equal(multiMissing.status, 1);
+  assert.match(
+    multiMissing.stderr,
+    /^unknown Markdown section: digest, draft-baseline \(closest matches: Draft baseline, Digest; available sections:/,
+  );
+
+  const headingless = await fixture(t, "Plain paragraph without any Markdown headings.\n");
+  const noHeadings = run(["--file", headingless, "--section", "Overview"]);
+  assert.equal(noHeadings.status, 1);
+  assert.match(noHeadings.stderr, /^unknown Markdown section: Overview \(available sections: none\)/);
 });
 
 test("exposes help without reading a file", () => {

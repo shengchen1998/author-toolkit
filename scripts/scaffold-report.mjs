@@ -20,12 +20,16 @@ function argumentError(message) {
 
 function usage() {
   console.log(`Usage:
-  node scripts/scaffold-report.mjs --manifest FILE --output PATH
+  node scripts/scaffold-report.mjs --manifest FILE
+    (--output PATH | --output-dir PATH)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--preset STAGE --scope-id ID [--input PATH ...]]
-    [--dependency PATH ...] [--json]
+    [--dependency PATH ...] [--cleanup-inputs] [--json]
 
 Create one report v2 beneath the manifest's registered reports path.
+Supply either --output PATH or --output-dir PATH (mutually exclusive).
+--output-dir derives <output-dir>/<YYYY-MM-DDTHHMMSSZ>_<stage>.md from the
+resolved UTC created_at timestamp and stage beneath the registered reports path.
 The body supplies the human-readable report and Language coverage section.
 The body must not contain fenced code blocks; the CLI appends the single
 fenced report v2 \`json\` block. The envelope supplies report fields and findings;
@@ -48,16 +52,19 @@ additional non-scope envelope.inputs and --dependency inputs remain accepted.
 For findings with location.quote whose location.file matches a current-hash
 SHA-256 input, the CLI verifies the quotation against the file before
 publication. The CLI validates the complete report before publication and
-refuses to overwrite any existing destination. It does not infer findings,
-coverage, parent-child links, or unhashed non-scope input versions. Argument
-errors exit 2; validation and filesystem failures exit 1.`);
+refuses to overwrite any existing destination. --cleanup-inputs removes --body
+and --envelope only after successful report publication, and only when each is
+a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/. It does
+not infer findings, coverage, parent-child links, or unhashed non-scope input
+versions. Argument errors exit 2; validation and filesystem failures exit 1.`);
 }
 
 function options(args) {
-  const result = { json: false, inputPaths: [], dependencyPaths: [] };
+  const result = { json: false, cleanupInputs: false, inputPaths: [], dependencyPaths: [] };
   const names = {
     "--manifest": "manifest",
     "--output": "output",
+    "--output-dir": "outputDir",
     "--body": "body",
     "--envelope": "envelope",
     "--created-at": "createdAt",
@@ -70,6 +77,8 @@ function options(args) {
     const argument = args[index];
     if (argument === "--json") {
       result.json = true;
+    } else if (argument === "--cleanup-inputs") {
+      result.cleanupInputs = true;
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
@@ -79,8 +88,14 @@ function options(args) {
       throw argumentError(`unknown or incomplete argument: ${argument}`);
     }
   }
-  for (const field of ["manifest", "output", "body", "envelope"]) {
+  for (const field of ["manifest", "body", "envelope"]) {
     if (!result[field]) throw argumentError(`${field} is required`);
+  }
+  if (result.output && result.outputDir) {
+    throw argumentError("--output and --output-dir are mutually exclusive");
+  }
+  if (!result.output && !result.outputDir) {
+    throw argumentError("either --output or --output-dir is required");
   }
   for (const field of ["manifest", "body", "envelope"]) {
     result[field] = path.resolve(result[field]);
@@ -117,6 +132,7 @@ try {
       setupRoot: resolveSetupRoot(scriptRoot),
       manifest,
       destination: selection.output,
+      outputDir: selection.outputDir,
       bodyFile: selection.body,
       envelopeFile: selection.envelope,
       createdAt: selection.createdAt,
@@ -124,6 +140,7 @@ try {
       scopeId: selection.scopeId,
       inputPaths: selection.inputPaths,
       dependencyPaths: selection.dependencyPaths,
+      cleanupInputs: selection.cleanupInputs,
     });
     if (selection.json) {
       console.log(JSON.stringify({ valid: true, ...result }, null, 2));
