@@ -77,7 +77,8 @@ With one selected project, relative artifact and tracker paths resolve against
 its root; standalone inputs resolve against the current working directory.
 Manifest and project-root arguments always resolve against the current directory.
 With exactly one --project-root, draft-baseline Markdown also receives
-current-scope citation checks; standalone and pure --manifest modes stay structural.`);
+current-scope citation checks; standalone and pure --manifest modes stay structural.
+Passing draft-baseline checks also print an indented disposition summary line.`);
 }
 
 async function readJson(file) {
@@ -164,10 +165,29 @@ async function main() {
   let checks = 0;
   let failures = 0;
 
+  function hasDraftBaselineSummary(summary) {
+    return (
+      summary !== null &&
+      typeof summary === "object" &&
+      typeof summary.observed === "number" &&
+      typeof summary.review_rows === "number" &&
+      typeof summary.keep === "number" &&
+      typeof summary.revise === "number" &&
+      typeof summary.move_inferred === "number" &&
+      typeof summary.move_unknown === "number"
+    );
+  }
+
   function check(label, result) {
     checks += 1;
     if (result.valid) {
       console.log(`ok - ${label}`);
+      if (hasDraftBaselineSummary(result.summary)) {
+        const s = result.summary;
+        console.log(
+          `  summary: observed=${s.observed}, review_rows=${s.review_rows} (keep=${s.keep}, revise=${s.revise}, move_inferred=${s.move_inferred}, move_unknown=${s.move_unknown})`,
+        );
+      }
       return;
     }
     failures += 1;

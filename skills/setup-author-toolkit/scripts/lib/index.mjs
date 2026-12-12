@@ -48,6 +48,7 @@ export {
 } from "./artifacts.mjs";
 export {
   composeCoverageIndex,
+  scaffoldCoverageUnit,
   updateCoverageIndex,
   validateCoverageRegistration,
   validateCoverageUnitDependencies,

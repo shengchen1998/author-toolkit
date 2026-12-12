@@ -168,6 +168,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(scaffoldHelp.status, 0, scaffoldHelp.stderr);
   assert.match(scaffoldHelp.stdout, /--output-dir PATH/);
+  assert.match(scaffoldHelp.stdout, /--no-baseline-dependency/);
   assert.match(scaffoldHelp.stdout, /--cleanup-inputs/);
   assert.match(scaffoldHelp.stdout, /defaults an omitted report_id to/);
 
@@ -178,6 +179,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(coverageHelp.status, 0, coverageHelp.stderr);
   assert.match(coverageHelp.stdout, /--cleanup-inputs/);
+  assert.match(coverageHelp.stdout, /--scaffold-unit/);
+  assert.match(coverageHelp.stdout, /--register/);
 
   const markdownSectionsHelp = spawnSync(
     process.execPath,
@@ -204,6 +207,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(setPendingHelp.status, 0, setPendingHelp.stderr);
+  assert.match(setPendingHelp.stdout, /--session-note-file FILE/);
+  assert.match(setPendingHelp.stdout, /--cleanup-inputs/);
   assert.match(setPendingHelp.stdout, /--digest/);
 
   const result = spawnSync(
@@ -276,6 +281,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(draftBaselineValidation.status, 0, draftBaselineValidation.stderr);
+  assert.match(
+    draftBaselineValidation.stdout,
+    /  summary: observed=1, review_rows=1 \(keep=1, revise=0, move_inferred=0, move_unknown=0\)/,
+  );
   assert.match(draftBaselineValidation.stdout, /1 checks, 0 failures/);
 
   const projectDraftBaseline = path.join(temporaryRoot, "project-draft-baseline.md");
@@ -300,6 +309,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(projectDraftBaselineValidation.status, 0, projectDraftBaselineValidation.stderr);
+  assert.match(
+    projectDraftBaselineValidation.stdout,
+    /  summary: observed=1, review_rows=1 \(keep=1, revise=0, move_inferred=0, move_unknown=0\)/,
+  );
   assert.match(projectDraftBaselineValidation.stdout, /6 checks, 0 failures/);
 
   const projection = spawnSync(
@@ -529,6 +542,43 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(scopeConfirmation.status, 0, scopeConfirmation.stderr);
   assert.equal(JSON.parse(scopeConfirmation.stdout).current_scope.status, "confirmed");
 
+  const tmpSessionNote = path.join(newProject, ".author-toolkit", ".tmp", "session-note.md");
+  await mkdir(path.dirname(tmpSessionNote), { recursive: true });
+  await writeFile(
+    tmpSessionNote,
+    "# Session Note\n\n- Operation: intake\n- Active plan: none\n- Work performed: Confirmed scope.\n- Author decisions: Scope confirmed.\n- Artifacts:\n  - Reports: none\n  - Backups: none\n- Open questions: none\n- Stale propagation: none\n- Next action: Run draft-baseline.\n",
+    "utf8",
+  );
+  const pendingWithNote = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "set-pending.mjs"),
+      "--project-root",
+      newProject,
+      "--operation",
+      "intake",
+      "--status",
+      "awaiting_author",
+      "--scope-id",
+      "scope-installation",
+      "--reason",
+      "Scope confirmed; proceed to draft-baseline.",
+      "--updated-at",
+      "2026-11-16T02:05:00Z",
+      "--session-note-file",
+      ".author-toolkit/.tmp/session-note.md",
+      "--cleanup-inputs",
+      "--digest",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(pendingWithNote.status, 0, pendingWithNote.stderr);
+  const pendingWithNoteResult = JSON.parse(pendingWithNote.stdout);
+  assert.equal(pendingWithNoteResult.session_note.path, "sessions/2026-11-16T020500Z_intake.md");
+  assert.deepEqual(pendingWithNoteResult.cleaned_inputs, [".author-toolkit/.tmp/session-note.md"]);
+  assert.equal(pendingWithNoteResult.digest.refreshed, true);
+
   const project = path.join(temporaryRoot, "writing-project");
   await cp(path.join(root, "examples", "fiction-revision-zh"), project, { recursive: true });
   await cp(path.join(installedSetup, "assets", "AGENTS.md"), path.join(project, "AGENTS.md"));
@@ -636,6 +686,32 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(coverage.status, 0, coverage.stderr);
   assert.equal(JSON.parse(coverage.stdout).unit_count, 3);
+
+  const scaffoldedUnit = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "coverage-index.mjs"),
+      "--manifest",
+      path.join(fullProject, ".author-toolkit", "project.json"),
+      "--scaffold-unit",
+      "--source-report",
+      "reports/current-scope-review/fresh-r2.md",
+      "--unit-id",
+      "unit-fresh-smoke",
+      "--unit-out",
+      "reports/coverage/unit-fresh-smoke.json",
+      "--subcheck",
+      "fresh-reader",
+      "--json",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(scaffoldedUnit.status, 0, scaffoldedUnit.stderr);
+  const scaffoldedUnitResult = JSON.parse(scaffoldedUnit.stdout);
+  assert.equal(scaffoldedUnitResult.path, "reports/coverage/unit-fresh-smoke.json");
+  assert.equal(scaffoldedUnitResult.operation, "current-scope-review");
+  assert.deepEqual(scaffoldedUnitResult.subchecks, ["fresh-reader"]);
 
   const evidenceDigest = spawnSync(
     process.execPath,
