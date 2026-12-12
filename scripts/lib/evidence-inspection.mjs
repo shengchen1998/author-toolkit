@@ -10,6 +10,7 @@ import { projectRootFromManifest } from "./project-files.mjs";
 import { validateReviewBrief } from "./review-brief.mjs";
 import { validateReaderStateForJob, validateReaderStateMarkdown, validateReviewJob } from "./review.mjs";
 import { validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
+import { trackerAuditRunReports } from "./tracker.mjs";
 
 const evidenceStages = new Set(["draft-baseline", "diagnostics", "current-scope-review"]);
 
@@ -299,9 +300,16 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
       reportIds.set(record.envelope.report_id, record.path);
     }
   }
+  const auditRuns = trackerAuditRunReports(tracker);
   for (const record of reportRecords) {
     const errors = identities.errors.filter((item) => item.report === record.path);
     check(`${record.path}#finding-identity`, { valid: errors.length === 0, errors });
+    if (auditRuns.present && !auditRuns.reports.has(record.path)) {
+      check(
+        `${record.path}#audit-run`,
+        failure(`report is not registered in tracker ## Audit runs: ${record.path}`),
+      );
+    }
   }
   if (reportRecords.length === 0) check("evidence/reports", failure("no selected-scope immutable evidence reports were found"));
   if (selectedJobs.length === 0) check("evidence/review-jobs", notApplicable());

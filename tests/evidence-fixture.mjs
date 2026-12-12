@@ -69,7 +69,13 @@ export async function createEvidenceFixture(exampleProject, setupAssets, project
   await writeFile(path.join(projectRoot, "manuscript/chapter-01.md"), "One complete test chapter.\n");
   const tracker = await readFile(path.join(projectRoot, manifest.paths.audit_tracker), "utf8");
   const resolved = "| STRUCT-004 | structure | story-structure-audit | `manuscript/chapter-01.md`, chapter 1 | resolved | `reports/structure/2026-01-17_structure.md` | 2026-01-18T00:00:00Z | Author retained the structural choice. |";
-  await writeFile(path.join(projectRoot, manifest.paths.audit_tracker), tracker.replace(/\| STRUCT-004[^\n]+/, resolved));
+  const auditRunRows = ["intent", "standards", "fresh"].map((perspective) =>
+    `| current-scope-review | ${evidenceScopeId} | \`reports/current-scope-review/${perspective}-r2.md\` | \`conversational\`, version \`unknown\`, degraded: false | full | 2026-11-15T02:00:00Z | operation_coverage=full; findings=0 |`,
+  );
+  const updatedTracker = tracker
+    .replace(/\| STRUCT-004[^\n]+/, resolved)
+    .replace("\n\n## Approvals", `\n${auditRunRows.join("\n")}\n\n## Approvals`);
+  await writeFile(path.join(projectRoot, manifest.paths.audit_tracker), updatedTracker);
   await writeFile(path.join(projectRoot, "reports/review_brief.md"), `# Review Brief\n\n- Updated: 2026-11-15T00:00:00Z\n- Tracker: \`audit-tracker.md\`\n\n## Resolved decisions\n\n| Finding ID | Location | Decision reason | Current report |\n|---|---|---|---|\n| STRUCT-004 | \`manuscript/chapter-01.md\`, chapter 1 | Author retained the structural choice. | reports/structure/2026-01-17_structure.md |\n\n## Dismissed decisions\n\n| Finding ID | Location | Decision reason | Current report |\n|---|---|---|---|\n`);
   const manuscript = await readFile(path.join(projectRoot, "manuscript/chapter-01.md"), "utf8");
   const hash = createHash("sha256").update(manuscript).digest("hex");

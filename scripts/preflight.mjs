@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -40,7 +41,8 @@ Project entry failures do not stop project inspection, but fail preflight and
 prevent digest generation. Repeat --require-sibling to verify required strategy
 files in each named sibling; missing siblings fail installation and prevent
 digest generation. Supported siblings: ${requiredSiblingNames().join(", ")}.
---diagnose adds a read-only execution-recovery audit and, when validation fails,
+--diagnose adds a read-only execution-recovery audit, a bounded scan of
+residual regular files in .author-toolkit/.tmp/, and, when validation fails,
 a bounded recorded-unverified projection and backup-index explanation. It
 previews evidence reconciliation without changing validation results or state.
 --digest also refreshes PROJECT_STATE.md after the read-only checks pass and
@@ -121,6 +123,50 @@ function setupRoot() {
     : path.join(scriptRoot, "skills", "setup-author-toolkit");
 }
 
+async function regularTempFiles(directory, projectRoot) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+    throw error;
+  }
+  const files = [];
+  for (const entry of entries) {
+    const absolute = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await regularTempFiles(absolute, projectRoot));
+    } else if (entry.isFile()) {
+      files.push(path.relative(projectRoot, absolute).replaceAll(path.sep, "/"));
+    }
+  }
+  return files.sort();
+}
+
+async function inspectTempFiles(projectRoot) {
+  const directory = ".author-toolkit/.tmp";
+  const tempRoot = path.join(projectRoot, ".author-toolkit", ".tmp");
+  try {
+    const stats = await lstat(tempRoot);
+    if (!stats.isDirectory()) {
+      return { read_only: true, directory, count: 0, paths: [] };
+    }
+    const files = await regularTempFiles(tempRoot, projectRoot);
+    return {
+      read_only: true,
+      directory,
+      count: files.length,
+      paths: files.slice(0, diagnosticLimit),
+      ...(files.length > diagnosticLimit ? { omitted_count: files.length - diagnosticLimit } : {}),
+    };
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") {
+      return { read_only: true, directory, count: 0, paths: [] };
+    }
+    return { read_only: true, directory, count: 0, paths: [], error: error.message };
+  }
+}
+
 async function preflight(selection) {
   const payload = await inspectSetupPayload(setupRoot(), {
     projectRoot: selection.projectRoot,
@@ -178,40 +224,49 @@ async function preflight(selection) {
   result.setup.project_state = validation.valid ? "passed" : "failed";
   if (!validation.valid) {
     markNavigationCacheStale(result.navigation_cache, "current project validation failed");
-    if (selection.diagnose && validation.manifest) {
-      const diagnosisScopeId = selection.scopeId ?? validation.manifest.current_scope?.scope_id;
-      const projection = await manifestProjection(validation.manifest, selection.projectRoot, { diagnostic: true });
-      projection.verification = "recorded_unverified";
-      const scopeCheck = validation.checks.find((check) => check.path === "scope");
-      const currentHashes = scopeCheck?.valid && validation.manifest.current_scope
-        ? {
-            verified: true,
-            matched: validation.manifest.current_scope.files.length,
-            total: validation.manifest.current_scope.files.length,
-          }
-        : { verified: false };
-      const backupIndex = await explainBackupIndex(validation.manifest, manifestPath);
-      result.diagnosis = {
-        read_only: true,
-        execution_recovery: await auditExecutionRecovery(validation.manifest, manifestPath, { scopeId: diagnosisScopeId }),
-        projection,
-        current_hashes: currentHashes,
-        backup_index: {
-          valid: backupIndex.valid,
-          read_only: backupIndex.read_only,
-          index_path: backupIndex.index_path,
-          tracker_path: backupIndex.tracker_path,
-          errors: backupIndex.errors.slice(0, diagnosticLimit),
-          ...(backupIndex.errors.length > diagnosticLimit
-            ? { omitted_error_count: backupIndex.errors.length - diagnosticLimit }
-            : {}),
-          records: backupIndex.records.slice(0, diagnosticLimit),
-          ...(backupIndex.records.length > diagnosticLimit
-            ? { omitted_record_count: backupIndex.records.length - diagnosticLimit }
-            : {}),
-          next_actions: backupIndex.next_actions,
-        },
-      };
+    if (selection.diagnose) {
+      const tempFiles = await inspectTempFiles(selection.projectRoot);
+      if (validation.manifest) {
+        const diagnosisScopeId = selection.scopeId ?? validation.manifest.current_scope?.scope_id;
+        const projection = await manifestProjection(validation.manifest, selection.projectRoot, { diagnostic: true });
+        projection.verification = "recorded_unverified";
+        const scopeCheck = validation.checks.find((check) => check.path === "scope");
+        const currentHashes = scopeCheck?.valid && validation.manifest.current_scope
+          ? {
+              verified: true,
+              matched: validation.manifest.current_scope.files.length,
+              total: validation.manifest.current_scope.files.length,
+            }
+          : { verified: false };
+        const backupIndex = await explainBackupIndex(validation.manifest, manifestPath);
+        result.diagnosis = {
+          read_only: true,
+          execution_recovery: await auditExecutionRecovery(validation.manifest, manifestPath, { scopeId: diagnosisScopeId }),
+          projection,
+          current_hashes: currentHashes,
+          backup_index: {
+            valid: backupIndex.valid,
+            read_only: backupIndex.read_only,
+            index_path: backupIndex.index_path,
+            tracker_path: backupIndex.tracker_path,
+            errors: backupIndex.errors.slice(0, diagnosticLimit),
+            ...(backupIndex.errors.length > diagnosticLimit
+              ? { omitted_error_count: backupIndex.errors.length - diagnosticLimit }
+              : {}),
+            records: backupIndex.records.slice(0, diagnosticLimit),
+            ...(backupIndex.records.length > diagnosticLimit
+              ? { omitted_record_count: backupIndex.records.length - diagnosticLimit }
+              : {}),
+            next_actions: backupIndex.next_actions,
+          },
+          temp_files: tempFiles,
+        };
+      } else {
+        result.diagnosis = {
+          read_only: true,
+          temp_files: tempFiles,
+        };
+      }
     }
     return result;
   }
@@ -222,6 +277,7 @@ async function preflight(selection) {
       read_only: true,
       execution_recovery: await auditExecutionRecovery(validation.manifest, manifestPath, { scopeId }),
       backup_index: await explainBackupIndex(validation.manifest, manifestPath),
+      temp_files: await inspectTempFiles(selection.projectRoot),
     };
   }
 
@@ -366,6 +422,19 @@ function outputText(result, selection) {
       );
     } else if (recovery.status === "unavailable") {
       console.log(`Execution recovery: unavailable; ${recovery.errors.join("; ")}`);
+    }
+  }
+
+  if (result.diagnosis?.temp_files?.count > 0) {
+    const tempFiles = result.diagnosis.temp_files;
+    console.log(
+      `Non-blocking residual temp files: ${tempFiles.count} regular file${tempFiles.count === 1 ? "" : "s"} in ${tempFiles.directory}; read-only diagnostic notice`,
+    );
+    for (const file of tempFiles.paths) {
+      console.log(`- ${file}`);
+    }
+    if (tempFiles.omitted_count) {
+      console.log(`- ... ${tempFiles.omitted_count} more residual temp files; use --json for bounded structured diagnostics`);
     }
   }
 
