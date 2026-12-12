@@ -22,7 +22,8 @@ function usage() {
   console.log(`Usage:
   node scripts/scaffold-report.mjs --manifest FILE --output PATH
     --body FILE --envelope FILE [--created-at TIMESTAMP]
-    [--preset STAGE --scope-id ID [--input PATH ...]] [--json]
+    [--preset STAGE --scope-id ID [--input PATH ...]]
+    [--dependency PATH ...] [--json]
 
 Create one report v2 beneath the manifest's registered reports path.
 The body supplies the human-readable report and Language coverage section.
@@ -35,20 +36,25 @@ and envelope.created_at are omitted, the CLI uses the current UTC time. Supply
 --created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
 preset supplies schema_version, stage, project language, current-scope SHA-256
 inputs, and scope_id in engine.notes. Repeat --input to select scope files;
-otherwise all are selected. envelope.inputs supplies additional non-scope inputs.
-For revise-draft with --preset intake, the body must contain every bullet label
-and level-two heading from the installed intake report template, in any order.
-Its manuscript inventory table must contain exactly the current-scope paths in
-reading order with current Unicode code-point counts and SHA-256 hashes. This
-intake mode checks scope currency and rejects --input; additional non-scope
-envelope.inputs remain accepted. The CLI validates the complete report before
-publication and refuses to overwrite any existing destination. It does not infer
-findings, coverage, parent-child links, or non-scope input versions. Argument
+otherwise all are selected. Repeat --dependency (with or without --preset) to
+hash non-scope regular files inside the project root and append them as SHA-256
+inputs; duplicate input paths are rejected. envelope.inputs supplies additional
+non-scope inputs. For revise-draft with --preset intake, the body must contain
+every bullet label and level-two heading from the installed intake report
+template, in any order. Its manuscript inventory table must contain exactly the
+current-scope paths in reading order with current Unicode code-point counts and
+SHA-256 hashes. This intake mode checks scope currency and rejects --input;
+additional non-scope envelope.inputs and --dependency inputs remain accepted.
+For findings with location.quote whose location.file matches a current-hash
+SHA-256 input, the CLI verifies the quotation against the file before
+publication. The CLI validates the complete report before publication and
+refuses to overwrite any existing destination. It does not infer findings,
+coverage, parent-child links, or unhashed non-scope input versions. Argument
 errors exit 2; validation and filesystem failures exit 1.`);
 }
 
 function options(args) {
-  const result = { json: false, inputPaths: [] };
+  const result = { json: false, inputPaths: [], dependencyPaths: [] };
   const names = {
     "--manifest": "manifest",
     "--output": "output",
@@ -58,6 +64,7 @@ function options(args) {
     "--preset": "preset",
     "--scope-id": "scopeId",
     "--input": "inputPaths",
+    "--dependency": "dependencyPaths",
   };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
@@ -66,7 +73,7 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
-      if (field === "inputPaths") result.inputPaths.push(value);
+      if (field === "inputPaths" || field === "dependencyPaths") result[field].push(value);
       else result[field] = value;
     } else {
       throw argumentError(`unknown or incomplete argument: ${argument}`);
@@ -116,6 +123,7 @@ try {
       preset: selection.preset,
       scopeId: selection.scopeId,
       inputPaths: selection.inputPaths,
+      dependencyPaths: selection.dependencyPaths,
     });
     if (selection.json) {
       console.log(JSON.stringify({ valid: true, ...result }, null, 2));

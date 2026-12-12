@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
 import { validateCoverageIndex } from "./artifacts.mjs";
+import { validateCoverageUnitDependencies } from "./coverage-index.mjs";
 import { reportFindingIdentities, validateFindingBatch } from "./findings.mjs";
 import { trackerHistoryAsReports, validateTrackerFindingHistory } from "./tracker-history.mjs";
 import { extractReportEnvelope, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
@@ -99,6 +100,8 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
 
   const checks = [];
   const reportRecords = [];
+  const reportEnvelopes = new Map();
+  const coverageUnits = [];
   const linkedReports = new Set();
   const check = (relativePath, result) => {
     checks.push({
@@ -133,6 +136,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     const result = evidenceStages.has(parsed.envelope?.stage) ? validateEvidenceReport(markdown) : parsed;
     check(relativePath, result);
     if (parsed.envelope) {
+      reportEnvelopes.set(relativePath, parsed.envelope);
       const record = { path: relativePath, envelope: parsed.envelope };
       if (identity) reportRecords.push(record);
     }
@@ -187,6 +191,9 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
           check(`${reference.path}#identity`, failure("coverage unit ID and operation must match its index reference"));
         }
         linkedReports.add(unit.source_report);
+        if (typeof unit.source_report === "string") {
+          coverageUnits.push({ path: reference.path, unit });
+        }
       }
     }
   } catch (error) {
@@ -266,6 +273,16 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   if (latestReport) linkedReports.add(latestReport.path);
   for (const relativePath of [...linkedReports].sort()) {
     if (typeof relativePath === "string") await readReport(relativePath, true);
+  }
+  const checkedUnitDependencies = new Set();
+  for (const { path: unitPath, unit } of coverageUnits) {
+    const dependencyKey = `${unitPath}\0${unit.source_report}`;
+    if (checkedUnitDependencies.has(dependencyKey)) continue;
+    checkedUnitDependencies.add(dependencyKey);
+    const envelope = reportEnvelopes.get(unit.source_report);
+    if (!envelope) continue;
+    const dependencies = validateCoverageUnitDependencies(unit, envelope);
+    if (!dependencies.valid) check(`${unitPath}#dependencies`, dependencies);
   }
 
   const history = await reportFindingIdentities(projectRoot, manifest.paths.reports);

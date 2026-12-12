@@ -57,16 +57,64 @@ async function readEntry(projectRoot, entryFile) {
   return { ...result(errors), entry };
 }
 
+export function validateCoverageUnitDependencies(unit, reportEnvelope, location = "") {
+  const errors = [];
+  const dependencies = Array.isArray(unit?.dependencies) ? unit.dependencies : [];
+  if (dependencies.length === 0) return result(errors);
+  const inputs = Array.isArray(reportEnvelope?.inputs) ? reportEnvelope.inputs : [];
+
+  for (const [index, dependency] of dependencies.entries()) {
+    if (!dependency || typeof dependency !== "object") continue;
+    const pathMatches = inputs.filter(
+      (input) => input && typeof input === "object" && input.path === dependency.path,
+    );
+    const exactMatch = pathMatches.some(
+      (input) => input.version_type === "sha256" && input.version === dependency.sha256,
+    );
+    if (exactMatch) continue;
+    const instancePath = `${location}/dependencies/${index}`;
+    const sha256Match = pathMatches.find((input) => input.version_type === "sha256");
+    if (sha256Match) {
+      errors.push({
+        instancePath,
+        keyword: "coverage-dependencies",
+        message: `coverage unit dependency SHA-256 does not match source report input: ${dependency.path} (unit=${dependency.sha256}, report=${sha256Match.version})`,
+        params: {},
+      });
+    } else if (pathMatches.length > 0) {
+      errors.push({
+        instancePath,
+        keyword: "coverage-dependencies",
+        message: `coverage unit dependency requires a sha256 entry in source report inputs: ${dependency.path} (found version_type=${pathMatches[0].version_type})`,
+        params: {},
+      });
+    } else {
+      errors.push({
+        instancePath,
+        keyword: "coverage-dependencies",
+        message: `coverage unit dependency is missing from source report inputs: ${dependency.path}`,
+        params: {},
+      });
+    }
+  }
+  return result(errors);
+}
+
 async function validateReportReference(projectRoot, manifest, relativePath, location, operation, scopeId, label) {
   const errors = [];
   if (!validateRelativePath(relativePath).valid || !relativePath.endsWith(".md") ||
       !projectReport(projectRoot, manifest, relativePath)) {
-    return [failure(location, `${label} must be Markdown beneath the registered reports path`)];
+    return {
+      errors: [failure(location, `${label} must be Markdown beneath the registered reports path`)],
+      envelope: null,
+    };
   }
+  let envelope = null;
   try {
     const reportPath = path.resolve(projectRoot, relativePath);
     if (!(await lstat(reportPath)).isFile()) throw new Error("report must be a regular file");
     const report = validateMarkdownReport(await readFile(reportPath, "utf8"));
+    envelope = report.envelope ?? null;
     errors.push(...report.errors.map((error) => ({
       ...error,
       instancePath: `${location}${error.instancePath}`,
@@ -81,7 +129,7 @@ async function validateReportReference(projectRoot, manifest, relativePath, loca
   } catch (error) {
     errors.push(failure(location, `cannot read ${label} ${relativePath}: ${error.message}`));
   }
-  return errors;
+  return { errors, envelope };
 }
 
 function projectReport(projectRoot, manifest, relativePath) {
@@ -126,7 +174,7 @@ export async function validateCoverageRegistration(projectRoot, manifest, index,
       if (unit.kind !== "local" || unit.coverage !== "full") {
         errors.push(failure(`${location}/unit_id`, "a coverage index entry composes only full local coverage units"));
       }
-      errors.push(...await validateReportReference(
+      const sourceReport = await validateReportReference(
         projectRoot,
         manifest,
         unit.source_report,
@@ -134,10 +182,14 @@ export async function validateCoverageRegistration(projectRoot, manifest, index,
         entry.operation,
         unit.scope_id,
         "coverage source report",
-      ));
+      );
+      errors.push(...sourceReport.errors);
+      if (sourceReport.envelope) {
+        errors.push(...validateCoverageUnitDependencies(unit, sourceReport.envelope, location).errors);
+      }
     }
     if (entry.synthesis_report) {
-      errors.push(...await validateReportReference(
+      const synthesisReport = await validateReportReference(
         projectRoot,
         manifest,
         entry.synthesis_report,
@@ -145,7 +197,8 @@ export async function validateCoverageRegistration(projectRoot, manifest, index,
         entry.operation,
         index.scope_id,
         "synthesis report",
-      ));
+      );
+      errors.push(...synthesisReport.errors);
     }
   }
   return result(errors);

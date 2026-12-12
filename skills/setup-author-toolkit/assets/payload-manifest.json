@@ -160,7 +160,7 @@
     },
     {
       "path": "scripts/lib/coverage-index.mjs",
-      "sha256": "5ec522715704a4e6ef3ba32afe22707cb85b3cd9548dc409e4fa0e334b7681ee"
+      "sha256": "55790fe4ebc0628a8e5177e56b3e1981d0ab2bc77cc50000c94f6bda67452c56"
     },
     {
       "path": "scripts/lib/digest.mjs",
@@ -172,7 +172,7 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "d80ca44627d2261fd4ce769eedb0c8dc1234912704d1454f568ffe8264fdc9d2"
+      "sha256": "606ad72cce40a2b779b437d771129dec5a0c325978857a40398f39e479a72edf"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
@@ -204,7 +204,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "d836e3ad6cb9037e380290ed2b2981a0f34fd78fe8ea20b0cf7a7f276f346757"
+      "sha256": "33e027dd234211bbedd20a7d70463490e21f3a11df7ff361a173344dbc294ef4"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -260,7 +260,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "7665ad1878a7cb6b70cea93c4755632ee53fe74eef04ce27fde44a38c665da95"
+      "sha256": "b28deb26e027c11135c4d940924574fd120b82cb039c7e7242297d8a8195d975"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -376,7 +376,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "b4b9fda73f86e89b1391d6139ff04da1150079288c7823d989c796ba685ab72e"
+      "sha256": "db223ba83aa640cbb22045be937ad9fdae0113e5f5b2284ce5f3d95eb607762d"
     },
     {
       "path": "scripts/set-pending.mjs",
