@@ -48,9 +48,9 @@ For each operation below, read the [opening project-operation rules](references/
 
 | Operations | Required sections in `operations.md` |
 |---|---|
-| `next-finding-id` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Finding records and audit runs](references/operations.md#finding-records-and-audit-runs) |
-| `record-findings` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Shared scope and evidence](references/operations.md#shared-scope-and-evidence); [Finding records and audit runs](references/operations.md#finding-records-and-audit-runs) |
-| `decide` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Finding records and audit runs](references/operations.md#finding-records-and-audit-runs); [Review brief](references/operations.md#review-brief) |
+| `next-finding-id` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Finding allocation and ingestion](references/operations.md#finding-allocation-and-ingestion) |
+| `record-findings` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Shared scope and evidence](references/operations.md#shared-scope-and-evidence); [Finding allocation and ingestion](references/operations.md#finding-allocation-and-ingestion) |
+| `decide` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Recording finding decisions](references/operations.md#recording-finding-decisions); [Review brief](references/operations.md#review-brief) |
 | `intake-inventory` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Intake inventory](references/operations.md#intake-inventory) |
 | `scaffold-report` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Shared scope and evidence](references/operations.md#shared-scope-and-evidence); [Scaffold report](references/operations.md#scaffold-report) |
 | `coverage-index` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Shared scope and evidence](references/operations.md#shared-scope-and-evidence); [Coverage index](references/operations.md#coverage-index) |
