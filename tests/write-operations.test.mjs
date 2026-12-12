@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -1182,5 +1182,80 @@ test("complete-write --cleanup-inputs preserves tmp inputs on failure and guards
         assert.ok(await readFile(outsideBatch, "utf8"));
       });
     }
+  });
+
+  await t.test("post-commit cleanup error does not mark commit journal interrupted", async (t) => {
+    if (process.platform === "win32" || process.getuid?.() === 0) {
+      t.skip("requires non-root POSIX directory permissions");
+      return;
+    }
+    const project = await fixture(t, { approvals: false });
+    const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+    const tracker = await readFile(trackerPath, "utf8");
+    await writeFile(
+      trackerPath,
+      tracker.replace(
+        approvalTable,
+        `${approvalTable}\n| CREATE-001 | edit | creation-commit | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Cleanup error check. | ${timestamp} |`,
+      ),
+    );
+    const tmpDir = path.join(project.projectRoot, ".author-toolkit", ".tmp");
+    await mkdir(tmpDir, { recursive: true });
+    t.after(() => chmod(tmpDir, 0o755).catch(() => {}));
+    const tmpBatchRel = ".author-toolkit/.tmp/readonly-batch.json";
+    await writeFile(path.join(project.projectRoot, tmpBatchRel), JSON.stringify({
+      files: [{
+        path: "manuscript/chapter-01.md",
+        action: "modify",
+        input_sha256: project.inputHash,
+        output_sha256: project.outputHash,
+        content: project.output,
+      }],
+    }));
+    const backupRes = run([
+      "record-backup", "--manifest", project.manifestPath, "--operation", "creation-commit",
+      "--scope-id", scopeId, "--approval-id", "CREATE-001", "--batch", tmpBatchRel,
+      "--recorded-at", timestamp,
+    ]);
+    assert.equal(backupRes.status, 0, backupRes.stderr);
+    const backupId = JSON.parse(backupRes.stdout).backup_id;
+
+    const commitPath = path.join(project.projectRoot, ".author-toolkit/creation/batches/commit-ro.json");
+    await mkdir(path.dirname(commitPath), { recursive: true });
+    await writeFile(commitPath, JSON.stringify({
+      schema_version: "1.0.0",
+      batch_id: "batch-ro",
+      commit_id: "commit-ro",
+      status: "in_progress",
+      scope_before_id: scopeId,
+      scope_after_id: "scope-after",
+      files: [{
+        path: "manuscript/chapter-01.md",
+        action: "modify",
+        input_sha256: project.inputHash,
+        output_sha256: project.outputHash,
+        backup_id: backupId,
+        status: "pending",
+      }],
+      created_at: timestamp,
+      updated_at: timestamp,
+    }));
+
+    await chmod(tmpDir, 0o555);
+    const result = run([
+      "complete-write", "--manifest", project.manifestPath, "--operation", "creation-commit",
+      "--scope-id", scopeId, "--approval-id", "CREATE-001", "--batch", tmpBatchRel,
+      "--commit", commitPath, "--recorded-at", timestamp, "--cleanup-inputs",
+    ]);
+    await chmod(tmpDir, 0o755);
+
+    assert.equal(result.status, 1, result.stdout);
+    assert.doesNotMatch(result.stderr, /interrupted/);
+    const journal = JSON.parse(await readFile(commitPath, "utf8"));
+    assert.equal(journal.status, "in_progress");
+    assert.equal(journal.files[0].status, "verified");
+    assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), project.output);
+    const index = JSON.parse(await readFile(path.join(project.projectRoot, project.manifest.paths.backups, "index.json"), "utf8"));
+    assert.equal(index.executions.length, 1);
   });
 });

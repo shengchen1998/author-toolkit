@@ -653,6 +653,7 @@ export async function completeWrite(manifestPath, selection) {
   await validateNewReceipt(project, index, receiptFromEvidence({ evidence, source: evidenceSource }, selection.recordedAt));
   let publicationStarted = false;
   let receiptStarted = false;
+  let published;
   try {
     for (const [index, file] of (resumed ? [] : selection.files).entries()) {
       publicationStarted = true;
@@ -685,16 +686,12 @@ export async function completeWrite(manifestPath, selection) {
     await writeJsonAtomic(indexPath, index);
     if (commit?.journal.status === "interrupted") await updateCommitJournal(commit, selection, "in_progress");
     const after = await inspectExecutionReceipts(project.manifest, manifestPath);
-    const cleanedInputs = selection.cleanupInputs
-      ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
-      : [];
-    return {
+    published = {
       evidence_path: saved.saved.source.path,
       receipt: savedReceipt,
       commit_journal: commit?.relative ?? null,
       already_recorded: false,
       unverified_count: after.summary.unverified_count,
-      cleaned_inputs: cleanedInputs,
     };
   } catch (error) {
     if (publicationStarted) {
@@ -706,4 +703,11 @@ export async function completeWrite(manifestPath, selection) {
     }
     throw error;
   }
+  const cleanedInputs = selection.cleanupInputs
+    ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
+    : [];
+  return {
+    ...published,
+    cleaned_inputs: cleanedInputs,
+  };
 }

@@ -40,6 +40,7 @@ export function scaffoldReport({ body, envelope, createdAt }) {
     envelope.report_id === undefined &&
     typeof envelope.stage === "string" &&
     REPORT_STAGES.includes(envelope.stage) &&
+    typeof resolvedCreatedAt === "string" &&
     Number.isFinite(Date.parse(resolvedCreatedAt))
       ? `${envelope.stage.toUpperCase()}-${formatCompactUtcTimestamp(resolvedCreatedAt).replaceAll("-", "")}`
       : undefined;

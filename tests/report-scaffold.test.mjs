@@ -1333,6 +1333,14 @@ test("scaffold auto-generates report_id when omitted and preserves explicit repo
     );
   }
 
+  assert.throws(
+    () => scaffoldReport({
+      body: "# Intake\n\n## Language coverage\n\nfull",
+      envelope: { ...source, stage: "intake", created_at: 1734000000000 },
+    }),
+    /report validation failed.*report_id.*\/created_at/,
+  );
+
   const values = await fixture(t);
   const presetSource = clone(values.source);
   for (const field of ["schema_version", "stage", "created_at", "language", "inputs", "findings", "report_id"]) {
