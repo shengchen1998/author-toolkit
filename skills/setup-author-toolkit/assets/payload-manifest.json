@@ -96,7 +96,7 @@
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "5bfdcc3531737ad0850af0dbc02c2ae2967dcd9b380d5dad8710eaa4fbdad8e0"
+      "sha256": "47b5bfd15e4fc24539aea7acd278c8af8fec89752cb90faa4c960aa1ad97a188"
     },
     {
       "path": "assets/setup/existing-project.md",
@@ -300,7 +300,7 @@
     },
     {
       "path": "scripts/lib/terminology.mjs",
-      "sha256": "71514b5fccf3929161105a3f20ce5c869f264bbdfbb228b0280446b103f7b3a9"
+      "sha256": "09f755efe591e878e5b417c43c8853b0adb3d981b005af5e9179de0e64b4a1ce"
     },
     {
       "path": "scripts/lib/test-hooks.mjs",
@@ -396,7 +396,7 @@
     },
     {
       "path": "scripts/terminology.mjs",
-      "sha256": "f05f80e6bdf51b9ac76a63110590124b993381ae9e5c6ca93560770c4f855a40"
+      "sha256": "e4ec5a6372df4b6b51dae882f75ff548e7fde0948b40296d3b6f6d2832188ad2"
     },
     {
       "path": "scripts/validate.mjs",

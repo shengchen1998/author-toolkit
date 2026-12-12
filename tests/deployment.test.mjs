@@ -848,6 +848,28 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.doesNotMatch(reportingTerminology.stdout, /## Operation identifiers/);
   assert.doesNotMatch(reportingTerminology.stdout, /`installation status`|`creation batch`|`execution recovery audit`|`navigation cache`/);
 
+  const reportFindingsTerminology = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "terminology.mjs"),
+      "--preset",
+      "report-findings",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(reportFindingsTerminology.status, 0, reportFindingsTerminology.stderr);
+  assert.match(reportFindingsTerminology.stdout, /^## Writing rules\n/);
+  assert.match(reportFindingsTerminology.stdout, /## Core terms\n/);
+  assert.match(reportFindingsTerminology.stdout, /`finding batch upsert`/);
+  assert.match(reportFindingsTerminology.stdout, /Report `engine\.name`/);
+  assert.doesNotMatch(reportFindingsTerminology.stdout, /## Operation identifiers/);
+  assert.doesNotMatch(
+    reportFindingsTerminology.stdout,
+    /`review job`|`fresh reader`|`reader-state`|`complete write`|`execution receipt`/,
+  );
+  assert.ok(reportFindingsTerminology.stdout.length < reportingTerminology.stdout.length * 0.5);
+
   const markdownSections = spawnSync(
     process.execPath,
     [
@@ -1003,6 +1025,7 @@ test("workflow commands resolve the installed setup CLIs", async () => {
   assert.match(operations, /node <setup-skill-root>\/scripts\/validate\.mjs --manifest/);
   assert.doesNotMatch(operations, /migrate-v3\.mjs/);
   const reporting = await readFile(path.join(canonicalReferences, "workflow-reporting.md"), "utf8");
+  assert.match(reporting, /node <setup-skill-root>\/scripts\/terminology\.mjs --preset report-findings/);
   assert.match(reporting, /node <setup-skill-root>\/scripts\/terminology\.mjs --preset reporting/);
 });
 

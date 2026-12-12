@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolveSetupRoot } from "./lib/setup-payload.mjs";
-import { readTerminology } from "./lib/terminology.mjs";
+import { TERMINOLOGY_PRESETS, readTerminology } from "./lib/terminology.mjs";
 
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
 const setupRoot = resolveSetupRoot(path.join(scriptRoot, ".."));
@@ -22,13 +22,16 @@ function usage() {
   node scripts/terminology.mjs --preset setup
   node scripts/terminology.mjs --preset setup-report
   node scripts/terminology.mjs --preset reporting
+  node scripts/terminology.mjs --preset report-findings
 
 Print selected level-two sections from the installed controlled workflow
 terminology, in document order, or select preset rows from Core terms and
 Contract values. The setup preset covers setup procedures; setup-report keeps
-only setup report interpretation and entry-routing rows. The reporting preset
-keeps complete Writing rules and report-related rows. Each section includes
-its heading and ends before the next level-two heading.
+only setup report interpretation and entry-routing rows. The report-findings
+preset keeps complete Writing rules and core rows for non-review diagnostic
+reports and finding-status updates; reporting keeps complete Writing rules and
+report-related rows. Each section includes its heading and ends before the next
+level-two heading.
 This helper writes nothing and does not inspect project state.`);
 }
 
@@ -44,7 +47,7 @@ function options(args) {
       if (!name || name.startsWith("--")) {
         throw argumentError("--preset requires a name");
       }
-      if (!["setup", "setup-report", "reporting"].includes(name)) {
+      if (!TERMINOLOGY_PRESETS.includes(name)) {
         throw argumentError(`unknown terminology preset: ${name}`);
       }
       preset = name;
