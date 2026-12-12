@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import {
+  allocateApprovalIds,
   completeWrite,
   explainBackupIndex,
   prepareApprovalRecord,
@@ -18,6 +20,7 @@ import { readJson } from "./lib/state-files.mjs";
 import { withProjectWriteLock } from "./lib/write-lock.mjs";
 
 const OPERATIONS = [
+  "next-approval-id",
   "record-approval",
   "record-backup",
   "complete-write",
@@ -28,6 +31,7 @@ const OPERATIONS = [
 
 const SINGLE_VALUE_OPTIONS = {
   "--manifest": "manifest",
+  "--count": "count",
   "--operation": "operation",
   "--scope-id": "scopeId",
   "--approval-id": "approvalId",
@@ -49,6 +53,7 @@ function argumentError(message) {
 
 function usage() {
   console.log(`Usage:
+  node scripts/writes.mjs next-approval-id PREFIX --manifest FILE [--count N]
   node scripts/writes.mjs record-approval --manifest FILE --approval-id ID
     --type TYPE --operation ID --scope-id ID --path PATH [--path PATH]...
     --reason TEXT [--status approved|deferred|cancelled|superseded]
@@ -65,25 +70,29 @@ function usage() {
   node scripts/writes.mjs reconcile-executions --manifest FILE --evidence FILE...
     [--write] [--recorded-at TIMESTAMP]
 
-record-approval validates and atomically appends one approval row to the
-tracker's Approvals table under the shared write lock, marking any named
---supersede approval rows superseded and updating only their Status and Updated
-cells. The backup batch JSON contains only a files array of path, action, and
-input_sha256. complete-write accepts either inline UTF-8 content with
-output_sha256 or, for non-delete actions, content_file instead of content with
-an optional output_sha256; delete requires null output_sha256 and content and
-rejects content_file. It publishes each file through a verified temporary
-sibling, preserves execution evidence, and appends its receipt in one
-invocation. An optional creation commit journal records written and verified
-transitions and remains in_progress for story-state and scope publication.
-Multiple files are coordinated, not one filesystem transaction. Evidence
-follows execution-evidence-schema.json. Backup refuses every new edit batch
-while any unverified approval remains. Reconciliation is a dry run unless
---write is present; rejected evidence never creates a receipt. check-index
---explain is read-only and explains backup and approval identity differences
-without selecting a historical repair or changing project state. Relative
---batch and --commit paths resolve against the manifest's project root;
-absolute paths are preserved.`);
+next-approval-id is read-only (without acquiring the write lock) and allocates
+consecutive unused approval IDs for an uppercase PREFIX from the tracker's
+Approvals table. record-approval validates and atomically appends one approval
+row to the tracker's Approvals table under the shared write lock, marking any
+named --supersede approval rows superseded and updating only their Status and
+Updated cells. Each backup batch file entry requires path, action, and
+input_sha256, and may also include optional publication fields (content,
+content_file, output_sha256) so one publication batch JSON can be reused for
+both record-backup and complete-write. complete-write accepts either inline
+UTF-8 content with output_sha256 or, for non-delete actions, content_file
+instead of content with an optional output_sha256; delete requires null
+output_sha256 and content and rejects content_file. It publishes each file
+through a verified temporary sibling, preserves execution evidence, and appends
+its receipt in one invocation. An optional creation commit journal records
+written and verified transitions and remains in_progress for story-state and
+scope publication. Multiple files are coordinated, not one filesystem
+transaction. Evidence follows execution-evidence-schema.json. Backup refuses
+every new edit batch while any unverified approval remains. Reconciliation is a
+dry run unless --write is present; rejected evidence never creates a receipt.
+check-index --explain is read-only and explains backup and approval identity
+differences without selecting a historical repair or changing project state.
+Relative --batch and --commit paths resolve against the manifest's project
+root; absolute paths are preserved.`);
 }
 
 function options(args) {
@@ -119,8 +128,40 @@ function hasApprovalOnlyFlags(selection) {
 function validateArguments(operation, selection) {
   if (!selection.manifest || !OPERATIONS.includes(operation)) {
     throw argumentError(
-      "expected record-approval, record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE",
+      "expected next-approval-id PREFIX, record-approval, record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE",
     );
+  }
+  if (operation === "next-approval-id") {
+    if (typeof selection.prefix !== "string" || !/^[A-Z][A-Z0-9]*$/.test(selection.prefix)) {
+      throw argumentError("next-approval-id requires an uppercase PREFIX");
+    }
+    if (
+      hasApprovalOnlyFlags(selection) ||
+      selection.operation !== undefined ||
+      selection.scopeId !== undefined ||
+      selection.approvalId !== undefined ||
+      selection.batch !== undefined ||
+      selection.backupId !== undefined ||
+      selection.commit !== undefined ||
+      selection.recordedAt !== undefined ||
+      selection.evidence.length > 0 ||
+      selection.write ||
+      selection.explain
+    ) {
+      throw argumentError("next-approval-id accepts only PREFIX, --manifest FILE, and optional --count N");
+    }
+    if (selection.count !== undefined) {
+      if (!/^[1-9][0-9]*$/.test(selection.count) || !Number.isSafeInteger(Number(selection.count))) {
+        throw argumentError("--count must be a positive integer");
+      }
+      selection.count = Number(selection.count);
+    } else {
+      selection.count = 1;
+    }
+    return null;
+  }
+  if (selection.count !== undefined) {
+    throw argumentError(`${operation} does not accept --count`);
   }
   if (operation === "record-approval") {
     if (
@@ -250,10 +291,24 @@ try {
     usage();
   } else {
     const operation = args.shift();
+    const prefix = operation === "next-approval-id" && args.length > 0 && !args[0].startsWith("-")
+      ? args.shift()
+      : undefined;
     const selection = options(args);
+    if (prefix !== undefined) selection.prefix = prefix;
     const preparedApproval = validateArguments(operation, selection);
     selection.manifest = path.resolve(selection.manifest);
-    if (operation === "record-approval") {
+    if (operation === "next-approval-id") {
+      const manifest = await readJson(selection.manifest);
+      if (!validateManifest(manifest).valid) {
+        throw new Error("next-approval-id requires a valid v3.1 project manifest");
+      }
+      const projectRoot = projectRootFromManifest(selection.manifest);
+      const trackerPath = path.resolve(projectRoot, manifest.paths.audit_tracker);
+      const tracker = await readFile(trackerPath, "utf8");
+      const result = allocateApprovalIds(tracker, selection.prefix, selection.count);
+      console.log(JSON.stringify(result, null, 2));
+    } else if (operation === "record-approval") {
       const manifest = await readJson(selection.manifest);
       if (!validateManifest(manifest).valid) {
         throw new Error("record-approval requires a valid v3.1 project manifest");

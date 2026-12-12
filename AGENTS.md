@@ -28,11 +28,12 @@ npm run sync:setup-runtime
 node scripts/sync-setup-runtime.mjs --check
 npm test
 npm run validate
+npm run preflight
 node --test tests/creation-manifest.test.mjs
 node --test --test-name-pattern="schema" tests/manifest.test.mjs
 ```
 
-After changing `scripts/` or any hashed asset under `skills/setup-author-toolkit/`, run `npm run sync:setup-runtime` before testing; only Node built-ins may stay external in bundled `schemas.mjs`. CI (`.github/workflows/validate.yml`) runs `npm ci`, `node scripts/sync-setup-runtime.mjs --check`, `npm test`, and `npm run validate` on Ubuntu / Node 22. No linter, formatter, or coverage threshold exists.
+After changing `scripts/` or any hashed asset under `skills/setup-author-toolkit/`, run `npm run sync:setup-runtime` before testing; only Node built-ins may stay external in bundled `schemas.mjs`. `npm run preflight` runs the full repository check sequence (`node scripts/sync-setup-runtime.mjs --check && npm test && npm run validate`). CI (`.github/workflows/validate.yml`) runs `npm ci`, `node scripts/sync-setup-runtime.mjs --check`, `npm test`, and `npm run validate` on Ubuntu / Node 22. No linter, formatter, or coverage threshold exists.
 
 ## Architecture invariants
 
@@ -52,7 +53,8 @@ Skill documents define one procedure executed directly; no host-specific tool in
 ## Data integrity and security
 
 - **Portable paths:** forward-slash project-relative paths only; reject absolute paths, `~`, URI schemes, backslashes, and `..`. Exclude the creation root from manuscript inventory.
-- **Approvals, backups, and publication:** manuscript edits require explicit current approval (`record-approval`) for the exact operation, scope, paths, actions, and input versions. Back up affected existing files (`record-backup`), rehash immediately before writing, stop on mismatch, and keep create targets absent (`input_sha256: null`). Publish approved batches via `complete-write` (verifies outputs, preserves post-write evidence, appends the linked execution receipt); keep the approval `approved` (missing receipt = unverified approval).
+- **Approvals, backups, and publication:** manuscript edits require explicit current approval (`next-approval-id` to allocate unused IDs, `record-approval` to append rows) for the exact operation, scope, paths, actions, and input versions. Back up affected existing files (`record-backup`, which accepts and ignores optional `content`, `content_file`, and `output_sha256` fields so one publication batch JSON can be reused while still rejecting unrecognized fields), rehash immediately before writing, stop on mismatch, and keep create targets absent (`input_sha256: null`). Publish approved batches via `complete-write` (verifies outputs, preserves post-write evidence, appends the linked execution receipt); keep the approval `approved` (missing receipt = unverified approval).
+- **Evidence and navigation CLI contracts:** `check --full` verifies that selected immutable evidence reports are registered in tracker `## Audit runs` when present; `check --diagnose` adds a read-only, non-blocking `temp_files` diagnostic of residual regular files under `.author-toolkit/.tmp/`. `scaffold-report` supports mutually exclusive `--output` or `--output-dir` (deriving `<YYYY-MM-DDTHHMMSSZ>_<stage>.md` beneath `paths.reports`) and `--cleanup-inputs` (success-only cleanup strictly for regular non-symlink files inside `.author-toolkit/.tmp/`). `set-pending --digest` also refreshes `PROJECT_STATE.md` in one call. `markdown-sections.mjs` reports closest-match and available-section hints on unknown `--section` names.
 - **Journals, restores, and imports:** write the creation commit journal before touching manuscript content and update it after each verified atomic file transition (not a multi-file filesystem transaction). Restores need separate approval plus a safety backup (moving created files into it before removal). Reconcile external edits via `creation-import`.
 - **History and handoffs:** preserve historical findings, approvals, batches, journals, backups, and reports unless explicit bounded retention retires validated unreferenced audit artifacts. Handoffs hold only paths, IDs, approved decision summaries, and next actions—never manuscript excerpts, Story Bible, draft baselines, reader-state, or full findings. Setup leaves Git config and `.gitignore` untouched.
 
