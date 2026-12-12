@@ -150,7 +150,49 @@ const presetDefinitions = {
     ],
     writingRules: true,
   },
+  "report-findings": {
+    coreTerms: [
+      "operation",
+      "current scope",
+      "target scope",
+      "current evidence",
+      "reusable evidence",
+      "stale evidence",
+      "coverage unit",
+      "full local coverage unit",
+      "coverage index",
+      "synthesis",
+      "operation coverage",
+      "language coverage",
+      "subcheck",
+      "finding",
+      "finding ID allocation",
+      "finding batch upsert",
+      "audit run",
+      "author decision",
+      "author decision loop",
+      "input version",
+      "skill version",
+      "immutable report",
+      "report scaffold",
+      "report stage",
+    ],
+    contractValues: [
+      "Scope `status`",
+      "Finding tracker `Status`",
+      "Coverage `coverage` and `synthesis_coverage`",
+      "Coverage unit `kind`",
+      "Creation context `version_type` and report input `version_type`",
+      "Finding `severity`",
+      "Finding `location.scope`",
+      "Finding `confidence`",
+      "Report `engine.name`",
+    ],
+    writingRules: true,
+  },
 };
+
+export const TERMINOLOGY_PRESETS = Object.keys(presetDefinitions);
 
 function selectedSections(text, requested) {
   return selectMarkdownSections(text, requested, { level: 2 });
@@ -158,6 +200,9 @@ function selectedSections(text, requested) {
 
 function selectedPreset(text, name) {
   const preset = presetDefinitions[name];
+  if (!preset) {
+    throw new Error(`unknown terminology preset: ${name}`);
+  }
   const presetSections = [
     ["Core terms", preset.coreTerms.map((term) => `\`${term}\``)],
     ["Contract values", preset.contractValues],
