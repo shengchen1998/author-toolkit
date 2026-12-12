@@ -452,3 +452,292 @@ test("complete-write resumes create-only evidence interruption", async (t) => {
   assert.equal(resumed.status, 0, resumed.stderr);
   assert.equal(JSON.parse(resumed.stdout).unverified_count, 0);
 });
+
+async function contentFileFixture(t, { creation = false, withOutputHash = false } = {}) {
+  const project = await fixture(t, { approvals: false });
+  const operation = creation ? "creation-commit" : "chapter-revision";
+  const approvalId = creation ? "CREATE-001" : "EDIT-001";
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| ${approvalId} | edit | ${operation} | ${scopeId} | \`manuscript/chapter-01.md\`, \`manuscript/new.md\`, \`manuscript/chapter-02.md\` | approved | Exact content_file publication batch. | ${timestamp} |`,
+    ),
+  );
+  const { createHash } = await import("node:crypto");
+  const input2 = await readFile(path.join(project.projectRoot, "manuscript/chapter-02.md"));
+  const input2Hash = createHash("sha256").update(input2).digest("hex");
+
+  const stagingDir = path.join(project.projectRoot, ".author-toolkit/creation/staging/batch-cf");
+  await mkdir(stagingDir, { recursive: true });
+  const modifiedBytes = Buffer.from("\uFEFFRevised UTF-8 中文内容\r\nSecond line.\r\n", "utf8");
+  const createdBytes = Buffer.from("Created chapter via content_file.\n", "utf8");
+  const modifiedSource = ".author-toolkit/creation/staging/batch-cf/chapter-01.md";
+  const createdSource = ".author-toolkit/creation/staging/batch-cf/new.md";
+  await writeFile(path.join(project.projectRoot, modifiedSource), modifiedBytes);
+  await writeFile(path.join(project.projectRoot, createdSource), createdBytes);
+  const modifiedHash = createHash("sha256").update(modifiedBytes).digest("hex");
+  const createdHash = createHash("sha256").update(createdBytes).digest("hex");
+
+  const backupFiles = [
+    { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash },
+    { path: "manuscript/new.md", action: "create", input_sha256: null },
+    { path: "manuscript/chapter-02.md", action: "delete", input_sha256: input2Hash },
+  ];
+  const backupPath = path.join(project.projectRoot, "cf-backup.json");
+  await writeFile(backupPath, JSON.stringify({ files: backupFiles }));
+  const backupResult = run([
+    "record-backup", "--manifest", project.manifestPath, "--operation", operation,
+    "--scope-id", scopeId, "--approval-id", approvalId, "--batch", backupPath,
+    "--recorded-at", timestamp,
+  ]);
+  assert.equal(backupResult.status, 0, backupResult.stderr);
+  const backupId = JSON.parse(backupResult.stdout).backup_id;
+
+  const files = [
+    {
+      path: "manuscript/chapter-01.md",
+      action: "modify",
+      input_sha256: project.inputHash,
+      content_file: modifiedSource,
+      ...(withOutputHash ? { output_sha256: modifiedHash } : {}),
+    },
+    {
+      path: "manuscript/new.md",
+      action: "create",
+      input_sha256: null,
+      content_file: createdSource,
+      ...(withOutputHash ? { output_sha256: createdHash } : {}),
+    },
+    {
+      path: "manuscript/chapter-02.md",
+      action: "delete",
+      input_sha256: input2Hash,
+      output_sha256: null,
+      content: null,
+    },
+  ];
+  const batchPath = path.join(project.projectRoot, "cf-publication.json");
+  await writeFile(batchPath, `${JSON.stringify({ files }, null, 2)}\n`);
+
+  let commitPath;
+  if (creation) {
+    commitPath = path.join(project.projectRoot, ".author-toolkit/creation/batches/commit-cf.json");
+    await mkdir(path.dirname(commitPath), { recursive: true });
+    await writeFile(commitPath, JSON.stringify({
+      schema_version: "1.0.0",
+      batch_id: "batch-cf",
+      commit_id: "commit-cf",
+      status: "in_progress",
+      scope_before_id: scopeId,
+      scope_after_id: "scope-after",
+      files: [
+        { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash, output_sha256: modifiedHash, backup_id: backupId, status: "pending" },
+        { path: "manuscript/new.md", action: "create", input_sha256: null, output_sha256: createdHash, backup_id: null, status: "pending" },
+        { path: "manuscript/chapter-02.md", action: "delete", input_sha256: input2Hash, output_sha256: null, backup_id: backupId, status: "pending" },
+      ],
+      created_at: timestamp,
+      updated_at: timestamp,
+    }));
+  }
+
+  return {
+    ...project,
+    operation,
+    approvalId,
+    files,
+    batchPath,
+    backupId,
+    commitPath,
+    modifiedBytes,
+    createdBytes,
+    modifiedHash,
+    createdHash,
+    modifiedSource,
+    createdSource,
+    input2Hash,
+  };
+}
+
+test("complete-write publishes content_file entries with omitted or matching output_sha256", async (t) => {
+  for (const withOutputHash of [false, true]) {
+    await t.test(withOutputHash ? "with output_sha256" : "without output_sha256", async (t) => {
+      const project = await contentFileFixture(t, { withOutputHash });
+      const result = complete(project);
+      assert.equal(result.status, 0, result.stderr);
+      const completed = JSON.parse(result.stdout);
+      assert.equal(completed.already_recorded, false);
+      assert.equal(completed.unverified_count, 0);
+      assert.deepEqual(
+        await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md")),
+        project.modifiedBytes,
+      );
+      assert.deepEqual(
+        await readFile(path.join(project.projectRoot, "manuscript/new.md")),
+        project.createdBytes,
+      );
+      assert.equal(
+        await lstat(path.join(project.projectRoot, "manuscript/chapter-02.md")).then(() => true).catch(() => false),
+        false,
+      );
+      const evidence = JSON.parse(await readFile(path.join(project.projectRoot, completed.evidence_path), "utf8"));
+      assert.deepEqual(evidence.files, [
+        { path: "manuscript/chapter-01.md", action: "modify", input_sha256: project.inputHash, output_sha256: project.modifiedHash },
+        { path: "manuscript/new.md", action: "create", input_sha256: null, output_sha256: project.createdHash },
+        { path: "manuscript/chapter-02.md", action: "delete", input_sha256: project.input2Hash, output_sha256: null },
+      ]);
+      const repeated = complete(project);
+      assert.equal(repeated.status, 0, repeated.stderr);
+      assert.equal(JSON.parse(repeated.stdout).already_recorded, true);
+    });
+  }
+});
+
+test("complete-write rejects invalid content_file arguments with exit 2 before publication", async (t) => {
+  const cases = [
+    ["both content and content_file", (files, p) => { files[0].content = "inline"; files[0].output_sha256 = p.modifiedHash; }],
+    ["content_file on delete", (files, p) => { files[2].content_file = p.modifiedSource; }],
+    ["neither content nor content_file", (files) => { delete files[0].content_file; }],
+    ["content_file equals target path", (files) => { files[0].content_file = "manuscript/chapter-01.md"; }],
+    ["content_file normalized equals target path", (files) => { files[0].content_file = "./manuscript/chapter-01.md"; }],
+    ["content_file escapes via ..", (files) => { files[0].content_file = "../outside.md"; }],
+    ["content_file absolute path", (files) => { files[0].content_file = "/tmp/outside.md"; }],
+    ["invalid output_sha256 format", (files) => { files[0].output_sha256 = "not-a-sha256"; }],
+    ["null output_sha256 with content_file", (files) => { files[0].output_sha256 = null; }],
+    ["extra unknown field", (files) => { files[0].extra = true; }],
+  ];
+  for (const [name, mutate] of cases) {
+    await t.test(name, async (t) => {
+      const project = await contentFileFixture(t);
+      const indexPath = path.join(project.projectRoot, project.manifest.paths.backups, "index.json");
+      const indexBefore = await readFile(indexPath, "utf8");
+      const chapterBefore = await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8");
+      const batch = JSON.parse(await readFile(project.batchPath, "utf8"));
+      mutate(batch.files, project);
+      await writeFile(project.batchPath, JSON.stringify(batch));
+      const result = complete(project);
+      assert.equal(result.status, 2, `${name}: status=${result.status} stderr=${result.stderr}`);
+      assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), chapterBefore);
+      assert.equal(await readFile(indexPath, "utf8"), indexBefore);
+      assert.equal(await lstat(path.join(project.projectRoot, "manuscript/new.md")).then(() => true).catch(() => false), false);
+    });
+  }
+});
+
+test("complete-write rejects content_file hash mismatch, symlink, escape, directory, missing, and invalid UTF-8", async (t) => {
+  const cases = [
+    ["hash mismatch", async (project, batch) => {
+      batch.files[0].output_sha256 = "0".repeat(64);
+    }, /output content does not match its hash/],
+    ["missing file", async (project, batch) => {
+      batch.files[0].content_file = ".author-toolkit/creation/staging/batch-cf/missing.md";
+    }, /content_file does not exist/],
+    ["directory", async (project, batch) => {
+      batch.files[0].content_file = ".author-toolkit/creation/staging/batch-cf";
+    }, /content_file must be a regular file/],
+    ["symlink inside project", async (project, batch) => {
+      const linkPath = path.join(project.projectRoot, ".author-toolkit/creation/staging/batch-cf/link.md");
+      await symlink(path.join(project.projectRoot, project.modifiedSource), linkPath);
+      batch.files[0].content_file = ".author-toolkit/creation/staging/batch-cf/link.md";
+    }, /content_file must be a regular file/],
+    ["symlinked parent escaping project root", async (project, batch) => {
+      const outsideDir = path.join(project.projectRoot, "..", "outside-content");
+      await mkdir(outsideDir, { recursive: true });
+      await writeFile(path.join(outsideDir, "secret.md"), "Outside content.\n");
+      await symlink(outsideDir, path.join(project.projectRoot, ".author-toolkit/creation/staging/escape-dir"));
+      batch.files[0].content_file = ".author-toolkit/creation/staging/escape-dir/secret.md";
+    }, /content_file escapes the project root/],
+    ["invalid UTF-8 bytes", async (project, batch) => {
+      const badPath = ".author-toolkit/creation/staging/batch-cf/bad-utf8.md";
+      await writeFile(path.join(project.projectRoot, badPath), Buffer.from([0xff, 0xfe, 0x80, 0x0a]));
+      batch.files[0].content_file = badPath;
+    }, /content_file is not valid UTF-8/],
+  ];
+  for (const [name, setup, pattern] of cases) {
+    await t.test(name, async (t) => {
+      const project = await contentFileFixture(t);
+      const indexPath = path.join(project.projectRoot, project.manifest.paths.backups, "index.json");
+      const indexBefore = await readFile(indexPath, "utf8");
+      const chapterBefore = await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8");
+      const batch = JSON.parse(await readFile(project.batchPath, "utf8"));
+      await setup(project, batch);
+      await writeFile(project.batchPath, JSON.stringify(batch));
+      const result = complete(project);
+      assert.equal(result.status, 1, `${name}: status=${result.status} stderr=${result.stderr}`);
+      assert.match(result.stderr, pattern);
+      assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), chapterBefore);
+      assert.equal(await readFile(indexPath, "utf8"), indexBefore);
+      assert.equal(await lstat(path.join(project.projectRoot, "manuscript/new.md")).then(() => true).catch(() => false), false);
+    });
+  }
+});
+
+test("complete-write with content_file enforces creation commit journal hashes and resumes interruptions", async (t) => {
+  await t.test("journal mismatch stops before publication", async (t) => {
+    const project = await contentFileFixture(t, { creation: true });
+    const journal = JSON.parse(await readFile(project.commitPath, "utf8"));
+    journal.files[0].output_sha256 = "0".repeat(64);
+    await writeFile(project.commitPath, JSON.stringify(journal));
+    const chapterBefore = await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8");
+    const result = complete(project);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /commit journal entry does not match/);
+    assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), chapterBefore);
+  });
+
+  for (const failure of ["complete-write-evidence", "complete-write-index"]) {
+    await t.test(`resumes ${failure} with content_file`, async (t) => {
+      const project = await contentFileFixture(t, { creation: true });
+      const interrupted = completeWithFailure(project, failure);
+      assert.equal(interrupted.status, 1);
+      assert.match(interrupted.stderr, /interrupted/);
+      const resumed = complete(project);
+      assert.equal(resumed.status, 0, resumed.stderr);
+      assert.equal(JSON.parse(resumed.stdout).unverified_count, 0);
+      const journal = JSON.parse(await readFile(project.commitPath, "utf8"));
+      assert.equal(journal.status, "in_progress");
+      assert.ok(journal.files.every((file) => file.status === "verified"));
+      const repeated = complete(project);
+      assert.equal(repeated.status, 0, repeated.stderr);
+      assert.equal(JSON.parse(repeated.stdout).already_recorded, true);
+    });
+  }
+});
+
+test("complete-write supports content_file for reorder actions", async (t) => {
+  const project = await fixture(t, { approvals: false });
+  const trackerPath = path.join(project.projectRoot, project.manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  await writeFile(
+    trackerPath,
+    tracker.replace(
+      approvalTable,
+      `${approvalTable}\n| EDIT-001 | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Exact reorder batch. | ${timestamp} |`,
+    ),
+  );
+  const sourceRel = ".author-toolkit/.tmp/reordered-ch1.md";
+  await mkdir(path.join(project.projectRoot, ".author-toolkit/.tmp"), { recursive: true });
+  const reorderedText = "Reordered chapter content.\n";
+  await writeFile(path.join(project.projectRoot, sourceRel), reorderedText, "utf8");
+  const backupPath = path.join(project.projectRoot, "reorder-backup.json");
+  await writeFile(backupPath, JSON.stringify({
+    files: [{ path: "manuscript/chapter-01.md", action: "reorder", input_sha256: project.inputHash }],
+  }));
+  const backed = backup(project, backupPath);
+  assert.equal(backed.status, 0, backed.stderr);
+
+  const batchPath = path.join(project.projectRoot, "reorder-pub.json");
+  await writeFile(batchPath, JSON.stringify({
+    files: [{ path: "manuscript/chapter-01.md", action: "reorder", input_sha256: project.inputHash, content_file: sourceRel }],
+  }));
+  const completed = run([
+    "complete-write", "--manifest", project.manifestPath,
+    "--operation", "chapter-revision", "--scope-id", scopeId,
+    "--approval-id", "EDIT-001", "--batch", batchPath, "--recorded-at", timestamp,
+  ]);
+  assert.equal(completed.status, 0, completed.stderr);
+  assert.equal(JSON.parse(completed.stdout).unverified_count, 0);
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), reorderedText);
+});

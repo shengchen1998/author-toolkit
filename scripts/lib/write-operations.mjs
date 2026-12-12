@@ -62,10 +62,75 @@ function requireApproval(project, selection, gate = false) {
 function validateBatchFiles(files, { publication = false } = {}) {
   const paths = new Set();
   for (const file of files) {
-    const fields = Object.keys(file ?? {}).sort().join(",");
-    const expectedFields = publication ? "action,content,input_sha256,output_sha256,path" : "action,input_sha256,path";
-    if (!file || !ACTIONS.has(file.action) || !validateRelativePath(file.path).valid || fields !== expectedFields) {
-      throw writeError(`every batch file requires only ${expectedFields.split(",").join(", ")}`, "ERR_ARGUMENT");
+    if (!file || typeof file !== "object" || Array.isArray(file)) {
+      throw writeError("every batch file entry must be an object", "ERR_ARGUMENT");
+    }
+    const fields = Object.keys(file).sort().join(",");
+    if (!ACTIONS.has(file.action) || !validateRelativePath(file.path).valid) {
+      throw writeError(
+        publication
+          ? "every publication batch file requires a valid action and portable relative path"
+          : "every batch file requires only action, input_sha256, path",
+        "ERR_ARGUMENT",
+      );
+    }
+    if (!publication) {
+      if (fields !== "action,input_sha256,path") {
+        throw writeError("every batch file requires only action, input_sha256, path", "ERR_ARGUMENT");
+      }
+    } else if (file.action === "delete") {
+      if (Object.hasOwn(file, "content_file")) {
+        throw writeError(`delete action does not accept content_file: ${file.path}`, "ERR_ARGUMENT");
+      }
+      if (fields !== "action,content,input_sha256,output_sha256,path") {
+        throw writeError(
+          "delete batch file requires only action, content, input_sha256, output_sha256, path",
+          "ERR_ARGUMENT",
+        );
+      }
+    } else {
+      const hasContent = Object.hasOwn(file, "content");
+      const hasContentFile = Object.hasOwn(file, "content_file");
+      if (hasContent && hasContentFile) {
+        throw writeError(`batch file cannot supply both content and content_file: ${file.path}`, "ERR_ARGUMENT");
+      }
+      if (!hasContent && !hasContentFile) {
+        throw writeError(`non-delete batch file requires either content or content_file: ${file.path}`, "ERR_ARGUMENT");
+      }
+      if (hasContent) {
+        if (fields !== "action,content,input_sha256,output_sha256,path") {
+          throw writeError(
+            "every publication batch file with inline content requires only action, content, input_sha256, output_sha256, path",
+            "ERR_ARGUMENT",
+          );
+        }
+      } else {
+        const allowedFields = [
+          "action,content_file,input_sha256,path",
+          "action,content_file,input_sha256,output_sha256,path",
+        ];
+        if (!allowedFields.includes(fields)) {
+          throw writeError(
+            "every publication batch file with content_file requires only action, content_file, input_sha256, path, and optional output_sha256",
+            "ERR_ARGUMENT",
+          );
+        }
+        if (typeof file.content_file !== "string" || !validateRelativePath(file.content_file).valid) {
+          throw writeError(`content_file must be a portable project-relative path: ${file.path}`, "ERR_ARGUMENT");
+        }
+        if (
+          file.content_file === file.path ||
+          path.posix.normalize(file.content_file) === path.posix.normalize(file.path)
+        ) {
+          throw writeError(`content_file must differ from target path: ${file.path}`, "ERR_ARGUMENT");
+        }
+        if (
+          Object.hasOwn(file, "output_sha256") &&
+          (typeof file.output_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(file.output_sha256))
+        ) {
+          throw writeError(`invalid output hash: ${file.path}`, "ERR_ARGUMENT");
+        }
+      }
     }
     if (paths.has(file.path)) throw writeError(`duplicate batch path: ${file.path}`, "ERR_ARGUMENT");
     paths.add(file.path);
@@ -75,15 +140,88 @@ function validateBatchFiles(files, { publication = false } = {}) {
     if (file.input_sha256 !== null && !/^[0-9a-f]{64}$/.test(file.input_sha256)) {
       throw writeError(`invalid input hash: ${file.path}`, "ERR_ARGUMENT");
     }
-    if (fields.includes("output_sha256")) {
-      if ((file.action === "delete") !== (file.output_sha256 === null && file.content === null)) {
-        throw writeError(`output content and hash do not match the file action: ${file.path}`, "ERR_ARGUMENT");
-      }
-      if (file.action !== "delete" && (typeof file.content !== "string" || sha256(file.content) !== file.output_sha256)) {
-        throw writeError(`output content does not match its hash: ${file.path}`, "ERR_ARGUMENT");
+    if (publication) {
+      if (file.action === "delete") {
+        if (file.output_sha256 !== null || file.content !== null) {
+          throw writeError(`output content and hash do not match the file action: ${file.path}`, "ERR_ARGUMENT");
+        }
+      } else if (Object.hasOwn(file, "content")) {
+        if (file.output_sha256 === null || file.content === null) {
+          throw writeError(`output content and hash do not match the file action: ${file.path}`, "ERR_ARGUMENT");
+        }
+        if (
+          typeof file.content !== "string" ||
+          typeof file.output_sha256 !== "string" ||
+          !/^[0-9a-f]{64}$/.test(file.output_sha256) ||
+          sha256(file.content) !== file.output_sha256
+        ) {
+          throw writeError(`output content does not match its hash: ${file.path}`, "ERR_ARGUMENT");
+        }
       }
     }
   }
+}
+
+async function resolvePublicationFiles(projectRoot, files) {
+  let rootReal = null;
+  const resolved = [];
+  for (const file of files) {
+    if (!Object.hasOwn(file, "content_file")) {
+      resolved.push({
+        path: file.path,
+        action: file.action,
+        input_sha256: file.input_sha256,
+        output_sha256: file.output_sha256,
+        content: file.content,
+      });
+      continue;
+    }
+    const source = path.resolve(projectRoot, file.content_file);
+    const target = path.resolve(projectRoot, file.path);
+    if (source === target) {
+      throw writeError(`content_file must differ from target path: ${file.path}`, "ERR_ARGUMENT");
+    }
+    let info;
+    try {
+      info = await lstat(source);
+    } catch (error) {
+      if (error.code === "ENOENT") {
+        throw writeError(`content_file does not exist: ${file.content_file}`);
+      }
+      throw error;
+    }
+    if (!info.isFile()) {
+      throw writeError(`content_file must be a regular file: ${file.content_file}`);
+    }
+    rootReal ??= await realpath(projectRoot);
+    const sourceReal = await realpath(source);
+    if (!sourceReal.startsWith(`${rootReal}${path.sep}`)) {
+      throw writeError(`content_file escapes the project root: ${file.content_file}`);
+    }
+    const targetReal = await realpath(target).catch(() => null);
+    if (targetReal && sourceReal === targetReal) {
+      throw writeError(`content_file resolves to target path: ${file.path}`);
+    }
+    const bytes = await readFile(source);
+    let content;
+    try {
+      content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    } catch {
+      throw writeError(`content_file is not valid UTF-8: ${file.content_file}`);
+    }
+    const computed = sha256(bytes);
+    if (file.output_sha256 !== undefined && file.output_sha256 !== computed) {
+      throw writeError(`output content does not match its hash: ${file.path}`);
+    }
+    resolved.push({
+      path: file.path,
+      action: file.action,
+      input_sha256: file.input_sha256,
+      output_sha256: computed,
+      content,
+    });
+  }
+  return resolved;
 }
 
 function backupId(selection) {
@@ -386,8 +524,10 @@ async function updateCommitJournal(commit, selection, status) {
 }
 
 export async function completeWrite(manifestPath, selection) {
-  const project = await validProject(manifestPath, { currentScope: false });
   validateBatchFiles(selection.files, { publication: true });
+  const project = await validProject(manifestPath, { currentScope: false });
+  const resolvedFiles = await resolvePublicationFiles(project.projectRoot, selection.files);
+  selection = { ...selection, files: resolvedFiles };
   requireApproval(project, selection);
   const indexPath = path.resolve(project.projectRoot, project.manifest.paths.backups, "index.json");
   const index = await readJson(indexPath);
@@ -413,7 +553,15 @@ export async function completeWrite(manifestPath, selection) {
   project.manifest = currentProject.manifest;
   project.inspection = currentProject.inspection;
   if (pending.length === 0) throw writeError(`a pending backup is required: ${selection.approvalId}`);
-  if (resumed) pending.push(...resumed.pending);
+  if (resumed) {
+    const seenIds = new Set(pending.map((backup) => backup.backup_id));
+    for (const backup of resumed.pending) {
+      if (!seenIds.has(backup.backup_id)) {
+        seenIds.add(backup.backup_id);
+        pending.push(backup);
+      }
+    }
+  }
   if (pending.filter((backup) => backup.files.some((file) => file.backup_path !== null)).length === 0 && selection.files.some((file) => file.action !== "create")) {
     throw writeError(`a pending backup is required: ${selection.approvalId}`);
   }

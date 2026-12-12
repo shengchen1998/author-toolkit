@@ -147,6 +147,10 @@
       "sha256": "21e6f48e40d794544cf5859bcb4c35f099e70bd65c767c8035b23ffd711f0460"
     },
     {
+      "path": "scripts/lib/approval-records.mjs",
+      "sha256": "7c434883189f869d71b2774ba0f65a99d264ec6ed8a795e6666fef5a38aa15ec"
+    },
+    {
       "path": "scripts/lib/artifacts.mjs",
       "sha256": "811139b7bdd7df1c851bebb60796535119139e23947ab51cc768513cae056db3"
     },
@@ -204,7 +208,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "33e027dd234211bbedd20a7d70463490e21f3a11df7ff361a173344dbc294ef4"
+      "sha256": "f69f8c9cbc8f762945597048c77fbcc549a9e3768bbb11baab583d276ee8f2a0"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -308,7 +312,7 @@
     },
     {
       "path": "scripts/lib/tracker.mjs",
-      "sha256": "0c23d4e32dd32641026b5167b1e92f31378e7a9463f5c4ec7a20ad3afba22bd5"
+      "sha256": "3461624c6690f9bed38383ac2c735a1c327f8b9aaaddff5c2d4955fb01245213"
     },
     {
       "path": "scripts/lib/write-lock.mjs",
@@ -316,7 +320,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "03ab9a55e436f9b8ad2b2b88ea0bac663ddd3d5ed5e02c54c064e5513c5b7003"
+      "sha256": "12bf6b27e49b07bb99b714d359e41b8acd8cba18c04bc478a11233919db53100"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",
@@ -400,7 +404,7 @@
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "d87a6b41d2bb7cf12eb8bac3de8ef29bb5a805251e26e4a1543e26aa5fc295d3"
+      "sha256": "6d580ad3dfeed93f4553b91711cd7fe80acc6e065d67208b8a51731ae0c30eca"
     }
   ]
 }

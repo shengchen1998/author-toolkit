@@ -144,6 +144,18 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     /findings\.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT \[--report PATH\] \[--updated-at TIMESTAMP\]/,
   );
 
+  const writesHelp = spawnSync(
+    process.execPath,
+    [...nodeArgs, path.join(installedSetup, "scripts", "writes.mjs"), "--help"],
+    { encoding: "utf8" },
+  );
+  assert.equal(writesHelp.status, 0, writesHelp.stderr);
+  assert.match(
+    writesHelp.stdout,
+    /writes\.mjs record-approval --manifest FILE --approval-id ID/,
+  );
+  assert.match(writesHelp.stdout, /content_file/);
+
   const result = spawnSync(
     process.execPath,
     [
@@ -1177,6 +1189,7 @@ test("setup branch references are included in the authoritative payload manifest
   assert.ok(paths.has("scripts/lib/terminology.mjs"));
   assert.ok(paths.has("scripts/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/markdown-sections.mjs"));
+  assert.ok(paths.has("scripts/lib/approval-records.mjs"));
 });
 
 test("setup mechanically prechecks sibling author-project dependencies before either branch", async () => {

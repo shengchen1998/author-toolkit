@@ -27,6 +27,11 @@ export {
 } from "./tracker-history.mjs";
 export { auditExecutionRecovery } from "./execution-recovery.mjs";
 export {
+  prepareApprovalRecord,
+  recordApproval,
+  recordApprovalInMarkdown,
+} from "./approval-records.mjs";
+export {
   completeWrite,
   readExecutionEvidence,
   reconcileExecutions,
@@ -76,6 +81,7 @@ export {
   TRACKER_STATUSES,
   cleanTrackerCell,
   parseApprovalsMarkdown,
+  trackerApprovalsTable,
   trackerFindingRows,
   trackerFindingsTable,
   trackerDecisions,
