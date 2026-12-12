@@ -42,7 +42,13 @@ Use the registered shared tracker as the living index. Current scope and pending
 
 Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Record only explicit author decisions with UTC timestamps and exact operation, scope, paths, and input versions. Only a current `approved` row matching the requested batch authorizes that batch. Mark an approval `superseded` when its batch changes; retain the row and create a new approval ID for the new decision. A deferred or cancelled row authorizes no write.
 
-After an explicit author decision, append one row to the `## Approvals` table in the tracker registered through `paths.audit_tracker`; there is no `record-approval` CLI. Keep the existing eight columns, and record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly, as in the example row above.
+After an explicit author decision, record it through the installed `record-approval` CLI rather than editing the tracker manually, to append one row to the `## Approvals` table in the tracker registered through `paths.audit_tracker`:
+
+```bash
+node <setup-skill-root>/scripts/writes.mjs record-approval --manifest <project-root>/.author-toolkit/project.json --approval-id <ID> --type <type> --operation <operation> --scope-id <scope-id> --path <project-relative-path> [--path <project-relative-path>...] --reason <text> [--status <approved|deferred|cancelled|superseded>] [--supersede <ID>...] [--updated-at <UTC-timestamp>]
+```
+
+`--status` defaults to `approved` and is matched case-sensitively against the four approval statuses; `--updated-at` defaults to the current UTC timestamp. Repeat `--path` for multiple portable project-relative paths (duplicates are rejected) and `--supersede` to mark existing approval rows `superseded` with the same `Updated` timestamp while leaving every other cell, row, and section byte-identical. Keep the existing eight columns, and record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly, as in the example row above. The CLI validates arguments upfront (exit 2 before reading project state), rereads the manifest and validates the complete tracker under the shared write lock, rejects duplicate approval IDs or unknown `--supersede` IDs, validates the resulting tracker, and writes it through a verified temporary sibling and atomic rename. State, validation, and filesystem failures exit 1 and leave the tracker unchanged.
 
 Format `Paths` as comma-separated code spans with commas outside the spans, escape a literal `|` as `\|`, and use one more backtick than the path's longest backtick run as the code-span delimiter. When a path starts or ends with a backtick, pad both inner edges of the code span with one space.
 
@@ -220,7 +226,7 @@ For `creation-commit`, follow [`../../write-fiction/references/creation-state.md
 
 ## Complete write
 
-After `record-backup`, place the complete approved publication batch in a project-local JSON file. Its `files` entries contain `path`, `action`, `input_sha256`, `output_sha256`, and `content`. Non-delete content is the exact UTF-8 file body; delete uses null content and output hash. Then run:
+After `record-backup`, place the complete approved publication batch in a project-local JSON file. Each `files` entry contains `path`, `action`, and `input_sha256`, plus either inline `content` with `output_sha256` or, for non-delete actions (`create`, `modify`, `reorder`), `content_file` instead of `content` with an optional `output_sha256`. Inline non-delete `content` is the exact UTF-8 file body; `content_file` names a distinct regular UTF-8 file inside the project root (not a symlink, directory, or the target path itself), whose exact bytes supply the published content and either match a supplied `output_sha256` or compute it automatically before journal comparison, publication, evidence generation, and receipt recording. Delete uses null `content` and null `output_sha256` and rejects `content_file`. Then run:
 
 ```bash
 node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>]

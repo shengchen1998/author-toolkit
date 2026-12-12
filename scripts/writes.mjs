@@ -5,14 +5,41 @@ import path from "node:path";
 import {
   completeWrite,
   explainBackupIndex,
+  prepareApprovalRecord,
   projectRootFromManifest,
   reconcileExecutions,
+  recordApproval,
   recordBackup,
   recordExecution,
   resolveProjectInput,
+  validateManifest,
 } from "./lib/index.mjs";
 import { readJson } from "./lib/state-files.mjs";
 import { withProjectWriteLock } from "./lib/write-lock.mjs";
+
+const OPERATIONS = [
+  "record-approval",
+  "record-backup",
+  "complete-write",
+  "record-execution",
+  "check-index",
+  "reconcile-executions",
+];
+
+const SINGLE_VALUE_OPTIONS = {
+  "--manifest": "manifest",
+  "--operation": "operation",
+  "--scope-id": "scopeId",
+  "--approval-id": "approvalId",
+  "--batch": "batch",
+  "--backup-id": "backupId",
+  "--recorded-at": "recordedAt",
+  "--commit": "commit",
+  "--type": "type",
+  "--reason": "reason",
+  "--status": "status",
+  "--updated-at": "updatedAt",
+};
 
 function argumentError(message) {
   const error = new Error(message);
@@ -22,6 +49,10 @@ function argumentError(message) {
 
 function usage() {
   console.log(`Usage:
+  node scripts/writes.mjs record-approval --manifest FILE --approval-id ID
+    --type TYPE --operation ID --scope-id ID --path PATH [--path PATH]...
+    --reason TEXT [--status approved|deferred|cancelled|superseded]
+    [--supersede ID]... [--updated-at TIMESTAMP]
   node scripts/writes.mjs record-backup --manifest FILE --operation ID
     --scope-id ID --approval-id ID --batch FILE [--backup-id ID]
     [--recorded-at TIMESTAMP]
@@ -34,50 +65,166 @@ function usage() {
   node scripts/writes.mjs reconcile-executions --manifest FILE --evidence FILE...
     [--write] [--recorded-at TIMESTAMP]
 
-The backup batch JSON contains only a files array of path, action, and input_sha256.
-complete-write additionally requires output_sha256 and UTF-8 content for every
-non-delete action; delete requires null output_sha256 and content. It publishes
-each file through a verified temporary sibling, preserves execution evidence,
-and appends its receipt in one invocation. An optional creation commit journal
-records written and verified transitions and remains in_progress for story-state
-and scope publication. Multiple files are coordinated, not one filesystem transaction.
-Evidence follows execution-evidence-schema.json. Backup refuses every new edit
-batch while any unverified approval remains. Reconciliation is a dry run unless
+record-approval validates and atomically appends one approval row to the
+tracker's Approvals table under the shared write lock, marking any named
+--supersede approval rows superseded and updating only their Status and Updated
+cells. The backup batch JSON contains only a files array of path, action, and
+input_sha256. complete-write accepts either inline UTF-8 content with
+output_sha256 or, for non-delete actions, content_file instead of content with
+an optional output_sha256; delete requires null output_sha256 and content and
+rejects content_file. It publishes each file through a verified temporary
+sibling, preserves execution evidence, and appends its receipt in one
+invocation. An optional creation commit journal records written and verified
+transitions and remains in_progress for story-state and scope publication.
+Multiple files are coordinated, not one filesystem transaction. Evidence
+follows execution-evidence-schema.json. Backup refuses every new edit batch
+while any unverified approval remains. Reconciliation is a dry run unless
 --write is present; rejected evidence never creates a receipt. check-index
 --explain is read-only and explains backup and approval identity differences
-without selecting a historical repair or changing project state. Relative --batch
-and --commit paths resolve against the manifest's project root; absolute paths
-are preserved.`);
+without selecting a historical repair or changing project state. Relative
+--batch and --commit paths resolve against the manifest's project root;
+absolute paths are preserved.`);
 }
 
 function options(args) {
-  const result = { evidence: [] };
+  const result = { evidence: [], paths: [], supersede: [] };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--write") result.write = true;
     else if (argument === "--explain") result.explain = true;
-    else if (["--manifest", "--operation", "--scope-id", "--approval-id", "--batch", "--backup-id", "--evidence", "--recorded-at", "--commit"].includes(argument) && args[index + 1]) {
+    else if (["--evidence", "--path", "--supersede"].includes(argument) && index + 1 < args.length) {
       const value = args[++index];
-      if (argument === "--evidence") result.evidence.push(value);
-      else result[{ "--manifest": "manifest", "--operation": "operation", "--scope-id": "scopeId", "--approval-id": "approvalId", "--batch": "batch", "--backup-id": "backupId", "--recorded-at": "recordedAt", "--commit": "commit" }[argument]] = value;
+      const key = { "--evidence": "evidence", "--path": "paths", "--supersede": "supersede" }[argument];
+      result[key].push(value);
+    } else if (Object.hasOwn(SINGLE_VALUE_OPTIONS, argument) && index + 1 < args.length) {
+      const key = SINGLE_VALUE_OPTIONS[argument];
+      if (result[key] !== undefined) throw argumentError(`Duplicate argument: ${argument}`);
+      result[key] = args[++index];
     } else throw argumentError(`Unknown or incomplete argument: ${argument}`);
   }
   return result;
 }
 
-async function execute(operation, selection) {
+function hasApprovalOnlyFlags(selection) {
+  return (
+    selection.type !== undefined ||
+    selection.paths.length > 0 ||
+    selection.reason !== undefined ||
+    selection.status !== undefined ||
+    selection.supersede.length > 0 ||
+    selection.updatedAt !== undefined
+  );
+}
+
+function validateArguments(operation, selection) {
+  if (!selection.manifest || !OPERATIONS.includes(operation)) {
+    throw argumentError(
+      "expected record-approval, record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE",
+    );
+  }
+  if (operation === "record-approval") {
+    if (
+      selection.batch !== undefined ||
+      selection.backupId !== undefined ||
+      selection.commit !== undefined ||
+      selection.evidence.length > 0 ||
+      selection.write ||
+      selection.explain ||
+      selection.recordedAt !== undefined
+    ) {
+      throw argumentError(
+        "record-approval does not accept --batch, --backup-id, --commit, --evidence, --write, --explain, or --recorded-at",
+      );
+    }
+    return prepareApprovalRecord(selection);
+  }
+  if (hasApprovalOnlyFlags(selection)) {
+    throw argumentError(`${operation} does not accept --type, --path, --reason, --status, --supersede, or --updated-at`);
+  }
   if (operation === "check-index") {
-    if (!selection.explain || Object.keys(selection).some((key) => !["manifest", "explain", "recordedAt", "evidence"].includes(key)) || selection.evidence.length > 0) {
+    if (
+      !selection.explain ||
+      selection.operation !== undefined ||
+      selection.scopeId !== undefined ||
+      selection.approvalId !== undefined ||
+      selection.batch !== undefined ||
+      selection.backupId !== undefined ||
+      selection.commit !== undefined ||
+      selection.write ||
+      selection.evidence.length > 0
+    ) {
       throw argumentError("check-index requires --explain and no write or batch-selection arguments");
     }
+    if (selection.recordedAt !== undefined && !Number.isFinite(Date.parse(selection.recordedAt))) {
+      throw argumentError("--recorded-at must be a valid timestamp");
+    }
+    return null;
+  }
+  if (selection.explain) throw argumentError(`${operation} does not accept --explain`);
+  selection.recordedAt ??= new Date().toISOString();
+  if (!Number.isFinite(Date.parse(selection.recordedAt))) {
+    throw argumentError("--recorded-at must be a valid timestamp");
+  }
+  if (operation === "record-backup") {
+    if (
+      !selection.operation ||
+      !selection.scopeId ||
+      !selection.approvalId ||
+      !selection.batch ||
+      selection.evidence.length > 0 ||
+      selection.write ||
+      selection.commit !== undefined
+    ) {
+      throw argumentError("record-backup requires operation, scope, approval, and one batch, without evidence, --commit, or --write");
+    }
+    if (selection.backupId !== undefined && !selection.backupId) {
+      throw argumentError("--backup-id requires a non-empty value");
+    }
+    return null;
+  }
+  if (operation === "complete-write") {
+    if (
+      !selection.operation ||
+      !selection.scopeId ||
+      !selection.approvalId ||
+      !selection.batch ||
+      selection.evidence.length > 0 ||
+      selection.write ||
+      selection.backupId !== undefined
+    ) {
+      throw argumentError("complete-write requires operation, scope, approval, and one publication batch");
+    }
+    if (selection.commit !== undefined && !selection.commit) {
+      throw argumentError("--commit requires a non-empty path");
+    }
+    return null;
+  }
+  if (
+    selection.evidence.length === 0 ||
+    selection.evidence.some((value) => !value) ||
+    selection.operation !== undefined ||
+    selection.scopeId !== undefined ||
+    selection.approvalId !== undefined ||
+    selection.batch !== undefined ||
+    selection.backupId !== undefined ||
+    selection.commit !== undefined
+  ) {
+    throw argumentError(`${operation} requires non-empty evidence and no batch-selection arguments`);
+  }
+  if (operation === "record-execution") {
+    if (selection.evidence.length !== 1 || selection.write) {
+      throw argumentError("record-execution requires exactly one evidence file and no --write");
+    }
+  }
+  return null;
+}
+
+async function execute(operation, selection) {
+  if (operation === "check-index") {
     const manifest = await readJson(selection.manifest);
     return explainBackupIndex(manifest, selection.manifest);
   }
-  if (selection.explain) throw argumentError(`${operation} does not accept --explain`);
   if (operation === "record-backup") {
-    if (!selection.operation || !selection.scopeId || !selection.approvalId || !selection.batch || selection.evidence.length > 0 || selection.write || selection.commit) {
-      throw argumentError("record-backup requires operation, scope, approval, and one batch, without evidence or --write");
-    }
     const batch = await readJson(path.resolve(selection.batch));
     if (!batch || !Array.isArray(batch.files) || batch.files.length === 0 || Object.keys(batch).some((key) => key !== "files")) {
       throw argumentError("batch JSON must contain only a nonempty files array");
@@ -85,20 +232,13 @@ async function execute(operation, selection) {
     return recordBackup(selection.manifest, { ...selection, files: batch.files });
   }
   if (operation === "complete-write") {
-    if (!selection.operation || !selection.scopeId || !selection.approvalId || !selection.batch || selection.evidence.length > 0 || selection.write || selection.backupId) {
-      throw argumentError("complete-write requires operation, scope, approval, and one publication batch");
-    }
     const batch = await readJson(path.resolve(selection.batch));
     if (!batch || !Array.isArray(batch.files) || batch.files.length === 0 || Object.keys(batch).some((key) => key !== "files")) {
       throw argumentError("batch JSON must contain only a nonempty files array");
     }
     return completeWrite(selection.manifest, { ...selection, files: batch.files });
   }
-  if (selection.evidence.length === 0 || selection.operation || selection.scopeId || selection.approvalId || selection.batch || selection.backupId) {
-    throw argumentError(`${operation} requires evidence and no batch-selection arguments`);
-  }
   if (operation === "record-execution") {
-    if (selection.evidence.length !== 1 || selection.write) throw argumentError("record-execution requires exactly one evidence file and no --write");
     return recordExecution(selection.manifest, { ...selection, evidence: selection.evidence[0] });
   }
   return reconcileExecutions(selection.manifest, selection);
@@ -111,21 +251,29 @@ try {
   } else {
     const operation = args.shift();
     const selection = options(args);
-    if (!selection.manifest || !["record-backup", "complete-write", "record-execution", "check-index", "reconcile-executions"].includes(operation)) {
-      throw argumentError("expected record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE");
-    }
+    const preparedApproval = validateArguments(operation, selection);
     selection.manifest = path.resolve(selection.manifest);
-    const projectRoot = projectRootFromManifest(selection.manifest);
-    for (const field of ["batch", "commit"]) {
-      if (selection[field]) selection[field] = resolveProjectInput(projectRoot, selection[field]);
+    if (operation === "record-approval") {
+      const manifest = await readJson(selection.manifest);
+      if (!validateManifest(manifest).valid) {
+        throw new Error("record-approval requires a valid v3.1 project manifest");
+      }
+      const result = await recordApproval({
+        manifest: selection.manifest,
+        ...preparedApproval,
+      }, manifest);
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      const projectRoot = projectRootFromManifest(selection.manifest);
+      for (const field of ["batch", "commit"]) {
+        if (selection[field] !== undefined) selection[field] = resolveProjectInput(projectRoot, selection[field]);
+      }
+      const result = operation === "check-index"
+        ? await execute(operation, selection)
+        : await withProjectWriteLock(selection.manifest, await readJson(selection.manifest), () => execute(operation, selection));
+      console.log(JSON.stringify(result, null, 2));
+      if (operation === "check-index" && !result.valid) process.exitCode = 1;
     }
-    selection.recordedAt ??= new Date().toISOString();
-    if (!Number.isFinite(Date.parse(selection.recordedAt))) throw argumentError("--recorded-at must be a valid timestamp");
-    const result = operation === "check-index"
-      ? await execute(operation, selection)
-      : await withProjectWriteLock(selection.manifest, await readJson(selection.manifest), () => execute(operation, selection));
-    console.log(JSON.stringify(result, null, 2));
-    if (operation === "check-index" && !result.valid) process.exitCode = 1;
   }
 } catch (error) {
   console.error(error.message);

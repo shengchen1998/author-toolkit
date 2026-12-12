@@ -820,6 +820,7 @@ test("author-project routes operations to targeted reference sections", async ()
     "review-brief",
     "set-pending",
     "record-scope",
+    "record-approval",
     "record-backup",
     "complete-write",
     "record-execution",
@@ -845,22 +846,34 @@ test("author-project routes operations to targeted reference sections", async ()
     assert.ok(completeWriteRoute.includes(`#${anchor}`), `Complete write must read #${anchor}`);
   }
 
+  const recordApprovalRoute = routes.split("\n").find((line) => line.startsWith("| `record-approval` |"));
+  assert.ok(recordApprovalRoute);
+  assert.match(recordApprovalRoute, /#paths-and-manifest-identity/);
+  assert.match(recordApprovalRoute, /#tracker-and-approvals/);
+  assert.match(project, /\| `record-approval` \|/);
+  assert.match(project, /`writes\.mjs` for approval recording, backups, manuscript publication/);
+
   const findingRecords = operations.split("## Finding records and audit runs\n")[1]?.split("\n## ")[0];
   const trackerAndApprovals = operations.split("## Tracker and approvals\n")[1]?.split("\n## ")[0];
+  const completeWriteSection = operations.split("## Complete write\n")[1]?.split("\n## ")[0];
   assert.ok(findingRecords);
   assert.ok(trackerAndApprovals);
+  assert.ok(completeWriteSection);
   assert.match(findingRecords, /next-finding-id/);
   assert.match(findingRecords, /record-findings/);
   assert.match(findingRecords, /Audit runs/);
   assert.doesNotMatch(trackerAndApprovals, /next-finding-id|record-findings|Audit runs/);
   assert.match(trackerAndApprovals, /append one row to the `## Approvals` table in the tracker registered through `paths\.audit_tracker`/);
-  assert.match(trackerAndApprovals, /there is no `record-approval` CLI/);
+  assert.doesNotMatch(trackerAndApprovals, /there is no `record-approval` CLI/);
+  assert.match(trackerAndApprovals, /writes\.mjs record-approval --manifest/);
+  assert.match(trackerAndApprovals, /--supersede/);
   assert.match(trackerAndApprovals, /record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly/);
   assert.ok(trackerAndApprovals.includes("| EDIT-001 | edit | draft-baseline | scope-001 | `draft-baseline.md` | approved | Author approved the exact baseline publication; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |"));
   assert.ok(trackerAndApprovals.includes("escape a literal `|` as `\\|`"));
   assert.match(trackerAndApprovals, /one more backtick than the path's longest backtick run/);
   assert.match(trackerAndApprovals, /When a path starts or ends with a backtick, pad both inner edges of the code span with one space\./);
   assert.match(trackerAndApprovals, /An edit approval remains `approved` after its batch runs\. Its post-write execution receipt proves completion/);
+  assert.match(completeWriteSection, /`content_file` instead of `content` with an optional `output_sha256`/);
   for (const operation of ["next-finding-id", "record-findings"]) {
     const route = routes.split("\n").find((line) => line.startsWith(`| \`${operation}\` |`));
     assert.ok(route);

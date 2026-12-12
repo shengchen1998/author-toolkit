@@ -473,7 +473,75 @@ function approvalsSection(markdown) {
       break;
     }
   }
-  return { lines: lines.slice(start, end) };
+  return { lines: lines.slice(start, end), start };
+}
+
+export function trackerApprovalsTable(markdown) {
+  const section = approvalsSection(markdown);
+  if (section.error !== undefined) {
+    return {
+      error: `expected exactly one ## Approvals heading; found ${section.error}`,
+      columns: null,
+      rows: [],
+      headerLineIndex: -1,
+      separatorLineIndex: -1,
+      insertAfterLineIndex: -1,
+    };
+  }
+
+  const tables = [];
+  for (let index = 0; index < section.lines.length - 1; index += 1) {
+    const header = splitTrackerRow(section.lines[index]);
+    const separator = splitTrackerRow(section.lines[index + 1]);
+    if (header && isSeparator(separator)) tables.push({ header, index });
+  }
+  if (tables.length !== 1) {
+    return {
+      error: `expected exactly one Approvals table; found ${tables.length}`,
+      columns: null,
+      rows: [],
+      headerLineIndex: -1,
+      separatorLineIndex: -1,
+      insertAfterLineIndex: -1,
+    };
+  }
+
+  const [{ header, index: headerIndex }] = tables;
+  const normalized = header.map(normalizeHeader);
+  const columns = Object.fromEntries(
+    APPROVAL_COLUMNS.map(([name, label]) => [name, normalized.indexOf(label)]),
+  );
+  if (
+    header.length !== APPROVAL_COLUMNS.length ||
+    Object.values(columns).some((index) => index < 0)
+  ) {
+    return {
+      error: "Approvals table requires Approval ID, Type, Operation, Scope ID, Paths, Status, Reason, and Updated columns",
+      columns: null,
+      rows: [],
+      headerLineIndex: -1,
+      separatorLineIndex: -1,
+      insertAfterLineIndex: -1,
+    };
+  }
+
+  const rows = [];
+  for (let index = headerIndex + 2; index < section.lines.length; index += 1) {
+    if (!section.lines[index].trim()) continue;
+    const row = splitTrackerRow(section.lines[index]);
+    if (!row) break;
+    rows.push({ lineIndex: section.start + index, cells: row });
+  }
+  const headerLineIndex = section.start + headerIndex;
+  const separatorLineIndex = section.start + headerIndex + 1;
+  return {
+    error: null,
+    columns,
+    rows,
+    headerLineIndex,
+    separatorLineIndex,
+    insertAfterLineIndex: rows.at(-1)?.lineIndex ?? separatorLineIndex,
+  };
 }
 
 export function parseApprovalsMarkdown(markdown) {
