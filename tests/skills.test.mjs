@@ -240,7 +240,7 @@ test("author-facing entries use host-independent skill invocation", async () => 
   }
   assert.match(setup, /current host's skill command or skill picker/);
   assert.match(setup, /Do not add a qualifier to these unqualified registered skill names/);
-  assert.match(setup, /For the parallel table read, run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --file <setup-skill-root>\/\.\.\/ask-author\/SKILL\.md --section "Author-facing commands"`; use the \*\*Need\*\* labels from the five strategy rows as their descriptions/);
+  assert.match(setup, /For the parallel table read, run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --file <setup-skill-root>\/\.\.\/ask-author\/SKILL\.md --section "Author-facing commands"`; use the \*\*Need\*\* labels from the five strategy rows as their descriptions, translating those \*\*Need\*\* labels into the author's language while preserving exact host commands and registered skill names in English\./);
   assert.match(ask, /\| Need \| Registered skill \|/);
   assert.match(instructions, /current host's skill command or skill picker/);
   assert.match(instructions, /`write-fiction`/);
@@ -524,8 +524,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(authoringContract, /`manuscript\/1\.md is the only manuscript file and has no chapter headings`/);
   assert.match(authoringContract, /to `manuscript\/1\.md has no chapter headings`/);
   assert.match(sourceFidelityContract, /place the same ID and resulting entry in the named destination table/);
-  assert.match(authoringContract, /use `—` for an interpretation drafted directly in this table rather than moved from `Observed in the text`/);
-  assert.match(authoringContract, /use `—` for an unknown drafted directly in this table rather than moved from `Observed in the text`/);
+  assert.match(authoringContract, /In both `Inferred from the text` and `Unknown or unwritten`, use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`, and use `—` for an entry drafted directly in that table rather than moved from `Observed in the text`/);
+  assert.match(authoringContract, /`—` identifies a direct interpretation—even when it cites the same manuscript passage as an observed assertion—or a newly drafted unknown/);
   assert.match(sourceFidelityContract, /same character, object, event, or timeline across all three sections/);
   assert.match(sourceFidelityContract, /apply every correction and move before presentation/);
   assert.match(sourceFidelityContract, /A summary claim does not replace the review rows/);
@@ -562,14 +562,14 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /If that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
   assert.match(freshContextPass, /Perform the same pass in the current context only when no fresh context can be obtained, and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
   assert.doesNotMatch(freshContextPass, /a read-only subagent may perform this pass/);
+  assert.match(freshContextPass, /Whenever the read-only subagent can read files directly, pass the confirmed-scope manuscript file paths rather than inlining full manuscript text and restrict it to reading only those listed manuscript paths; inline manuscript excerpts only when direct file reading is unavailable\./);
   assert.match(freshContextPass, /The independent reviewer returns only the existing per-ID review rows/);
   assert.match(freshContextPass, /one complete row for every ID/);
   assert.match(freshContextPass, /independently chosen `keep`, `revise`, or applicable move disposition/);
   assert.match(freshContextPass, /every required cell completed/);
-  assert.match(freshContextPass, /Evaluate each ID once in strict ascending order, finalizing each row before moving to the next ID/);
   assert.match(
     freshContextPass,
-    /reserve `「…」` exclusively for verbatim manuscript quotations—when mentioning non-verbatim draft wording or words absent from the manuscript \(for example, `未写` `` `自己` ``\), use backticks or plain prose without `「…」`\./,
+    /Instruct the independent reviewer to evaluate each ID once in strict ascending ID order \(finalizing each row before moving to the next ID\), apply the `「…」` verbatim-quotation rule below, and output the review rows directly\./,
   );
   assert.match(freshContextPass, /The reviewer writes to neither the manuscript nor project state/);
   assert.match(freshContextPass, /main drafting flow transfers those independent rows into the existing per-ID table/);
@@ -628,8 +628,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.doesNotMatch(template, /^### Chapter order and current turning points$/m);
   for (const paragraphStart of [
     "Record only facts directly established by the current manuscript.",
-    "Use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`; use `—` for an interpretation",
-    "Use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`; use `—` for an unknown",
+    "In both `Inferred from the text` and `Unknown or unwritten`, use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`, and use `—` for an entry drafted directly in that table",
     "Before showing the proposal, use one review row per ID",
     "For each ID, reread the cited manuscript passage",
     "After drafting the complete proposal and before showing it,",
@@ -820,6 +819,7 @@ test("author-project routes operations to targeted reference sections", async ()
   const operationNames = [
     "next-finding-id",
     "record-findings",
+    "decide",
     "scaffold-report",
     "coverage-index",
     "evidence-retention",
@@ -859,15 +859,21 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.match(project, /\| `record-approval` \|/);
   assert.match(project, /`writes\.mjs` for approval recording, backups, manuscript publication/);
 
-  const findingRecords = operations.split("## Finding records and audit runs\n")[1]?.split("\n## ")[0];
+  const findingAllocation = operations.split("## Finding allocation and ingestion\n")[1]?.split("\n## ")[0];
+  const findingDecisions = operations.split("## Recording finding decisions\n")[1]?.split("\n## ")[0];
   const trackerAndApprovals = operations.split("## Tracker and approvals\n")[1]?.split("\n## ")[0];
   const completeWriteSection = operations.split("## Complete write\n")[1]?.split("\n## ")[0];
-  assert.ok(findingRecords);
+  assert.ok(findingAllocation);
+  assert.ok(findingDecisions);
+  assert.doesNotMatch(operations, /^## Finding records and audit runs$/m);
   assert.ok(trackerAndApprovals);
   assert.ok(completeWriteSection);
-  assert.match(findingRecords, /next-finding-id/);
-  assert.match(findingRecords, /record-findings/);
-  assert.match(findingRecords, /Audit runs/);
+  assert.match(findingAllocation, /next-finding-id/);
+  assert.match(findingAllocation, /record-findings/);
+  assert.match(findingAllocation, /Audit runs/);
+  assert.doesNotMatch(findingAllocation, /findings\.mjs decide/);
+  assert.match(findingDecisions, /findings\.mjs decide/);
+  assert.doesNotMatch(findingDecisions, /next-finding-id|record-findings/);
   assert.doesNotMatch(trackerAndApprovals, /next-finding-id|record-findings|Audit runs/);
   assert.match(trackerAndApprovals, /append one row to the `## Approvals` table in the tracker registered through `paths\.audit_tracker`/);
   assert.doesNotMatch(trackerAndApprovals, /there is no `record-approval` CLI/);
@@ -880,12 +886,18 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.match(trackerAndApprovals, /When a path starts or ends with a backtick, pad both inner edges of the code span with one space\./);
   assert.match(trackerAndApprovals, /An edit approval remains `approved` after its batch runs\. Its post-write execution receipt proves completion/);
   assert.match(completeWriteSection, /`content_file` instead of `content` with an optional `output_sha256`/);
+  assert.match(completeWriteSection, /\[--verify\]/);
   for (const operation of ["next-finding-id", "record-findings"]) {
     const route = routes.split("\n").find((line) => line.startsWith(`| \`${operation}\` |`));
     assert.ok(route);
-    assert.match(route, /#finding-records-and-audit-runs/);
-    assert.doesNotMatch(route, /#tracker-and-approvals/);
+    assert.match(route, /#finding-allocation-and-ingestion/);
+    assert.doesNotMatch(route, /#tracker-and-approvals|#recording-finding-decisions/);
   }
+  const decideRoute = routes.split("\n").find((line) => line.startsWith("| `decide` |"));
+  assert.ok(decideRoute);
+  assert.match(decideRoute, /#recording-finding-decisions/);
+  assert.match(decideRoute, /#review-brief/);
+  assert.doesNotMatch(decideRoute, /#finding-allocation-and-ingestion|#tracker-and-approvals/);
 });
 
 test("setup discloses only the selected project branch", async () => {
@@ -1542,6 +1554,7 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   ].map((match) => match[1]);
   assert.match(laterRuns, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:diagnostics-cont`/);
   assert.match(laterRuns, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:diagnostics-new`/);
+  assert.match(laterRuns, /both routes already include `3\. Diagnostics`, the bounded `fiction-workshop\/SKILL\.md` extraction, and `workflow-reporting\.md` in one call\./);
   assert.match(newInvocation, /Run this single route command \(which also includes the bounded `fiction-workshop\/SKILL\.md` extraction\); its return completes this reading route without `--help`, directory listing, or heading searches:/);
   assert.match(newInvocation, /After this extraction, follow \[Both diagnostics routes\]\(#both-diagnostics-routes\)\./);
   assert.deepEqual(literalCommands(newInvocation), [
@@ -1560,21 +1573,22 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(bothRoutes, /excludes the `author-project` and `revise-fiction` entry `SKILL\.md` files/);
   assert.deepEqual(literalCommands(bothRoutes), []);
   assert.match(bothRoutes, /Both `revise-draft:diagnostics-cont` and `revise-draft:diagnostics-new` already bundle the Diagnostics editorial entry-file exception/);
-  assert.match(bothRoutes, /only the preamble and four named sections `Session Continuity`, `Editorial Personas`, `Stopping Points`, and `Finding Format` of \[fiction-workshop `SKILL\.md`\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\), not the complete entry file\), so no separate `fiction-workshop\/SKILL\.md` extraction call is needed/);
+  assert.match(bothRoutes, /only the preamble and four named sections `Session Continuity`, `Editorial Personas`, `Stopping Points`, and `Finding Format` of \[fiction-workshop `SKILL\.md`\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\), not the complete entry file\) and `<setup-skill-root>\/assets\/references\/workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
   assert.doesNotMatch(bothRoutes, /read the complete \[fiction-workshop skill\]/);
-  assert.match(bothRoutes, /complete \[developmental editing reference\]\(\.\.\/\.\.\/fiction-workshop\/references\/developmental-editing\.md\)/);
+  assert.match(bothRoutes, /Load the complete \[developmental editing reference\]\(\.\.\/\.\.\/fiction-workshop\/references\/developmental-editing\.md\) and `node <setup-skill-root>\/scripts\/terminology\.mjs --preset report-findings` in parallel/);
   assert.match(bothRoutes, /apply the current-draft scene and chapter limits above instead of its act-level, percentage-timing, or completed-ending checks/);
-  assert.match(bothRoutes, /The selected `Finding Format` section retains the callee's existing responsibility to load `<setup-skill-root>\/assets\/references\/workflow-reporting\.md` when its workflow trigger applies/);
-  assert.match(bothRoutes, /the caller does not load that reference separately/);
+  assert.match(bothRoutes, /on demand only when claiming current-draft revision convergence \(not for ordinary operation reports\)/);
   assert.doesNotMatch(bothRoutes, /Register the decided local units/);
   let previousStep = -1;
   for (const step of [
     "For diagnosis-only entry, apply [Direct entry and skips]",
     "to verify the confirmed current scope, current manuscript and baseline input hashes, and dependency state",
-    "Before finalizing operation reports or claiming current-draft revision convergence",
     "Follow the Writing a report route",
+    "allocate the complete finding-ID block through [Finding allocation and ingestion](../../author-project/references/operations.md#finding-allocation-and-ingestion)",
     "Upon completing diagnostic report publication and finding ingestion, persist the completed full local coverage units and any full-target synthesis and register them through [Coverage index](../../author-project/references/operations.md#coverage-index) without waiting for author finding decisions.",
     "Reconcile existing decisions",
+    "[Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions)",
+    "Load and apply [Current-draft revision convergence and reports](#current-draft-revision-convergence-and-reports) and [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence) on demand only when claiming current-draft revision convergence (not for ordinary operation reports).",
     "Write the session note",
     "record the resulting `awaiting_author` gate and refresh the navigation cache in one invocation",
     "then stop for the author's explicit next operation",
@@ -2151,7 +2165,7 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
   );
   assert.match(
     sourceFidelity,
-    /Instruct the independent reviewer to evaluate each ID once in ascending ID order, enclose any verbatim manuscript quotations in `「…」` rather than ASCII `"\.\.\."` or typographic `“\.\.\.”`, and output the review rows directly\./,
+    /Instruct the independent reviewer to evaluate each ID once in strict ascending ID order \(finalizing each row before moving to the next ID\), apply the `「…」` verbatim-quotation rule below, and output the review rows directly\./,
   );
   assert.match(
     sourceFidelity,
@@ -2184,7 +2198,7 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.equal(claudeLink, "AGENTS.md");
 
   const trackerAndApprovals = operations.split("## Tracker and approvals\n")[1]?.split("\n## ")[0];
-  const findingRecords = operations.split("## Finding records and audit runs\n")[1]?.split("\n## ")[0];
+  const findingAllocation = operations.split("## Finding allocation and ingestion\n")[1]?.split("\n## ")[0];
   const intakeInventory = operations.split("## Intake inventory\n")[1]?.split("\n## ")[0];
   const scaffoldReport = operations.split("## Scaffold report\n")[1]?.split("\n## ")[0];
   const coverageIndex = operations.split("## Coverage index\n")[1]?.split("\n## ")[0];
@@ -2195,7 +2209,7 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   const pendingWrites = state.split("## Pending actions and session writes\n")[1]?.split("\n## ")[0];
   const digestSection = readOperations.split("### Digest\n")[1];
   assert.ok(trackerAndApprovals);
-  assert.ok(findingRecords);
+  assert.ok(findingAllocation);
   assert.ok(intakeInventory);
   assert.ok(scaffoldReport);
   assert.ok(coverageIndex);
@@ -2206,10 +2220,10 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.ok(pendingWrites);
   assert.ok(digestSection);
 
-  assert.match(findingRecords, /findings\.mjs next-finding-id <PREFIX> --manifest/);
-  assert.doesNotMatch(findingRecords, /next-finding-id STANDARD/);
+  assert.match(findingAllocation, /findings\.mjs next-finding-id <PREFIX> --manifest/);
+  assert.doesNotMatch(findingAllocation, /next-finding-id STANDARD/);
   for (const prefix of ["`DIAG`", "`STRUCT`", "`STANDARD`"]) {
-    assert.ok(findingRecords.includes(prefix), `Missing next-finding-id prefix example: ${prefix}`);
+    assert.ok(findingAllocation.includes(prefix), `Missing next-finding-id prefix example: ${prefix}`);
   }
   assert.match(trackerAndApprovals, /writes\.mjs next-approval-id <PREFIX> --manifest <project-root>\/\.author-toolkit\/project\.json \[--count <N>\]/);
   assert.match(trackerAndApprovals, /read-only \(without acquiring the write lock\)/);
@@ -2299,7 +2313,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.ok(digestSection);
   assert.ok(pendingWrites);
 
-  assert.match(bothPublicationRoutes, /single `\.author-toolkit\/\.tmp\/` batch JSON using `content_file` \(omitting `output_sha256`, which `complete-write` computes automatically\) may be reused for both `record-backup` and `complete-write --cleanup-inputs`/);
+  assert.match(bothPublicationRoutes, /single `\.author-toolkit\/\.tmp\/` batch JSON using `content_file` \(omitting `output_sha256`, which `complete-write` computes automatically\) may be reused for both `record-backup` and `complete-write --verify --cleanup-inputs`/);
   assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*included in the default route/);
   assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
 
@@ -2351,24 +2365,94 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   }
 });
 
-test("revise-draft reading routes and installed AGENTS.md stay within deterministic context budgets", async () => {
-  const setupRoot = path.join(root, "skills", "setup-author-toolkit");
-  const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
-  const agents = await readFile(path.join(setupRoot, "assets", "AGENTS.md"), "utf8");
-  const agentsBudget = 3100;
-  assert.ok(
-    agents.length <= agentsBudget,
-    `skills/setup-author-toolkit/assets/AGENTS.md exceeded context budget: actual ${agents.length} chars > budget ${agentsBudget} chars`,
+test("skills, operations, and architecture docs stay synchronized with M74-M76 CLI, route, and skill-rule updates", async () => {
+  const [draft, draftGates, project, operations, setup, architecture] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+    readFile(path.join(root, "skills/setup-author-toolkit/SKILL.md"), "utf8"),
+    readFile(path.join(root, "docs/architecture.md"), "utf8"),
+  ]);
+
+  const firstScopeBothRoutes = draftGates.split("### Both routes\n")[1]?.split("\n## ")[0];
+  const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
+  const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+  const completeWrite = operations.split("## Complete write\n")[1]?.split("\n## ")[0];
+
+  assert.ok(firstScopeBothRoutes);
+  assert.ok(bothPublicationRoutes);
+  assert.ok(bothDiagnosticsRoutes);
+  assert.ok(completeWrite);
+
+  assert.match(
+    draft,
+    /\[Current-draft revision convergence and reports\]\(references\/stage-gates\.md#current-draft-revision-convergence-and-reports\) on demand only when claiming current-draft revision convergence \(not for ordinary operation reports\)\./,
+  );
+  assert.match(firstScopeBothRoutes, /Read `paths\.story_bible` \(when registered and present\) in the same first parallel read batch alongside the two templates\./);
+  for (const section of [firstScopeBothRoutes, bothPublicationRoutes, bothDiagnosticsRoutes]) {
+    assert.match(
+      section,
+      /finish the invocation summary with the current operation and scope, actual coverage by operation, stale evidence, artifact paths, approvals or backups, unknowns, current-draft revision convergence status and blockers, and the exact next action/i,
+    );
+  }
+  assert.match(bothPublicationRoutes, /run `complete-write --verify` with the exact approved content/);
+  assert.match(bothPublicationRoutes, /complete-write --verify --cleanup-inputs/);
+  assert.match(bothDiagnosticsRoutes, /workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
+  assert.match(bothDiagnosticsRoutes, /claiming current-draft revision convergence \/ hitting strict execution failure—not for ordinary operation reports/);
+
+  assert.match(project, /\| `next-finding-id` \|[^\n]*#finding-allocation-and-ingestion/);
+  assert.match(project, /\| `record-findings` \|[^\n]*#finding-allocation-and-ingestion/);
+  assert.match(project, /\| `decide` \|[^\n]*#recording-finding-decisions/);
+  assert.match(completeWrite, /complete-write[^\n]*\[--verify\]/);
+  assert.match(completeWrite, /Prefer `--verify` on `complete-write` \(rejected on all other `writes\.mjs` subcommands\)/);
+  assert.match(completeWrite, /attaching `verification` to JSON output and exiting 1 on failure while still printing complete JSON/);
+
+  assert.match(
+    setup,
+    /translating those \*\*Need\*\* labels into the author's language while preserving exact host commands and registered skill names in English\./,
   );
 
+  for (const token of [
+    /Optional `--verify`/,
+    /\{ valid, validation, execution_gate \}/,
+    /draft-baseline-warning/,
+    /bare path-and-line citation\(s\) without explanatory rationale or verbatim quotation/,
+    /Finding allocation and ingestion/,
+    /Recording finding decisions/,
+    /workflow-reporting\.md/,
+    /Diagnostic boundary/,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
+test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
+  const setupRoot = path.join(root, "skills", "setup-author-toolkit");
+  const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
+
+  const fileBudgets = {
+    "skills/setup-author-toolkit/assets/AGENTS.md": 3100,
+    "skills/author-project/references/operations.md": 34100,
+    "skills/setup-author-toolkit/SKILL.md": 13300,
+    "skills/revise-draft/SKILL.md": 15800,
+  };
+  for (const [relativePath, budget] of Object.entries(fileBudgets)) {
+    const content = await readFile(path.join(root, relativePath), "utf8");
+    assert.ok(
+      content.length > 0 && content.length <= budget,
+      `${relativePath} exceeded context budget: actual ${content.length} chars > budget ${budget} chars`,
+    );
+  }
+
   const routeBudgets = {
-    "revise-draft:first-scope-before": 30000,
-    "revise-draft:first-scope-after-cont": 46500,
-    "revise-draft:first-scope-after-new": 76000,
-    "revise-draft:baseline-pub-cont": 23500,
-    "revise-draft:baseline-pub-new": 51000,
-    "revise-draft:diagnostics-cont": 30000,
-    "revise-draft:diagnostics-new": 82000,
+    "revise-draft:first-scope-before": 25000,
+    "revise-draft:first-scope-after-cont": 37000,
+    "revise-draft:first-scope-after-new": 61500,
+    "revise-draft:baseline-pub-cont": 17000,
+    "revise-draft:baseline-pub-new": 41500,
+    "revise-draft:diagnostics-cont": 33500,
+    "revise-draft:diagnostics-new": 72000,
   };
   for (const [route, budget] of Object.entries(routeBudgets)) {
     const result = spawnSync(process.execPath, [markdownSections, "--route", route], {
