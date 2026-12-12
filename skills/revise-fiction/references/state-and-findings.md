@@ -16,12 +16,12 @@ Read the rows needed for the current task and their linked sections. Use bounded
 
 ## Report envelope
 
-Use `<setup-skill-root>/assets/references/report-schema-v2.json` as the authoritative envelope contract and resolve its reference to `finding-schema-v2.json`. Read both schemas before supplying a complete envelope without a preset. With a preset, the CLI applies the report envelope contract; read `finding-schema-v2.json` only when supplying findings rather than the clean-report default. Do not infer v2 from the legacy `finding-schema.json`.
+Use `<setup-skill-root>/assets/references/report-schema-v2.json` as the authoritative envelope contract and resolve its reference to `finding-schema-v2.json`. When using `scaffold-report.mjs --preset`, the CLI enforces the full report v2 and finding v2 JSON Schemas before publication, so read the full `report-schema-v2.json` / `finding-schema-v2.json` files only when omitting `--preset` or diagnosing a schema validation error. Do not infer v2 from the legacy `finding-schema.json`.
 
 Write each report beneath the registered shared `reports/` path using an operation directory and a unique UTC-stamped filename. The scaffold accepts separate inputs and produces one immutable Markdown report:
 
 - The body file supplies human-readable context and its `Language coverage` section without fenced code blocks.
-- The envelope file supplies one JSON object and the executing `skill.name`. Without a preset, it supplies the other actual report v2 fields and findings. With `--preset`, it supplies `report_id`, `audit`, actual engine details and coverage notes, optional additional non-scope `inputs`, and findings; the CLI supplies `schema_version`, `stage`, manifest `language`, recorded current-scope SHA-256 inputs, and `scope_id` in `engine.notes`. For both forms, the CLI fills `skill.version` from the executing skill's installed `SKILL.md` declaration.
+- The envelope file supplies one JSON object and the executing `skill.name`. Without a preset, it supplies the other actual report v2 fields and findings. With `--preset`, it supplies `audit`, actual engine details and coverage notes, optional `report_id`, optional additional non-scope `inputs`, and optional `findings`; the CLI supplies `schema_version`, `stage`, manifest `language`, recorded current-scope SHA-256 inputs, and `scope_id` in `engine.notes`. When `envelope.report_id` is omitted and a valid `stage` (or `--preset`) is provided, `scaffold-report.mjs` auto-generates `<STAGE_UPPER>-<YYYYMMDDTHHMMSSZ>` from the resolved UTC `created_at`. For both forms, the CLI fills `skill.version` from the executing skill's installed `SKILL.md` declaration.
 - The CLI appends exactly one fenced `json` block containing the resolved report v2 object. The published report consists of the human-readable body followed by that block.
 
 For example, a clean current-scope `intake` report with full English coverage can use these inputs:
@@ -40,7 +40,6 @@ Envelope:
 
 ```json
 {
-  "report_id": "INTAKE-20260118T000000Z",
   "audit": "intake",
   "skill": { "name": "revise-fiction" },
   "engine": {
@@ -51,6 +50,29 @@ Envelope:
   }
 }
 ```
+
+When supplying findings in `envelope.findings`, each entry follows finding v2 (`severity`: `note`, `suggestion`, or `warning`; `confidence`: `deterministic` or `judgment`; optional `exemplar`):
+
+```json
+{
+  "id": "DIAG-001",
+  "audit": "diagnostics",
+  "technique": "scene-causality",
+  "severity": "suggestion",
+  "location": {
+    "file": "manuscript/1.md",
+    "scope": "passage",
+    "line": 12,
+    "end_line": 15,
+    "quote": "Exact verbatim manuscript excerpt"
+  },
+  "issue": "Concise explanation of the textual issue.",
+  "recommendation": "Actionable editorial recommendation.",
+  "confidence": "judgment"
+}
+```
+
+`location.scope` constraints: `file` forbids `chapter`/`line`/`end_line`/`quote`; `chapter` requires `chapter` and forbids `line`/`end_line`; `line` requires `line` and forbids `end_line`; `passage` requires `quote` (with optional `line` and `end_line`, where `end_line` requires `line`).
 
 Use `author-project scaffold-report` to assemble and validate the complete report before its create-only publication. For a report over current-scope manuscript, supply `--preset <stage>` and `--scope-id <id>`; repeat `--input <path>` to select scope files or omit it to select all. The CLI supplies `findings: []` when that field is omitted for a clean report and resolves the declared skill version for every report. Adjust the example's identifiers, execution details, and coverage to the actual run. Do not hand-assemble the final envelope or manually append findings to the immutable result. The scaffold does not establish actual coverage, input currency, or synthesis dependencies.
 
@@ -213,7 +235,7 @@ In bounded projects, retain only the latest completed summary per operation afte
 
 The neutral manifest stores only the current scope and an optional shared pending action. A pending action records `operation`, `status`, `scope_id`, `reason`, `artifacts`, optional `artifact_index`, and `updated_at`; status is `in_progress`, `awaiting_author`, or `blocked`. It does not record which orchestration skill created it. Use `author-project set-pending` to retain at most eight inline artifacts and put longer complete lists in the linked pending artifact index. Legacy longer inline lists without an index remain valid.
 
-At each stop, update the manifest through `author-project`, update each tracker table for which the operation supplies an applicable record (a finding decision through `author-project` with `decide`), and write a short session note using [`author-project`'s `assets/session-note-template.md`](../../author-project/assets/session-note-template.md). A proposed scope or pending author decision alone does not create a tracker row; leave the tracker unchanged when the operation supplies no other applicable record. The manifest stores the current scope and pending action, and the session note records the stopping point. Follow `author-project`'s navigation-cache contract for cache refresh. On resume, rederive gates from current evidence rather than treating a pending action as permission to write. Read-only work may continue with an unrelated pending decision; reconcile conflicting writes first.
+At each stop, update each tracker table for which the operation supplies an applicable record (a finding decision through `author-project` with `decide`), write a short session note (`sessions/<UTC>_<operation>.md`) first using [`author-project`'s `assets/session-note-template.md`](../../author-project/assets/session-note-template.md), and then run `author-project` `set-pending` with `--digest` once so `pending_action` updates and `PROJECT_STATE.md` refreshes in one invocation (capturing the freshly written session note). A proposed scope or pending author decision alone does not create a tracker row; leave the tracker unchanged when the operation supplies no other applicable record. The manifest stores the current scope and pending action, and the session note records the stopping point. Follow `author-project`'s navigation-cache contract for standalone cache refreshes when `set-pending` is not run. On resume, rederive gates from current evidence rather than treating a pending action as permission to write. Read-only work may continue with an unrelated pending decision; reconcile conflicting writes first.
 
 Do not duplicate the manifest's current scope or pending action in the tracker or session note; follow `author-project`'s state and preservation contract for these fields.
 

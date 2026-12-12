@@ -159,6 +159,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     /writes\.mjs record-approval --manifest FILE --approval-id ID/,
   );
   assert.match(writesHelp.stdout, /content_file/);
+  assert.match(writesHelp.stdout, /--cleanup-inputs/);
 
   const scaffoldHelp = spawnSync(
     process.execPath,
@@ -168,6 +169,34 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(scaffoldHelp.status, 0, scaffoldHelp.stderr);
   assert.match(scaffoldHelp.stdout, /--output-dir PATH/);
   assert.match(scaffoldHelp.stdout, /--cleanup-inputs/);
+  assert.match(scaffoldHelp.stdout, /defaults an omitted report_id to/);
+
+  const coverageHelp = spawnSync(
+    process.execPath,
+    [...nodeArgs, path.join(installedSetup, "scripts", "coverage-index.mjs"), "--help"],
+    { encoding: "utf8" },
+  );
+  assert.equal(coverageHelp.status, 0, coverageHelp.stderr);
+  assert.match(coverageHelp.stdout, /--cleanup-inputs/);
+
+  const markdownSectionsHelp = spawnSync(
+    process.execPath,
+    [...nodeArgs, path.join(installedSetup, "scripts", "markdown-sections.mjs"), "--help"],
+    { encoding: "utf8" },
+  );
+  assert.equal(markdownSectionsHelp.status, 0, markdownSectionsHelp.stderr);
+  assert.match(markdownSectionsHelp.stdout, /--route NAME/);
+  for (const route of [
+    "revise-draft:first-scope-before",
+    "revise-draft:first-scope-after-cont",
+    "revise-draft:first-scope-after-new",
+    "revise-draft:baseline-pub-cont",
+    "revise-draft:baseline-pub-new",
+    "revise-draft:diagnostics-cont",
+    "revise-draft:diagnostics-new",
+  ]) {
+    assert.ok(markdownSectionsHelp.stdout.includes(route), `missing route in installed help: ${route}`);
+  }
 
   const setPendingHelp = spawnSync(
     process.execPath,
@@ -308,6 +337,12 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     scopedManifest.current_scope.files.map((file) => file.sha256).sort(),
   );
   assert.ok(inventory.files.every((file) => Number.isSafeInteger(file.characters)));
+  assert.ok(inventory.files.every((file) =>
+    Number.isSafeInteger(file.lines) &&
+    Number.isSafeInteger(file.paragraphs) &&
+    file.quartiles &&
+    ["p25_line", "p50_line", "p75_line"].every((key) => file.quartiles[key] === null || Number.isSafeInteger(file.quartiles[key]))
+  ));
 
   const indexInspection = spawnSync(
     process.execPath,
@@ -1218,9 +1253,8 @@ test("setup uses the authoritative payload inventory and bounded doctor", async 
   assert.doesNotMatch(setup, /scripts\/doctor\.mjs --project-root <project-root>/);
   assert.match(setup, /If either installation check fails, report an incomplete toolkit installation and stop/);
   assert.match(setup, /final installation and project-state verification/);
-  assert.match(instructions, /scripts\/check\.mjs --project-root <project-root> --digest --json/);
-  assert.match(instructions, /rerun it with the same sibling arguments and `--diagnose` instead of `--digest`/);
-  assert.match(instructions, /stop at the active strategy's author gate/);
+  assert.match(instructions, /Follow the active strategy's startup check, bounded reading routes, and stable operation gates/);
+  assert.doesNotMatch(instructions, /scripts\/check\.mjs --project-root <project-root> --digest --json/);
   assert.match(operations, /at most eight operation groups/);
   assert.match(operations, /Use standalone `validate\.mjs` to diagnose a validation failure/);
   assert.match(operations, /--diagnose/);
@@ -1256,6 +1290,7 @@ test("setup branch references are included in the authoritative payload manifest
   assert.ok(paths.has("scripts/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/approval-records.mjs"));
+  assert.ok(paths.has("scripts/lib/tmp-cleanup.mjs"));
 });
 
 test("setup mechanically prechecks sibling author-project dependencies before either branch", async () => {
