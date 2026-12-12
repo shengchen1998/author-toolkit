@@ -166,19 +166,50 @@ function validateArguments(operation, selection) {
     throw argumentError("--recorded-at must be a valid timestamp");
   }
   if (operation === "record-backup") {
-    if (!selection.operation || !selection.scopeId || !selection.approvalId || !selection.batch || selection.evidence.length > 0 || selection.write || selection.commit) {
+    if (
+      !selection.operation ||
+      !selection.scopeId ||
+      !selection.approvalId ||
+      !selection.batch ||
+      selection.evidence.length > 0 ||
+      selection.write ||
+      selection.commit !== undefined
+    ) {
       throw argumentError("record-backup requires operation, scope, approval, and one batch, without evidence, --commit, or --write");
+    }
+    if (selection.backupId !== undefined && !selection.backupId) {
+      throw argumentError("--backup-id requires a non-empty value");
     }
     return null;
   }
   if (operation === "complete-write") {
-    if (!selection.operation || !selection.scopeId || !selection.approvalId || !selection.batch || selection.evidence.length > 0 || selection.write || selection.backupId) {
+    if (
+      !selection.operation ||
+      !selection.scopeId ||
+      !selection.approvalId ||
+      !selection.batch ||
+      selection.evidence.length > 0 ||
+      selection.write ||
+      selection.backupId !== undefined
+    ) {
       throw argumentError("complete-write requires operation, scope, approval, and one publication batch");
+    }
+    if (selection.commit !== undefined && !selection.commit) {
+      throw argumentError("--commit requires a non-empty path");
     }
     return null;
   }
-  if (selection.evidence.length === 0 || selection.operation || selection.scopeId || selection.approvalId || selection.batch || selection.backupId || selection.commit) {
-    throw argumentError(`${operation} requires evidence and no batch-selection arguments`);
+  if (
+    selection.evidence.length === 0 ||
+    selection.evidence.some((value) => !value) ||
+    selection.operation !== undefined ||
+    selection.scopeId !== undefined ||
+    selection.approvalId !== undefined ||
+    selection.batch !== undefined ||
+    selection.backupId !== undefined ||
+    selection.commit !== undefined
+  ) {
+    throw argumentError(`${operation} requires non-empty evidence and no batch-selection arguments`);
   }
   if (operation === "record-execution") {
     if (selection.evidence.length !== 1 || selection.write) {
@@ -235,7 +266,7 @@ try {
     } else {
       const projectRoot = projectRootFromManifest(selection.manifest);
       for (const field of ["batch", "commit"]) {
-        if (selection[field]) selection[field] = resolveProjectInput(projectRoot, selection[field]);
+        if (selection[field] !== undefined) selection[field] = resolveProjectInput(projectRoot, selection[field]);
       }
       const result = operation === "check-index"
         ? await execute(operation, selection)

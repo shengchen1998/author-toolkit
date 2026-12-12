@@ -741,3 +741,54 @@ test("complete-write supports content_file for reorder actions", async (t) => {
   assert.equal(JSON.parse(completed.stdout).unverified_count, 0);
   assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), reorderedText);
 });
+
+test("writes CLI rejects empty-string optional and forbidden flags with exit 2 before reading project state", async (t) => {
+  const missingManifest = path.join(root, ".test-output", "nonexistent-writes-manifest.json");
+  const upfrontRejections = [
+    ["record-backup", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", "batch.json", "--commit", ""],
+    ["record-backup", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", "batch.json", "--backup-id", ""],
+    ["record-backup", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", "batch.json", "--recorded-at", ""],
+    ["complete-write", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", "batch.json", "--commit", ""],
+    ["complete-write", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", "batch.json", "--backup-id", ""],
+    ["complete-write", "--manifest", missingManifest, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", "batch.json", "--recorded-at", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--operation", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--scope-id", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--approval-id", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--batch", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--backup-id", ""],
+    ["record-execution", "--manifest", missingManifest, "--evidence", "e.json", "--commit", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--evidence", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--operation", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--scope-id", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--approval-id", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--batch", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--backup-id", ""],
+    ["reconcile-executions", "--manifest", missingManifest, "--evidence", "e.json", "--commit", ""],
+    ["check-index", "--manifest", missingManifest, "--explain", "--recorded-at", ""],
+  ];
+
+  for (const args of upfrontRejections) {
+    const result = run(args);
+    assert.equal(result.status, 2, `${args.join(" ")}: status=${result.status} stderr=${result.stderr}`);
+  }
+
+  const project = await publicationFixture(t, { creation: true });
+  const chapterBefore = await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8");
+  const indexPath = path.join(project.projectRoot, project.manifest.paths.backups, "index.json");
+  const indexBefore = await readFile(indexPath, "utf8");
+  const journalBefore = await readFile(project.commitPath, "utf8");
+
+  const emptyCommit = run([
+    "complete-write", "--manifest", project.manifestPath, "--operation", project.operation,
+    "--scope-id", scopeId, "--approval-id", project.approvalId, "--batch", project.batchPath,
+    "--commit", "", "--recorded-at", timestamp,
+  ]);
+  assert.equal(emptyCommit.status, 2, emptyCommit.stderr);
+  assert.match(emptyCommit.stderr, /--commit requires a non-empty path/);
+  assert.equal(await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8"), chapterBefore);
+  assert.equal(await readFile(indexPath, "utf8"), indexBefore);
+  assert.equal(await readFile(project.commitPath, "utf8"), journalBefore);
+  assert.equal(await lstat(path.join(project.projectRoot, "manuscript/new.md")).then(() => true).catch(() => false), false);
+});
