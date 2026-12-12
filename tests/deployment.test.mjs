@@ -152,9 +152,30 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(writesHelp.status, 0, writesHelp.stderr);
   assert.match(
     writesHelp.stdout,
+    /writes\.mjs next-approval-id PREFIX --manifest FILE \[--count N\]/,
+  );
+  assert.match(
+    writesHelp.stdout,
     /writes\.mjs record-approval --manifest FILE --approval-id ID/,
   );
   assert.match(writesHelp.stdout, /content_file/);
+
+  const scaffoldHelp = spawnSync(
+    process.execPath,
+    [...nodeArgs, path.join(installedSetup, "scripts", "scaffold-report.mjs"), "--help"],
+    { encoding: "utf8" },
+  );
+  assert.equal(scaffoldHelp.status, 0, scaffoldHelp.stderr);
+  assert.match(scaffoldHelp.stdout, /--output-dir PATH/);
+  assert.match(scaffoldHelp.stdout, /--cleanup-inputs/);
+
+  const setPendingHelp = spawnSync(
+    process.execPath,
+    [...nodeArgs, path.join(installedSetup, "scripts", "set-pending.mjs"), "--help"],
+    { encoding: "utf8" },
+  );
+  assert.equal(setPendingHelp.status, 0, setPendingHelp.stderr);
+  assert.match(setPendingHelp.stdout, /--digest/);
 
   const result = spawnSync(
     process.execPath,
@@ -663,6 +684,12 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(diagnosed.diagnosis.execution_recovery.read_only, true);
   assert.equal(diagnosed.diagnosis.execution_recovery.status, "unavailable");
   assert.equal(diagnosed.diagnosis.execution_recovery.current_draft_revision_convergence, "not_established");
+  assert.deepEqual(diagnosed.diagnosis.temp_files, {
+    read_only: true,
+    directory: ".author-toolkit/.tmp",
+    count: 0,
+    paths: [],
+  });
 
   const diagnosisText = spawnSync(
     process.execPath,
@@ -886,6 +913,22 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.match(markdownSections.stdout, /^## Record scope\n/);
   assert.match(markdownSections.stdout, /record-scope\.mjs/);
   assert.doesNotMatch(markdownSections.stdout, /## Set pending/);
+
+  const unknownSection = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "markdown-sections.mjs"),
+      "--file",
+      path.join(temporaryRoot, "author-project", "references", "operations.md"),
+      "--section",
+      "Record scopes",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(unknownSection.status, 1);
+  assert.match(unknownSection.stderr, /closest matches:.*Record scope/);
+  assert.match(unknownSection.stderr, /available sections:/);
 
   const allocation = spawnSync(
     process.execPath,

@@ -1183,6 +1183,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(state, /explicitly request batch handling/);
   assert.match(state, /Keep nonblocking unknowns labeled as unknown/);
   assert.match(state, /`pending_action\.reason`/);
+  const draftGatesPreamble = draftGates.split("\n## Operation routing\n")[0];
   const firstScopeRoute = draftGates
     .split("## First scope before confirmation\n")[1]
     ?.split("\n## ")[0];
@@ -1191,12 +1192,25 @@ test("revision strategies share one project and keep distinct evidence gates", a
     ?.split("\n## ")[0];
   const firstScopePointer = draft.match(/^   - Before scope confirmation,.+$/m)?.[0];
   const afterScopeConfirmationPointer = draft.match(/^   - After explicit scope confirmation,.+$/m)?.[0];
+  assert.ok(draftGatesPreamble);
+  assert.match(draftGatesPreamble, /Bounded multi-section reading routes in this file replace the general whole-reference rule for noncontiguous ranges/);
+  assert.match(draftGatesPreamble, /Resolve every relative reference and template path in a route from the installed `revise-draft\/references` directory containing this `stage-gates\.md`/);
+  assert.match(draftGatesPreamble, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
+  assert.match(draftGatesPreamble, /once per reference instead of heading searches and line-range calculations/);
+  assert.match(draftGatesPreamble, /Pass each named section's exact target heading text as a `--section` value/);
+  assert.match(draftGatesPreamble, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
+  assert.match(draftGatesPreamble, /omit it for `read-operations\.md`/);
+  assert.match(draftGatesPreamble, /The `operations\.md` preamble supplies the opening project-operation rules/);
+  assert.match(draftGatesPreamble, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in a later bounded reading route/);
+  assert.match(draftGatesPreamble, /Restarting `\/revise-draft` or resuming in a new session is a new invocation/);
+  assert.match(draftGatesPreamble, /This reuse does not cross invocations/);
+  assert.match(draftGatesPreamble, /does not replace the startup `check`, current project-state inspection or `PROJECT_STATE\.md` navigation, proposal, scope, or input-hash verification, or runtime CLI validation/);
   assert.match(draft, /Defer callee loading until the startup check and branch selection below identify the applicable procedure\./);
   assert.match(draft, /Then read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure explicitly excludes an entry file\./);
   assert.match(draft, /Each first-scope route is the complete callee contract for its branch and excludes callee entry `SKILL\.md` files/);
   assert.ok(afterScopeConfirmationPointer);
   assert.match(afterScopeConfirmationPointer, /After explicit scope confirmation, when the same `\/revise-draft` activation completed the before-confirmation route/);
-  assert.match(afterScopeConfirmationPointer, /\[First-scope same-invocation continuation\]\(references\/stage-gates\.md#first-scope-same-invocation-continuation\)/);
+  assert.match(afterScopeConfirmationPointer, /\[First scope same-invocation continuation\]\(references\/stage-gates\.md#first-scope-same-invocation-continuation\)/);
   assert.match(afterScopeConfirmationPointer, /The first routing tool call that reads this section is this step's completion condition/);
   assert.match(afterScopeConfirmationPointer, /send any confirmation receipt in the same turn as that call/);
   for (const [heading, anchor] of [
@@ -1222,16 +1236,12 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(resumedScopeGate, /With no new author decision and no known missing session note, present the exact recorded scope for confirmation and stop after the successful startup check/);
   assert.match(resumedScopeGate, /do not rerun `intake-inventory`, `record-scope`, `set-pending`, the session-note write, or another navigation-cache refresh/);
   assert.match(resumedScopeGate, /When the author has just confirmed that exact record in this new invocation, including after restarting `\/revise-draft` or resuming in a new session/);
-  assert.match(resumedScopeGate, /continue at \[First-scope new invocation\]\(references\/stage-gates\.md#first-scope-new-invocation\)/);
+  assert.match(resumedScopeGate, /continue at \[First scope new invocation\]\(references\/stage-gates\.md#first-scope-new-invocation\)/);
   assert.match(resumedScopeGate, /Recover an interrupted proposal from its recorded state/);
   assert.match(resumedScopeGate, /complete only the missing `set-pending`, session-note, and final cache-refresh writes instead of repeating `intake-inventory` or `record-scope`/);
   assert.match(resumedScopeGate, /Use the prior stopping evidence to identify a missing session note/);
-  assert.match(firstScopeRoute, /Before scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
-  assert.match(firstScopeRoute, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
-  assert.match(firstScopeRoute, /once per reference below instead of heading searches and line-range calculations/);
-  assert.match(firstScopeRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
-  assert.match(firstScopeRoute, /omit it for `read-operations\.md`/);
-  assert.match(firstScopeRoute, /The `operations\.md` preamble supplies the opening project-operation rules/);
+  assert.match(firstScopeRoute, /Apply the bounded reading route and same-invocation reuse rules in the preamble of this file\./);
+  assert.doesNotMatch(firstScopeRoute, /Within one invocation,|Pass each named section's exact target heading text/);
   assert.doesNotMatch(firstScopeRoute, /#2-draft-baseline/);
   const firstScopeCommands = [
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"1. Intake\"",
@@ -1245,28 +1255,22 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.deepEqual(deliveredFirstScopeCommands, firstScopeCommands);
   assert.match(firstScopeRoute, /Run these four commands in parallel; their returns complete this route without `--help`, directory listing, or heading searches:/);
   assert.match(firstScopeRoute, /Keep every extraction from these four references within the selected preambles and sections/);
-  assert.match(firstScopeRoute, /Resolve every relative reference and template path below from the installed `revise-draft\/references` directory containing this `stage-gates\.md`/);
-  assert.match(firstScopeRoute, /Pass each named section's exact target heading text as a `--section` value/);
   assert.match(firstScopeRoute, /This route is the complete pre-confirmation reading procedure/);
   assert.match(firstScopeRoute, /`author-project` and `revise-fiction` supply only the shared reference sections selected here; their entry `SKILL\.md` files and other strategies are outside this procedure/);
   assert.doesNotMatch(firstScopeRoute, /once in full/);
   assert.ok(afterScopeConfirmation);
   const sameInvocationContinuation = afterScopeConfirmation
-    .split("### First-scope same-invocation continuation\n")[1]
-    ?.split("\n### First-scope new invocation\n")[0];
+    .split("### First scope same-invocation continuation\n")[1]
+    ?.split("\n### First scope new invocation\n")[0];
   const newInvocation = afterScopeConfirmation
-    .split("### First-scope new invocation\n")[1]
+    .split("### First scope new invocation\n")[1]
     ?.split("\n### Both routes\n")[0];
   const bothRoutes = afterScopeConfirmation.split("### Both routes\n")[1];
   assert.ok(sameInvocationContinuation);
   assert.ok(newInvocation);
   assert.ok(bothRoutes);
-  assert.match(afterScopeConfirmation, /After explicit scope confirmation, use this bounded first-scope reading route instead of the general whole-reference rule for noncontiguous ranges/);
-  assert.match(afterScopeConfirmation, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
-  assert.match(afterScopeConfirmation, /once per reference below instead of heading searches and line-range calculations/);
-  assert.match(afterScopeConfirmation, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
-  assert.match(afterScopeConfirmation, /omit it for `read-operations\.md`/);
-  assert.match(afterScopeConfirmation, /Pass each named section's exact target heading text as a `--section` value/);
+  assert.match(afterScopeConfirmation, /Apply the bounded reading route and same-invocation reuse rules in the preamble of this file\./);
+  assert.doesNotMatch(afterScopeConfirmation, /Within one invocation,|Pass each named section's exact target heading text/);
   for (const section of [
     "Operation routing",
     "1. Intake",
@@ -1299,20 +1303,8 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(bothRoutes, /defer Diagnostics and unrelated operation sections to their own branches/);
   assert.match(bothRoutes, /later baseline publication and manuscript writes use their own approval and backup routes/);
   assert.doesNotMatch(afterScopeConfirmation, /once in full/);
-  for (const route of [firstScopeRoute, afterScopeConfirmation]) {
-    assert.match(route, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in either first-scope route/);
-    assert.match(route, /This reuse does not cross invocations/);
-    assert.match(route, /does not replace the startup `check`, current project-state inspection, input-hash or scope verification, or runtime CLI validation/);
-    const reuse = route.indexOf("Within one invocation,");
-    const selectionIntro = route === firstScopeRoute
-      ? "Run these four commands in parallel;"
-      : "Read exactly these selections for a new invocation,";
-    const selections = route.indexOf(selectionIntro);
-    assert.ok(reuse >= 0 && selections >= 0 && reuse < selections, "Same-invocation reuse must precede the selection list");
-  }
   assert.match(afterScopeConfirmation, /A later author-confirmation turn in the same `\/revise-draft` activation is a same-invocation continuation only when that activation completed the before-confirmation route/);
-  assert.match(afterScopeConfirmation, /restarting `\/revise-draft` or resuming in a new session is a new invocation/);
-  assert.match(afterScopeConfirmation, /Without that complete before-confirmation route in the current activation, follow \[First-scope new invocation\]\(#first-scope-new-invocation\) rather than incremental reuse/);
+  assert.match(afterScopeConfirmation, /without that complete before-confirmation route in the current activation, follow \[First scope new invocation\]\(#first-scope-new-invocation\) rather than incremental reuse/);
   const sameInvocationCommands = [
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"Operation routing\" --section \"2. Draft baseline\" --section \"Both routes\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Finding records and audit runs\" --section \"Scaffold report\"",
@@ -1327,7 +1319,8 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(sameInvocationContinuation, /After these extractions, follow \[Both routes\]\(#both-routes\): read the complete intake report and draft baseline templates, then complete the shared confirmation, reporting, validation, and stopping steps\./);
   assert.doesNotMatch(sameInvocationContinuation, /--preamble|read-operations\.md/);
   assert.doesNotMatch(sameInvocationContinuation, /\[[^\]]+\]\([^)]+\.md#/);
-  assert.match(newInvocation, /Read exactly these selections for a new invocation, using parallel calls for the four files:/);
+  assert.match(newInvocation, /Read exactly these selections for a new invocation, using parallel `markdown-sections\.mjs` calls for the four files/);
+  assert.match(newInvocation, /After these extractions, follow \[Both routes\]\(#both-routes\)\./);
 
   const postConfirmationLinks = [...newInvocation.matchAll(/\[([^\]]+)\]\(([^)]+\.md)#([a-z0-9-]+)\)/g)];
   assert.equal(postConfirmationLinks.length, 19);
@@ -1359,6 +1352,14 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(beforeScopeConfirmation, /Defer the intake-report template and all intake-report preparation, including the Report envelope, until after explicit scope confirmation/);
   assert.match(bothRoutes, /Confirm that exact unchanged record through `record-scope`/);
   assert.match(bothRoutes, /Follow the Writing a report route and Intake procedure with the complete intake report template, and publish the intake report through `scaffold-report`/);
+  assert.match(bothRoutes, /Immediately record the published intake report \(including clean reports\) through `author-project` with `record-findings` \(`findings\.mjs record-findings`\) so its Audit runs row is registered in the tracker\./);
+  assert.ok(
+    bothRoutes.indexOf("publish the intake report through `scaffold-report`") <
+      bothRoutes.indexOf("findings.mjs record-findings") &&
+      bothRoutes.indexOf("findings.mjs record-findings") <
+        bothRoutes.indexOf("persist the proposed `draft-baseline` artifact"),
+    "Both routes must record the published intake report via findings.mjs record-findings right after scaffold-report",
+  );
   assert.match(bothRoutes, /persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation/);
   assert.match(bothRoutes, /Record the baseline gate as `awaiting_author` through `set-pending` with `--operation draft-baseline`/);
   assert.match(bothRoutes, /including the baseline path in `pending_action\.artifacts`/);
@@ -1391,40 +1392,39 @@ test("revise-draft baseline publication uses bounded existing approval and write
     ?.split("\n## ")[0];
   assert.ok(publicationRoute);
   const sameInvocationContinuation = publicationRoute
-    .split("### Baseline-publication same-invocation continuation\n")[1]
-    ?.split("\n### Baseline-publication new invocation\n")[0];
+    .split("### Baseline publication same-invocation continuation\n")[1]
+    ?.split("\n### Baseline publication new invocation\n")[0];
   const newInvocation = publicationRoute
-    .split("### Baseline-publication new invocation\n")[1]
+    .split("### Baseline publication new invocation\n")[1]
     ?.split("\n### Both publication routes\n")[0];
   const bothPublicationRoutes = publicationRoute.split("### Both publication routes\n")[1];
   assert.ok(sameInvocationContinuation);
   assert.ok(newInvocation);
   assert.ok(bothPublicationRoutes);
-  assert.match(draft, /When continuing after baseline content confirmation in the same activation, a new session, or a resumed gate, follow \[Baseline publication after confirmation\]\(references\/stage-gates\.md#baseline-publication-after-confirmation\)/);
+  assert.match(draft, /When continuing after baseline content confirmation, route directly to its leaf section rather than its parent section: follow \[Baseline publication same-invocation continuation\]\(references\/stage-gates\.md#baseline-publication-same-invocation-continuation\)/);
+  assert.match(draft, /or \[Baseline publication new invocation\]\(references\/stage-gates\.md#baseline-publication-new-invocation\)/);
+  assert.doesNotMatch(draft, /references\/stage-gates\.md#baseline-publication-after-confirmation/);
   assert.match(draft, /Stop first at its separate exact `edit` approval gate/);
   assert.match(draft, /baseline content confirmation alone does not authorize `record-backup` or `complete-write`/);
-  assert.match(publicationRoute, /use this bounded publication route instead of the general whole-reference rule for noncontiguous ranges/);
-  assert.match(publicationRoute, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
-  assert.match(publicationRoute, /omit it for `read-operations\.md`/);
-  assert.match(publicationRoute, /Within one invocation, a preamble or named section already read completely and known to be unchanged/);
+  assert.match(publicationRoute, /apply the bounded reading route and same-invocation reuse rules in the preamble of this file\./);
+  assert.doesNotMatch(publicationRoute, /Within one invocation,|Pass each named section's exact target heading text/);
   assert.match(publicationRoute, /only when that activation completed the preceding draft-baseline reading routes and those complete preambles and sections remain unchanged/);
-  assert.match(publicationRoute, /Restarting `\/revise-draft` or resuming in a new session is a new invocation/);
-  assert.match(publicationRoute, /Without those complete earlier reads in the current activation, follow \*\*Baseline-publication new invocation\*\* rather than incremental reuse/);
-  assert.match(publicationRoute, /This reuse does not cross invocations/);
+  assert.match(publicationRoute, /otherwise follow \[Baseline publication new invocation\]\(#baseline-publication-new-invocation\) rather than incremental reuse/);
   assert.match(publicationRoute, /This route is the complete baseline-publication callee contract/);
   assert.match(publicationRoute, /excludes the `author-project` and `revise-fiction` entry `SKILL\.md` files/);
   assert.doesNotMatch(publicationRoute, /once in full|writes\.mjs (?:record-backup|complete-write)/);
 
   const sameInvocationCommands = [
-    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Tracker and approvals\"",
-    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Backup and creation commit\" --section \"Complete write\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"Both publication routes\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Tracker and approvals\" --section \"Backup and creation commit\" --section \"Complete write\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\"",
   ];
   const deliveredSameInvocationCommands = [
     ...sameInvocationContinuation.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
   ].map((match) => match[1]);
   assert.deepEqual(deliveredSameInvocationCommands, sameInvocationCommands);
-  assert.match(sameInvocationContinuation, /For a same-invocation continuation, run only these three incremental extraction commands in parallel/);
+  assert.match(sameInvocationContinuation, /For a same-invocation continuation after completing the preceding draft-baseline reading routes in the same `\/revise-draft` activation, run only these three incremental extraction commands in parallel/);
+  assert.match(sameInvocationContinuation, /After these extractions, follow \[Both publication routes\]\(#both-publication-routes\)\./);
   assert.doesNotMatch(sameInvocationContinuation, /--preamble|read-operations\.md|Digest/);
   for (const section of [
     "Operation routing",
@@ -1442,8 +1442,9 @@ test("revise-draft baseline publication uses bounded existing approval and write
   }
 
   assert.match(newInvocation, /Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:/);
+  assert.match(newInvocation, /After these extractions, follow \[Both publication routes\]\(#both-publication-routes\)\./);
   const expectedCommands = [
-    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"Operation routing\" --section \"Author confirmation and revision history\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"Operation routing\" --section \"Author confirmation and revision history\" --section \"Both publication routes\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --preamble --section \"Paths and manifest identity\" --section \"Shared scope and evidence\" --section \"Tracker and approvals\" --section \"Set pending\" --section \"Backup and creation commit\" --section \"Complete write\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/read-operations.md --section \"Digest\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section \"Task-based reading\" --section \"Author decision loop\" --section \"Author approvals\" --section \"Scope and input currency\" --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\" --section \"Pending actions and session writes\"",
@@ -1489,6 +1490,9 @@ test("revise-draft baseline publication uses bounded existing approval and write
   const expectedLinks = [
     ["Author confirmation and revision history", "stage-gates.md", "author-confirmation-and-revision-history"],
     ["Operation routing", "stage-gates.md", "operation-routing"],
+    ["Baseline publication new invocation", "stage-gates.md", "baseline-publication-new-invocation"],
+    ["Both publication routes", "stage-gates.md", "both-publication-routes"],
+    ["Both publication routes", "stage-gates.md", "both-publication-routes"],
     ["Task-based reading", stateReference, "task-based-reading"],
     ["Author decision loop", stateReference, "author-decision-loop"],
     ["Paths and manifest identity", projectOperations, "paths-and-manifest-identity"],
@@ -1583,28 +1587,28 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
 
   assert.match(draftGates, /^## Diagnostics reading route$/m);
   assert.doesNotMatch(diagnostics, /Diagnostics reading route/);
+  assert.match(
+    diagnostics,
+    /Persist completed full local coverage units for independently covered chapters \(recording their dependencies for later incremental reuse\) and any full-target synthesis, and register them through \[Coverage index\]\(\.\.\/\.\.\/author-project\/references\/operations\.md#coverage-index\) upon completing diagnostic report publication and finding ingestion, without waiting for author finding decisions\./,
+  );
+  assert.doesNotMatch(diagnostics, /Register the decided coverage/);
 
   const diagnosticsTrigger = laterRuns.indexOf("When the author selects `diagnostics`");
-  const directRoute = laterRuns.indexOf("[Diagnostics reading route](references/stage-gates.md#diagnostics-reading-route)");
+  const directContinuation = laterRuns.indexOf("[Diagnostics same-invocation continuation](references/stage-gates.md#diagnostics-same-invocation-continuation)");
+  const directNewInvocation = laterRuns.indexOf("[Diagnostics new invocation](references/stage-gates.md#diagnostics-new-invocation)");
   const genericSectionRead = laterRuns.indexOf("read only the relevant section in the same gates");
   assert.ok(diagnosticsTrigger >= 0, "Missing author-selected Diagnostics branch");
-  assert.ok(directRoute > diagnosticsTrigger, "Diagnostics must point directly to its reading route");
-  assert.ok(genericSectionRead > directRoute, "Other operations must retain the generic relevant-section route");
-  const diagnosticsEntry = laterRuns.slice(diagnosticsTrigger, genericSectionRead);
-  assert.match(diagnosticsEntry, /same-invocation continuation or new invocation/);
-  assert.doesNotMatch(laterRuns.slice(0, directRoute), /read only the relevant section/);
+  assert.ok(directContinuation > diagnosticsTrigger, "Diagnostics must point directly to its same-invocation continuation leaf section");
+  assert.ok(directNewInvocation > directContinuation, "Diagnostics must point directly to its new-invocation leaf section");
+  assert.ok(genericSectionRead > directNewInvocation, "Other operations must retain the generic relevant-section route");
+  assert.doesNotMatch(laterRuns, /references\/stage-gates\.md#diagnostics-reading-route/);
+  assert.doesNotMatch(laterRuns.slice(0, directContinuation), /read only the relevant section/);
 
-  assert.match(routeIntroduction, /For `diagnostics`, use this bounded reading route instead of the general whole-reference rule for noncontiguous ranges/);
-  assert.match(routeIntroduction, /Include `--preamble` for `stage-gates\.md`, `operations\.md`, and `state-and-findings\.md`/);
-  assert.match(routeIntroduction, /omit it for `read-operations\.md`/);
-  assert.match(routeIntroduction, /The `operations\.md` preamble supplies the opening project-operation rules/);
-  assert.match(routeIntroduction, /Within one invocation, a preamble or named section already read completely and known to be unchanged/);
+  assert.match(routeIntroduction, /For `diagnostics`, apply the bounded reading route and same-invocation reuse rules in the preamble of this file\./);
+  assert.doesNotMatch(routeIntroduction, /Within one invocation,|Pass each named section's exact target heading text/);
   assert.match(routeIntroduction, /same `\/revise-draft` activation is a same-invocation continuation only when that activation completed the before-confirmation, after-confirmation, and baseline-publication reading routes/);
   assert.match(routeIntroduction, /every reused path plus its exact preamble or named section is complete and known to be unchanged/);
-  assert.match(routeIntroduction, /Restarting `\/revise-draft` or resuming in a new session is a new invocation/);
-  assert.match(routeIntroduction, /Without all of those earlier routes and complete, unchanged path\+section reads in the current activation, follow \[Diagnostics new invocation\]\(#diagnostics-new-invocation\) rather than incremental reuse/);
-  assert.match(routeIntroduction, /This reuse does not cross invocations/);
-  assert.match(routeIntroduction, /does not replace the startup `check`, current project-state inspection or `PROJECT_STATE\.md` navigation, scope or input-hash verification, or runtime CLI validation/);
+  assert.match(routeIntroduction, /otherwise follow \[Diagnostics new invocation\]\(#diagnostics-new-invocation\) rather than incremental reuse/);
   assert.doesNotMatch(diagnostics, /once in full/);
   assert.doesNotMatch(diagnosticsRoute, /once in full/);
 
@@ -1612,22 +1616,23 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     ...text.matchAll(/^- `(node <setup-skill-root>\/scripts\/markdown-sections\.mjs [^`]+)`$/gm),
   ].map((match) => match[1]);
   const expectedNewCommands = [
-    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"Operation routing\" --section \"3. Diagnostics\" --section \"Direct entry and skips\" --section \"Strategy switching and evidence reuse\" --section \"Current-draft revision convergence and reports\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --preamble --section \"Operation routing\" --section \"3. Diagnostics\" --section \"Both diagnostics routes\" --section \"Direct entry and skips\" --section \"Strategy switching and evidence reuse\" --section \"Current-draft revision convergence and reports\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --preamble --section \"Paths and manifest identity\" --section \"Shared scope and evidence\" --section \"Finding records and audit runs\" --section \"Scaffold report\" --section \"Coverage index\" --section \"Review brief\" --section \"Set pending\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/read-operations.md --section \"Digest\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --preamble --section \"Task-based reading\" --section \"Report envelope\" --section \"Finding identity across reruns\" --section \"Review brief and decision reuse\" --section \"Living tracker\" --section \"Author decision loop\" --section \"Scope and input currency\" --section \"Stale propagation\" --section \"Evidence reuse across skills\" --section \"Coverage units and synthesis\" --section \"Current-draft revision convergence\" --section \"Pending actions and session writes\"",
   ];
   assert.match(newInvocation, /Run these four commands in parallel; their returns complete this reading route without `--help`, directory listing, or heading searches:/);
+  assert.match(newInvocation, /After these extractions, follow \[Both diagnostics routes\]\(#both-diagnostics-routes\)\./);
   const deliveredNewInvocationCommands = literalCommands(newInvocation);
   assert.deepEqual(deliveredNewInvocationCommands, expectedNewCommands);
 
   const expectedSameInvocationCommands = [
-    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"3. Diagnostics\" --section \"Direct entry and skips\" --section \"Strategy switching and evidence reuse\" --section \"Current-draft revision convergence and reports\"",
+    "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-draft/references/stage-gates.md --section \"3. Diagnostics\" --section \"Both diagnostics routes\" --section \"Direct entry and skips\" --section \"Strategy switching and evidence reuse\" --section \"Current-draft revision convergence and reports\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../author-project/references/operations.md --section \"Coverage index\" --section \"Review brief\"",
     "node <setup-skill-root>/scripts/markdown-sections.mjs --file <setup-skill-root>/../revise-fiction/references/state-and-findings.md --section \"Review brief and decision reuse\" --section \"Living tracker\" --section \"Current-draft revision convergence\"",
   ];
   const deliveredSameInvocationCommands = literalCommands(sameInvocation);
-  assert.match(sameInvocation, /For a same-invocation continuation meeting every condition above, run only these three incremental extraction commands in parallel/);
+  assert.match(sameInvocation, /For a same-invocation continuation after completing the before-confirmation, after-confirmation, and baseline-publication reading routes in the same `\/revise-draft` activation/);
   assert.match(sameInvocation, /reuse every earlier complete, unchanged path\+preamble or path\+section selection, including `Digest`, without another extraction call/);
   assert.match(sameInvocation, /After these extractions, follow \[Both diagnostics routes\]\(#both-diagnostics-routes\)/);
   assert.deepEqual(deliveredSameInvocationCommands, expectedSameInvocationCommands);
@@ -1679,14 +1684,15 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(bothRoutes, /apply the current-draft scene and chapter limits above instead of its act-level, percentage-timing, or completed-ending checks/);
   assert.match(bothRoutes, /The selected `Finding Format` section retains the callee's existing responsibility to load `<setup-skill-root>\/assets\/references\/workflow-reporting\.md` when its workflow trigger applies/);
   assert.match(bothRoutes, /the caller does not load that reference separately/);
+  assert.doesNotMatch(bothRoutes, /Register the decided local units/);
   let previousStep = -1;
   for (const step of [
     "For diagnosis-only entry, apply [Direct entry and skips]",
     "to verify the confirmed current scope, current manuscript and baseline input hashes, and dependency state",
     "Before finalizing operation reports or claiming current-draft revision convergence",
     "Follow the Writing a report route",
+    "Upon completing diagnostic report publication and finding ingestion, persist the completed full local coverage units and any full-target synthesis and register them through [Coverage index](../../author-project/references/operations.md#coverage-index) without waiting for author finding decisions.",
     "Reconcile existing decisions",
-    "Register the decided local units and any full-target synthesis",
     "Record the resulting `awaiting_author` gate",
     "write the session note",
     "refresh the navigation cache once",
@@ -1772,10 +1778,10 @@ test("revise-draft literal reading routes and exact-heading pointers execute thr
   }
 
   for (const heading of [
-    "First-scope same-invocation continuation",
-    "First-scope new invocation",
-    "Baseline-publication same-invocation continuation",
-    "Baseline-publication new invocation",
+    "First scope same-invocation continuation",
+    "First scope new invocation",
+    "Baseline publication same-invocation continuation",
+    "Baseline publication new invocation",
     "Diagnostics same-invocation continuation",
     "Diagnostics new invocation",
   ]) {
@@ -2275,4 +2281,57 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
     diagnosticsBothRoutes,
     /When `open` findings remain after report publication and finding ingestion, the stopping point stays at the active finding in the author decision loop \(`pending_action` retains `operation: diagnostics` and `status: awaiting_author`\); `diagnostics` satisfies its operation gate only after all findings have tracker decisions, and registering full local coverage units records completed execution coverage rather than finding decisions\./,
   );
+});
+
+test("operations, architecture, and AGENTS docs stay synchronized with M63-M65 CLI additions", async () => {
+  const [operations, architecture, agents, claudeLink] = await Promise.all([
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+    readFile(path.join(root, "docs/architecture.md"), "utf8"),
+    readFile(path.join(root, "AGENTS.md"), "utf8"),
+    import("node:fs/promises").then((fs) => fs.readlink(path.join(root, "CLAUDE.md"))),
+  ]);
+  assert.equal(claudeLink, "AGENTS.md");
+
+  const trackerAndApprovals = operations.split("## Tracker and approvals\n")[1]?.split("\n## ")[0];
+  const findingRecords = operations.split("## Finding records and audit runs\n")[1]?.split("\n## ")[0];
+  const scaffoldReport = operations.split("## Scaffold report\n")[1]?.split("\n## ")[0];
+  const setPending = operations.split("## Set pending\n")[1]?.split("\n## ")[0];
+  const backupCommit = operations.split("## Backup and creation commit\n")[1]?.split("\n## ")[0];
+  assert.ok(trackerAndApprovals);
+  assert.ok(findingRecords);
+  assert.ok(scaffoldReport);
+  assert.ok(setPending);
+  assert.ok(backupCommit);
+
+  assert.match(findingRecords, /findings\.mjs next-finding-id <PREFIX> --manifest/);
+  assert.doesNotMatch(findingRecords, /next-finding-id STANDARD/);
+  for (const prefix of ["`DIAG`", "`STRUCT`", "`STANDARD`"]) {
+    assert.ok(findingRecords.includes(prefix), `Missing next-finding-id prefix example: ${prefix}`);
+  }
+  assert.match(trackerAndApprovals, /writes\.mjs next-approval-id <PREFIX> --manifest <project-root>\/\.author-toolkit\/project\.json \[--count <N>\]/);
+  assert.match(trackerAndApprovals, /read-only \(without acquiring the write lock\)/);
+  assert.match(backupCommit, /optional publication fields \(`content`, `content_file`, `output_sha256`\)/);
+  assert.match(backupCommit, /ignores those publication fields during backup while still rejecting any unrecognized fields/);
+  assert.match(scaffoldReport, /\(--output <project-relative-report-path> \| --output-dir <project-relative-report-dir>\)/);
+  assert.match(scaffoldReport, /--cleanup-inputs/);
+  assert.match(scaffoldReport, /strictly within `<project-root>\/\.author-toolkit\/\.tmp\/`/);
+  assert.match(scaffoldReport, /removes nothing when validation or publication fails/);
+  assert.match(setPending, /set-pending\.mjs[^\n]*\[--digest\]/);
+  assert.match(setPending, /Pass `--digest` to also refresh `PROJECT_STATE\.md`/);
+
+  for (const text of [architecture, agents]) {
+    assert.match(text, /## Audit runs/);
+    assert.match(text, /temp_files/);
+    assert.match(text, /markdown-sections\.mjs/);
+    assert.match(text, /--output-dir/);
+    assert.match(text, /--cleanup-inputs/);
+    assert.match(text, /--digest/);
+    assert.match(text, /next-approval-id/);
+    assert.match(text, /content_file/);
+    assert.match(text, /npm run preflight/);
+  }
+  assert.match(architecture, /trackerAuditRunReports/);
+  assert.match(architecture, /allocateApprovalIds/);
+  assert.match(architecture, /closest matches/);
+  assert.match(architecture, /available sections/);
 });

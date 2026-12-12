@@ -27,6 +27,7 @@ export {
 } from "./tracker-history.mjs";
 export { auditExecutionRecovery } from "./execution-recovery.mjs";
 export {
+  allocateApprovalIds,
   prepareApprovalRecord,
   recordApproval,
   recordApprovalInMarkdown,

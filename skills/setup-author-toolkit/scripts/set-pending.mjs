@@ -2,6 +2,7 @@
 
 import path from "node:path";
 
+import { generateProjectDigest } from "./lib/digest.mjs";
 import { setPendingAction } from "./lib/pending-artifacts.mjs";
 
 const STATUSES = new Set(["in_progress", "awaiting_author", "blocked"]);
@@ -10,18 +11,21 @@ function usage() {
   console.log(`Usage:
   node scripts/set-pending.mjs --project-root DIR --operation ID
     --status in_progress|awaiting_author|blocked --reason TEXT
-    [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
+    [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP] [--digest]
 
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
-and linked from the manifest. Existing legacy manifests are not migrated.`);
+and linked from the manifest. Existing legacy manifests are not migrated.
+--digest also refreshes PROJECT_STATE.md after updating pending_action.`);
 }
 
 function options(args) {
-  const result = { artifacts: [] };
+  const result = { artifacts: [], digest: false };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (["--project-root", "--operation", "--status", "--reason", "--scope-id", "--artifact", "--updated-at"].includes(argument) && args[index + 1]) {
+    if (argument === "--digest") {
+      result.digest = true;
+    } else if (["--project-root", "--operation", "--status", "--reason", "--scope-id", "--artifact", "--updated-at"].includes(argument) && args[index + 1]) {
       const value = args[++index];
       if (argument === "--artifact") result.artifacts.push(value);
       else result[{ "--project-root": "projectRoot", "--operation": "operation", "--status": "status", "--reason": "reason", "--scope-id": "scope_id", "--updated-at": "updatedAt" }[argument]] = value;
@@ -52,7 +56,16 @@ try {
   } else {
     const selection = options(args);
     const result = await setPendingAction(selection.projectRoot, selection, selection.updatedAt);
-    console.log(JSON.stringify({ valid: true, pending_action: result.manifest.pending_action, artifact_count: result.index?.artifacts.length ?? result.manifest.pending_action.artifacts.length }, null, 2));
+    const output = {
+      valid: true,
+      pending_action: result.manifest.pending_action,
+      artifact_count: result.index?.artifacts.length ?? result.manifest.pending_action.artifacts.length,
+    };
+    if (selection.digest) {
+      const digest = await generateProjectDigest(selection.projectRoot);
+      output.digest = { path: path.basename(digest.path), refreshed: true };
+    }
+    console.log(JSON.stringify(output, null, 2));
   }
 } catch (error) {
   console.error(error.message);
