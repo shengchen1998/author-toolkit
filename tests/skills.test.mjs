@@ -2820,7 +2820,7 @@ test("revise-draft prompts, stage-gates, decision mapping, setup rules, and oper
   );
   assert.match(
     sourceFidelity,
-    /For a `revise` row whose fifth cell includes inline path-and-line citations, `validate\.mjs` checks exact equality between the fifth cell and the final Observed assertion \(applying the same cell cleanup to both sides\)\./,
+    /For a `revise` row, `validate\.mjs` compares the complete normalized cell 5 against the final Observed bullet when the bullet has parsed citation\(s\) and cell 5 has inline `path:line` \+ `「…」` \(or non-citation prose follows a parsed citation and cell 5 also has parsed citation\(s\)\)\. For trailing citation-only bullets \(rejecting duplicated trailing citations without `「…」`\), the validator makes this comparison only when a parsed citation and all following citation-support syntax identify the assertion boundary, applying the same cell cleanup to both sides\./,
   );
 
   assert.match(reviewerPrompt, /<=10 assertions per batch/);
