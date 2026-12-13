@@ -72,7 +72,7 @@ node <setup-skill-root>/scripts/findings.mjs next-finding-id <PREFIX> --manifest
 
 Read-only; returns JSON `ids` after the highest occupied number across tracker findings, `Finding history`, and every readable report-v2 envelope beneath `paths.reports` (including stale reports). Pass the exact block to reviewers/callees—isolated reviewers must not pick starting numbers or fixed 1xx/2xx blocks. Allocation does not reserve across concurrent processes; assign before dispatch and reconcile conflicts on ingestion.
 
-After finding-identity reconciliation, ingest the complete new report set (including clean reports) via CLI (or pass `--record-findings` to `scaffold-report.mjs` to publish and ingest a single report in one locked invocation):
+After finding-identity reconciliation, prefer `scaffold-report.mjs --record-findings` to publish and ingest a single report (including clean reports) in one locked invocation; for multi-report batches or standalone ingestion, ingest the complete new report set via CLI:
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs record-findings --manifest <project-root>/.author-toolkit/project.json --report <report-path> [--report <report-path>...]
@@ -228,9 +228,9 @@ node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --
 
 Status is `in_progress`, `awaiting_author`, or `blocked`; `reason` is nonempty. Deduplicates artifacts (up to 8 inline in `pending_action.artifacts`; longer lists spill to `.author-toolkit/pending-artifacts.json` via `artifact_index`; legacy long inline lists remain valid until updated). `--updated-at` defaults to current UTC.
 
-`--session-note-file <path>` (regular non-symlink UTF-8 file, relative to `--project-root`) or mutually exclusive `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`) creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` create-only and appends it to `artifacts` (`session_note: { path }`, rolled back on failure). `--cleanup-inputs` requires `--session-note-file` and removes it on success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. At a stopping point, write the session note (`sessions/<UTC>_<operation>.md`) first and then run `set-pending.mjs ... --digest` once—or supply `--session-note-file <path> [--cleanup-inputs]` or `--session-note-stdin` with `--digest`—to finish in one invocation. The command always emits JSON without a `--json` option.
+`--session-note-file <path>` (regular non-symlink UTF-8 file, relative to `--project-root`) or mutually exclusive `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`) creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` create-only and appends it to `artifacts` (`session_note: { path }`, rolled back on failure). `--cleanup-inputs` requires `--session-note-file` and removes it on success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. At a stopping point, run `set-pending.mjs ... --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`) to create the timestamped session note (`sessions/<UTC>_<operation>.md`), register it in `artifacts`, update `pending_action`, and refresh `PROJECT_STATE.md` in one invocation (when recovering an already-written session note, pass it in `--artifact` with `--digest`). The command always emits JSON without a `--json` option.
 
-Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated. Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists. The CLI rejects missing artifact paths.
+Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated. Each `--artifact` must also reference a persistent project file outside `.author-toolkit/.tmp/` (keep temporary staging paths in `--reason`; the CLI rejects `.author-toolkit/.tmp/` paths). Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists. The CLI rejects missing artifact paths.
 
 `pending_action` records requested or interrupted work, not stage progression; never auto-advance operations or resume writes.
 
@@ -275,7 +275,9 @@ node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>
 node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json
 ```
 
-The approval remains `approved`, while the receipt supplies execution evidence.
+The approval remains `approved`, while the receipt supplies execution evidence. `complete-write` already verifies each published file's output SHA-256 on write, so no separate post-write `shasum` probe is needed. For interruption recovery, historical execution receipts, or legacy reconciliation, see [Execution recovery and reconciliation](#execution-recovery-and-reconciliation).
+
+## Execution recovery and reconciliation
 
 After interruption, retry `complete-write` with the exact same batch (verifies preserved evidence/journal instead of republishing; a `written` unverified journal entry requires explicit reconciliation). For other preserved post-write evidence from interrupted or historical work:
 
