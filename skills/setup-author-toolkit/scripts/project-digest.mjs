@@ -2,10 +2,11 @@
 
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { generateProjectDigest } from "./lib/digest.mjs";
 
 function parseArguments(args) {
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) return { help: true };
+  if (hasHelpFlag(args)) return { help: true };
   if (args.length !== 2 || args[0] !== "--project-root" || !args[1]) {
     throw new Error("Usage: node scripts/project-digest.mjs --project-root <root>");
   }

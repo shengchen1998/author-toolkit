@@ -3,6 +3,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { scaffoldNewProject, validateRelativePath } from "./lib/index.mjs";
 import { resolveSetupRoot } from "./lib/setup-payload.mjs";
 
@@ -103,7 +104,7 @@ function outputText(result) {
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const { json, ...selection } = options(args);

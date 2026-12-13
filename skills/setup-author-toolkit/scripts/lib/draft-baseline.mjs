@@ -228,14 +228,29 @@ function headerMetadata(lines) {
   return fields;
 }
 
-function isPlaceholderHistoryLine(line) {
+const PLACEHOLDER_HISTORY_PATTERNS = [
+  /^(?:none(?:\s+(?:recorded|yet)){0,2}|n\/a|tbd|[—–-]+)$/i,
+  /^no\s+(?:author\s+)?(?:confirmations?|revisions?|history|entries|records?)(?:\s+(?:or|and)\s+(?:author\s+)?(?:confirmations?|revisions?))?(?:\s+(?:history|records?|entries))?(?:\s+(?:recorded|yet)){0,2}$/i,
+  /^(?:(?:pending|awaiting|waiting\s+for)\s+(?:author\s+)?confirmation(?:\s+(?:or|and)\s+revision(?:\s+history)?)?|pending|to\s+be\s+confirmed(?:\s+by\s+(?:the\s+)?author)?|not\s+(?:yet\s+)?confirmed(?:\s+by\s+(?:the\s+)?author)?(?:\s+yet)?|unconfirmed)$/i,
+  /^(?:(?:目前|当前)?(?:尚无|暂无|无)(?:任何)?(?:(?:作者)?(?:确认|修订)(?:(?:或|与|及|、)(?:确认|修订))?(?:历史)?(?:记录)?|(?:历史)?记录|历史)?|(?:等待|待)(?:作者)?确认(?:(?:或|与|及|、)修订)?|(?:尚未|暂未|未)(?:经|由)?(?:作者)?确认)$/,
+];
+
+export function isPlaceholderHistoryLine(line) {
+  if (typeof line !== "string") return true;
   const trimmed = line.trim();
   if (!trimmed) return true;
-  const body = trimmed.replace(/^[-*+]\s+/, "").trim().replace(/[.。]+$/, "").trim();
-  return !body || /^(?:none(?:\s+recorded)?|n\/a|—|-+|无|暂无(?:记录)?)$/i.test(body);
+  let body = trimmed.replace(/^[-*+]\s+/, "").trim().replace(/[.。…]+$/, "").trim();
+  const wrapped = body.match(/^(?:（(.+)）|\((.+)\)|\*\*(.+)\*\*|__(.+)__|\*(.+)\*|_(.+)_)$/);
+  if (wrapped) {
+    body = (wrapped[1] ?? wrapped[2] ?? wrapped[3] ?? wrapped[4] ?? wrapped[5] ?? wrapped[6])
+      .trim()
+      .replace(/[.。…]+$/, "")
+      .trim();
+  }
+  return !body || PLACEHOLDER_HISTORY_PATTERNS.some((pattern) => pattern.test(body));
 }
 
-function validateHeaderAndHistory(lines, errors) {
+function validateHeaderAndHistory(lines, errors, warnings) {
   const header = headerMetadata(lines);
   if (header.status.length === 0) return;
   if (header.status.length > 1) {
@@ -247,7 +262,22 @@ function validateHeaderAndHistory(lines, errors) {
     errors.push(baselineError("/header/status", `unsupported draft-baseline Status: ${status || "(empty)"}; expected proposed or confirmed`));
     return;
   }
-  if (status !== "confirmed") return;
+
+  const historyStarts = lines.flatMap((line, index) => line === `## ${CONFIRMATION_HISTORY}` ? [index] : []);
+  if (status === "proposed") {
+    if (historyStarts.length === 1) {
+      const historyEnd = lines.findIndex((line, index) => index > historyStarts[0] && /^## /.test(line));
+      const historyLines = lines.slice(historyStarts[0] + 1, historyEnd === -1 ? lines.length : historyEnd);
+      const placeholderCount = historyLines.filter((line) => line.trim().length > 0 && isPlaceholderHistoryLine(line)).length;
+      if (placeholderCount > 0) {
+        warnings.push(baselineWarning(
+          `/${CONFIRMATION_HISTORY}`,
+          `proposed draft baseline contains ${placeholderCount} placeholder line(s) in ## ${CONFIRMATION_HISTORY}; leave the section empty unless retaining prior substantive confirmation history (stage-baseline strips placeholder lines automatically)`,
+        ));
+      }
+    }
+    return;
+  }
 
   if (header.scopeId.length !== 1 || !header.scopeId[0]) {
     errors.push(baselineError("/header/scope_id", "confirmed draft baseline requires a nonempty - Scope ID: header"));
@@ -261,7 +291,6 @@ function validateHeaderAndHistory(lines, errors) {
     errors.push(baselineError("/header/updated_at", `confirmed draft baseline requires a valid parseable - Updated at: timestamp: ${header.updatedAt[0]}`));
   }
 
-  const historyStarts = lines.flatMap((line, index) => line === `## ${CONFIRMATION_HISTORY}` ? [index] : []);
   if (historyStarts.length !== 1) {
     errors.push(baselineError(
       `/${CONFIRMATION_HISTORY}`,
@@ -283,7 +312,7 @@ export function validateDraftBaseline(markdown) {
   const errors = [];
   const warnings = [];
   const lines = markdown.split(/\r?\n/);
-  validateHeaderAndHistory(lines, errors);
+  validateHeaderAndHistory(lines, errors, warnings);
   const locations = new Map();
   const observed = section(lines, OBSERVED, errors);
   observedSubsections(observed, errors);

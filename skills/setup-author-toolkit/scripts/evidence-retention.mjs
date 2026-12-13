@@ -2,6 +2,7 @@
 
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { applyEvidenceRetention, previewEvidenceRetention } from "./lib/evidence-retention.mjs";
 
 function argumentError(message) {
@@ -23,7 +24,7 @@ and manuscript are never candidates. Without --apply the command is read-only.`)
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const options = { enable: false, apply: false };
