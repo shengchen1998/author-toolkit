@@ -57,6 +57,10 @@ function sha256TokenRegex(hash) {
   return new RegExp(`(?<![0-9a-fA-F])${escapeRegex(hash)}(?![0-9a-fA-F])`, "gi");
 }
 
+function approvalIdTokenRegex(approvalId) {
+  return new RegExp(`(?<![A-Za-z0-9-])${escapeRegex(approvalId)}(?![A-Za-z0-9-])`, "i");
+}
+
 const ANY_HEX_HASH_TOKEN = /(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])/;
 
 function entryPairsScopeFile(entry, file, allScopePathRegexes) {
@@ -564,6 +568,12 @@ export async function stageBaseline(selection) {
       throw new Error(`approval ID already exists: ${prepared.approvalId}`);
     }
     approvalId = prepared.approvalId;
+  }
+
+  if (approvalIdTokenRegex(approvalId).test(prepared.confirmation)) {
+    throw new Error(
+      `--confirmation must not repeat the current approval ID (${approvalId}) because stage-baseline automatically prefixes "- <updated_at> (<approval_id>): "`,
+    );
   }
 
   const stagedMarkdown = transformBaselineMarkdown(proposalFile.text, {

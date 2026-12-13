@@ -162,6 +162,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     writesHelp.stdout,
     /writes\.mjs stage-baseline --manifest FILE --proposal PATH/,
   );
+  assert.match(writesHelp.stdout, /- <updated_at> \(<approval_id>\): <confirmation>/);
+  assert.match(writesHelp.stdout, /do not repeat the\s+timestamp or approval ID in --confirmation/);
   assert.match(writesHelp.stdout, /content_file/);
   assert.match(writesHelp.stdout, /--cleanup-inputs/);
   assert.match(writesHelp.stdout, /--verify/);
@@ -1423,7 +1425,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(siblingDoctor.status, 0, siblingDoctor.stderr);
   assert.match(
     siblingDoctor.stdout,
-    /Sibling revise-draft: 4 required files\nSibling revise-draft failures: 0/,
+    /Sibling revise-draft: 5 required files\nSibling revise-draft failures: 0/,
   );
   const diagnosticsContRoute = spawnSync(
     process.execPath,
