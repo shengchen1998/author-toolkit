@@ -5,6 +5,7 @@ export {
   upsertTrackerFindings,
   validateFindingBatch,
 } from "./findings.mjs";
+export { recordFindings } from "./finding-recording.mjs";
 export {
   decideFinding,
   prepareFindingDecision,
