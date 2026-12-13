@@ -276,7 +276,7 @@
     },
     {
       "path": "scripts/lib/schemas.mjs",
-      "sha256": "7926a473fd9d881d20c1a22551e692efe22b20daee9e97f573da777abdfc9a67"
+      "sha256": "8b8c58a77e74729b06f18f5f9e9ec39a0d5a1d85f93ff26c225ef6d4c3d76f31"
     },
     {
       "path": "scripts/lib/scope.mjs",
