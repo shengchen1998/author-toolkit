@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { validateRelativePath } from "./lib/schemas.mjs";
 
 const BOM = String.fromCodePoint(0xfeff);
@@ -78,7 +79,7 @@ function splitLines(text) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
     return;
   }

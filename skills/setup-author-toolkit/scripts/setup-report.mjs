@@ -3,6 +3,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
   beginSetupReport,
   captureSetupReport,
@@ -72,7 +73,7 @@ function requiredOptions(args, names) {
 
 const args = process.argv.slice(2);
 try {
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else if (args[0] === "begin") {
     const selection = options(args.slice(1));

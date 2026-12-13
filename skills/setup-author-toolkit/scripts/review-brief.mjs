@@ -4,6 +4,7 @@ import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promis
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
   generateReviewBrief,
   projectRootFromManifest,
@@ -71,7 +72,7 @@ function projectPath(projectRoot, value, label) {
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const selection = options(args);

@@ -2,6 +2,9 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { manifestNavigationFields } from "./navigation-fields.mjs";
+import { validateRelativePath } from "./schemas.mjs";
+import { trackerAuditRunRows } from "./state-drift.mjs";
+import { TRACKER_STATUSES, trackerFindingRows } from "./tracker.mjs";
 
 const generatedAtPattern = /^- Generated at: `([^`]+)`$/m;
 const validationPattern = /^- Validation at generation: passed \(project validation only; not an execution gate or current-draft revision convergence claim\)\.$/m;
@@ -9,7 +12,7 @@ const freshnessPattern = /^- Freshness: generation-time snapshot only; rerun pre
 const executionPattern = /^- Execution evidence: \d+\/\d+ verified; \d+ unverified(?: in scope `[^`\r\n]+`| across all scopes)(?:; strict execution gate would fail)?$/m;
 
 function cacheField(text, name) {
-  return text.split("\n").find((line) => line.startsWith(`- ${name}: `)) ?? null;
+  return text.split(/\r?\n/).find((line) => line.startsWith(`- ${name}: `)) ?? null;
 }
 
 function compareManifest(text, result, manifest) {
@@ -28,6 +31,56 @@ function compareManifest(text, result, manifest) {
     ["Pending reason", "pendingReason", "cache pending action differs from current manifest"],
   ]) {
     if (cacheField(text, name) !== expected[field]) markNavigationCacheStale(result, issue);
+  }
+}
+
+async function compareTracker(projectRoot, text, result, manifest) {
+  const trackerRelative = manifest.paths?.audit_tracker;
+  if (typeof trackerRelative !== "string" || !validateRelativePath(trackerRelative).valid) return;
+  const trackerPath = path.resolve(projectRoot, trackerRelative);
+  const relative = path.relative(projectRoot, trackerPath);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    return;
+  }
+
+  let trackerMarkdown;
+  try {
+    trackerMarkdown = await readFile(trackerPath, "utf8");
+  } catch {
+    return;
+  }
+
+  const generatedTime = Date.parse(result.generated_at);
+  const findings = trackerFindingRows(trackerMarkdown);
+  let latestFindingTime = Number.NEGATIVE_INFINITY;
+  const counts = Object.fromEntries(TRACKER_STATUSES.map((status) => [status, 0]));
+  for (const finding of findings) {
+    const updatedTime = Date.parse(finding.updated);
+    if (Number.isFinite(updatedTime) && updatedTime > latestFindingTime) {
+      latestFindingTime = updatedTime;
+    }
+    const status = finding.status.toLowerCase();
+    if (Object.hasOwn(counts, status)) counts[status] += 1;
+  }
+  if (Number.isFinite(latestFindingTime) && generatedTime < latestFindingTime) {
+    markNavigationCacheStale(result, "cache generated before latest tracker finding update");
+  }
+
+  const auditRuns = trackerAuditRunRows(trackerMarkdown);
+  let latestRunTime = Number.NEGATIVE_INFINITY;
+  for (const run of auditRuns) {
+    const runTime = Date.parse(run.runAt);
+    if (Number.isFinite(runTime) && runTime > latestRunTime) {
+      latestRunTime = runTime;
+    }
+  }
+  if (Number.isFinite(latestRunTime) && generatedTime < latestRunTime) {
+    markNavigationCacheStale(result, "cache generated before latest tracker audit run");
+  }
+
+  const expectedFindings = `- Findings: ${TRACKER_STATUSES.map((status) => `${status}=${counts[status]}`).join(", ")}`;
+  if (cacheField(text, "Findings") !== expectedFindings) {
+    markNavigationCacheStale(result, "cache findings counts differ from current tracker");
   }
 }
 
@@ -71,7 +124,10 @@ export async function inspectNavigationCache(projectRoot, manifest = null) {
     result.state = "usable_snapshot";
     result.reusable = true;
     result.next_action = "recorded_unevaluated";
-    if (manifest) compareManifest(text, result, manifest);
+    if (manifest) {
+      compareManifest(text, result, manifest);
+      await compareTracker(projectRoot, text, result, manifest);
+    }
   }
   return result;
 }
