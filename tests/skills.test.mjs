@@ -520,7 +520,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /deleting an unsupported clause from a retained assertion is a revision, not a move/);
   assert.match(authoringContract, /Summarize at scene or event-beat granularity \(typically ~8–18 key assertions for a single short chapter rather than paragraph-by-paragraph restatement\)\./);
   assert.match(authoringContract, /Keep each `O-NNN` bullet concise—preferring 1–2 clauses on one cohesive beat so verification stays bounded, while consecutive directly supported actions on one cohesive beat still pass atomicity below\./);
-  assert.match(authoringContract, /When a scope exceeds ~8–10 assertions, split the independent Source-fidelity pass into ascending ID batches of ~8–10 assertions \(running independent read-only subagent batches in parallel when supported, or sequentially otherwise\) rather than a single oversized pass\./);
+  assert.doesNotMatch(authoringContract, /split the independent Source-fidelity pass/);
   assert.match(authoringContract, /File counts, scope membership, and hashes are intake metadata/);
   assert.match(authoringContract, /`manuscript\/1\.md is the only manuscript file and has no chapter headings`/);
   assert.match(authoringContract, /to `manuscript\/1\.md has no chapter headings`/);
@@ -559,7 +559,8 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /Its only inputs are the confirmed-scope manuscript, the pre-review per-ID assertion, citation, and classification drafts, and this review standard/);
   assert.match(freshContextPass, /The reviewer dispatch prompt must state that the named inputs are the reviewer's only inputs, and that toolkit skills, templates, validators, tests, and other project state \(Story Bible, reports, sessions, manifest\) are not inputs\./);
   assert.doesNotMatch(freshContextPass, /proposed baseline/);
-  assert.match(freshContextPass, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent as the independent reviewer rather than same-context review/);
+  assert.match(freshContextPass, /When a scope exceeds ~8–10 assertions, split the independent Source-fidelity pass into ascending ID batches of ~8–10 assertions rather than a single oversized pass\./);
+  assert.match(freshContextPass, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent per batch \(in parallel when supported, or sequentially otherwise\) as the independent reviewer rather than same-context review/);
   assert.match(freshContextPass, /If that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
   assert.match(freshContextPass, /Perform the same pass in the current context only when no fresh context can be obtained, and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
   assert.doesNotMatch(freshContextPass, /a read-only subagent may perform this pass/);
@@ -2174,7 +2175,7 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
   );
   assert.match(
     authoringContract,
-    /Focus assertions on key premise, conflict, character choices, arc trends, world facts, timeline constraints, and chapter events rather than line-by-line paraphrasing of descriptive detail\./,
+    /Focus assertions on key premise, conflict, character choices, stated feelings and observed shifts, world facts, timeline constraints, and chapter events rather than line-by-line paraphrasing of descriptive detail\./,
   );
   assert.match(
     authoringContract,
@@ -2763,6 +2764,107 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
   assert.match(
     bothDiagnosticsRoutes,
     /Present the first `open` finding \(when open findings remain\) and finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\), and then stop for the author's explicit next operation\./,
+  );
+});
+
+test("revise-draft prompts, stage-gates, decision mapping, setup rules, and operations enforce M95 contracts", async () => {
+  const [draft, draftGates, reviewerPrompt, state, operations, setup, instructions] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/assets/source-fidelity-reviewer-prompt.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+    readFile(path.join(root, "skills/setup-author-toolkit/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/setup-author-toolkit/assets/AGENTS.md"), "utf8"),
+  ]);
+
+  const operationRouting = draftGates.split("## Operation routing\n")[1]?.split("\n## ")[0];
+  const baselineSection = draftGates.split("## 2. Draft baseline\n")[1]?.split("\n## ")[0];
+  const authoringContract = baselineSection?.split("### Authoring contract\n")[1]?.split("\n### Source-fidelity review\n")[0];
+  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const baselineGate = baselineSection?.split("**Gate:**")[1];
+  const charactersSection = draftGates.split("## 4. Characters\n")[1]?.split("\n## ")[0];
+  const decisionLoop = state.split("## Author decision loop\n")[1]?.split("\n## ")[0];
+  const backupCommit = operations.split("## Backup and creation commit\n")[1]?.split("\n## ")[0];
+
+  assert.ok(operationRouting);
+  assert.ok(authoringContract);
+  assert.ok(sourceFidelity);
+  assert.ok(baselineGate);
+  assert.ok(charactersSection);
+  assert.ok(decisionLoop);
+  assert.ok(backupCommit);
+
+  assert.doesNotMatch(authoringContract, /split the independent Source-fidelity pass/);
+  assert.match(
+    sourceFidelity,
+    /When a scope exceeds ~8–10 assertions, split the independent Source-fidelity pass into ascending ID batches of ~8–10 assertions rather than a single oversized pass\. When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent per batch \(in parallel when supported, or sequentially otherwise\) as the independent reviewer rather than same-context review\./,
+  );
+  assert.doesNotMatch(sourceFidelity, /use one new, non-resume read-only subagent as the independent reviewer/);
+
+  assert.match(
+    sourceFidelity,
+    /When a `revise` replacement assertion contains inline `path:line` \+ `「…」` verbatim quotation\(s\) rather than a trailing citation, output the complete final assertion including its inline `path:line` citations in the fifth cell; the main drafting flow uses that fifth cell verbatim as the final Observed bullet without appending an extra trailing citation\./,
+  );
+  assert.ok(
+    sourceFidelity.includes(
+      "``| O-005 | 她说明天一定联系。 | `manuscript/1.md:7` 原文为「可能明天联系」。 | revise | 她提到 `manuscript/1.md:7`「可能明天联系」。 |``",
+    ),
+  );
+  assert.ok(
+    sourceFidelity.includes("``- [O-005] 她提到 `manuscript/1.md:7`「可能明天联系」。``"),
+  );
+  assert.match(
+    sourceFidelity,
+    /When an Observed bullet uses ASCII `"\.\.\."` or typographic `“\.\.\.”` around verbatim text from its cited lines, `validate\.mjs` emits a non-blocking warning\./,
+  );
+  assert.match(
+    sourceFidelity,
+    /For a `revise` row whose fifth cell includes inline path-and-line citations, `validate\.mjs` checks exact equality between the fifth cell and the final Observed assertion \(applying the same cell cleanup to both sides\)\./,
+  );
+
+  assert.match(reviewerPrompt, /<=10 assertions per batch/);
+  assert.match(reviewerPrompt, /single-sentence rationale/);
+  assert.match(reviewerPrompt, /complete final assertion with inline `path:line`\+`「…」` if inline/);
+  assert.ok(
+    reviewerPrompt.includes(
+      "``| O-003 | 她说明天必来。 | `manuscript/1.md:7` 原文为「可能明天联系」。 | revise | 她提到 `manuscript/1.md:7`「可能明天联系」。 |``",
+    ),
+  );
+
+  assert.match(authoringContract, /stated feelings and observed shifts/);
+  assert.doesNotMatch(authoringContract, /arc trends/);
+  assert.match(baselineGate, /principal characters, stated feelings and observed shifts/);
+  assert.doesNotMatch(baselineGate, /current arc trends/);
+  assert.match(operationRouting, /current arc trends/);
+  assert.match(charactersSection, /arc trends/);
+
+  const mappingRows = decisionLoop
+    .split("\n")
+    .filter((line) => /^\| .+ \| `(open|deferred|dismissed|resolved)` \|$/.test(line));
+  assert.equal(mappingRows.length, 4);
+  assert.match(decisionLoop, /\| Author decision on a finding \| `findings\.mjs decide --status` \|/);
+  assert.match(decisionLoop, /\| Accept for later `revision-plan` \| `open` \|/);
+  assert.match(decisionLoop, /\| Defer \| `deferred` \|/);
+  assert.match(decisionLoop, /\| Reject \/ intentional \/ inapplicable \| `dismissed` \|/);
+  assert.match(decisionLoop, /\| Fix applied and verified by current evidence \| `resolved` \|/);
+
+  for (const text of [setup, instructions]) {
+    assert.match(
+      text,
+      /reuse a literal command prefix \(such as `\/<name>` or `\$<name>`\) only when that exact syntax appeared in the author's message; otherwise display the exact unqualified registered skill name in backticks without guessing a prefix\./i,
+    );
+  }
+  assert.match(setup, /reuse that command syntax for these entries/);
+
+  assert.match(
+    draft,
+    /Run these dependent write commands \(`record-scope` followed by `set-pending --session-note-stdin --digest`\) serially \(for example, chained with `&&` or in sequential steps\), never as parallel concurrent write calls\./,
+  );
+
+  assert.match(
+    backupCommit,
+    /Omitting `--target` defaults to `draft-baseline\.md`, omitting `--approval-id` allocates the next unused `EDIT-NNN` ID, and `--confirmation` is recorded under `## Author confirmation and revision history`\./,
   );
 });
 

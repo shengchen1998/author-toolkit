@@ -244,7 +244,7 @@ To stage a confirmed draft-baseline proposal before seeking its separate `edit` 
 node <setup-skill-root>/scripts/writes.mjs stage-baseline --manifest <project-root>/.author-toolkit/project.json --proposal <path> --confirmation <text> [--target <path>] [--approval-id <ID>] [--updated-at <UTC-timestamp>] [--content-out <path>] [--batch-out <path>]
 ```
 
-It writes the confirmed staged content and reusable batch JSON inside `.author-toolkit/.tmp/` and returns `approval_id`, `action`, `input_sha256`, and `output_sha256` without changing authoritative project state or bypassing the separate `edit` approval gate (`record-approval`, `record-backup`, and `complete-write --verify --cleanup-inputs`).
+It writes the confirmed staged content and reusable batch JSON inside `.author-toolkit/.tmp/` and returns `approval_id`, `action`, `input_sha256`, and `output_sha256` without changing authoritative project state or bypassing the separate `edit` approval gate (`record-approval`, `record-backup`, and `complete-write --verify --cleanup-inputs`). Omitting `--target` defaults to `draft-baseline.md`, omitting `--approval-id` allocates the next unused `EDIT-NNN` ID, and `--confirmation` is recorded under `## Author confirmation and revision history`.
 
 Write a batch JSON containing only `files` (`path`, `action`, `input_sha256`, null for `create`, which is expected absent with no original backup). Entries may include optional publication fields (`content`, `content_file`, `output_sha256`) to reuse one batch JSON for `record-backup` and `complete-write`; `record-backup` ignores those publication fields during backup while still rejecting any unrecognized fields. Run:
 

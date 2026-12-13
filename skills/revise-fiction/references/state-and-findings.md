@@ -162,6 +162,13 @@ Ask only for choices needed now. Keep nonblocking unknowns labeled as unknown in
 
 The author may select a different active item, explicitly request batch handling, or supply several decisions at once. Record each exact decision and its scope. Otherwise, each assistant turn has one active decision. Accepting a finding does not authorize a manuscript edit.
 
+| Author decision on a finding | `findings.mjs decide --status` |
+|---|---|
+| Accept for later `revision-plan` | `open` |
+| Defer | `deferred` |
+| Reject / intentional / inapplicable | `dismissed` |
+| Fix applied and verified by current evidence | `resolved` |
+
 ## Author approvals
 
 Use the shared `## Approvals` table for edit, restore, plan, baseline, story-bible, scope, prose-override, and prose-risk decisions. Record `Approval ID`, `Type`, `Operation`, `Scope ID`, `Paths`, `Status`, `Reason`, and `Updated`. Approval IDs use an uppercase prefix and at least three digits. Status is `approved`, `deferred`, `cancelled`, or `superseded`. Only `edit` and `restore` approvals authorize writes and receive execution evidence. Plan, baseline, story-bible, scope, and override approvals record decisions; they do not authorize a write or supply a write backup identity.
