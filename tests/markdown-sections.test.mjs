@@ -279,6 +279,7 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
   await writeFile(path.join(installedSetup, "assets", "payload-manifest.json"), "{}\n");
   await Promise.all([
     cp(path.join(root, "scripts", "markdown-sections.mjs"), path.join(installedSetup, "scripts", "markdown-sections.mjs")),
+    cp(path.join(root, "scripts", "lib", "cli-help.mjs"), path.join(installedSetup, "scripts", "lib", "cli-help.mjs")),
     cp(path.join(root, "scripts", "lib", "markdown-sections.mjs"), path.join(installedSetup, "scripts", "lib", "markdown-sections.mjs")),
     cp(path.join(root, "scripts", "lib", "setup-payload.mjs"), path.join(installedSetup, "scripts", "lib", "setup-payload.mjs")),
   ]);
