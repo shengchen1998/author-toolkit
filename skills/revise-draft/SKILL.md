@@ -7,7 +7,7 @@ version: 3.2.0
 
 # Revise Draft
 
-Coordinate revision of existing manuscript from the same shared project evidence as `revise-fiction`. This skill mirrors its guided sequence while allowing an unfinished manuscript and undecided future plot. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory and use the controlled workflow terminology in `<setup-skill-root>/assets/references/terminology.md` for shared terms and exact contract values.
+Coordinate revision of existing manuscript from the same shared project evidence as `revise-fiction`. This skill mirrors its guided sequence while allowing an unfinished manuscript and undecided future plot. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory and use the controlled workflow terminology in `<setup-skill-root>/assets/references/terminology.md` for shared terms and exact contract values. When loading terminology via CLI, run `node <setup-skill-root>/scripts/terminology.mjs --preset report-findings` for non-review reporting and diagnostics and `--preset reporting` for reviews; no terminology read or `--help` probe is needed during pre-confirmation `intake`.
 
 ## Start or resume
 

@@ -583,7 +583,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /equivalents in the manuscript's language/);
   assert.match(
     sourceFidelityContract,
-    /Also enforce two explicit hard checks on every ID: \(a\) verify that event and causal sequence matches the manuscript order \(do not invert cause-and-effect or time order across lines\); and \(b\) verify that every clause of the assertion falls within the cited line numbers \(missing a line that supports a later clause requires a citation-only `revise` with the complete supporting lines in the third cell and the exact unchanged assertion text in the fifth cell\)\./,
+    /Also enforce two explicit hard checks on every ID: \(a\) verify that event and causal sequence matches the manuscript order \(do not invert cause-and-effect or time order across lines\); and \(b\) verify that every clause of the assertion falls within the cited line numbers \(missing a line that supports any clause requires a citation-only `revise` with the complete supporting lines in the third cell and the exact unchanged assertion text in the fifth cell\)\./,
   );
   assert.match(sourceFidelityContract, /Run the installed draft-baseline validator with `--project-root`/);
   assert.match(sourceFidelityContract, /checks the required `Observed in the text` subsections/);
@@ -2425,6 +2425,94 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
   ]) {
     assert.match(architecture, token, `docs/architecture.md missing ${token}`);
   }
+});
+
+test("revise-draft gates, reviewer dispatch prompt, and author-project operations enforce M79 contracts", async () => {
+  const [draft, draftGates, reviewerPrompt, project, operations] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/assets/source-fidelity-reviewer-prompt.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+  ]);
+
+  assert.ok(
+    reviewerPrompt.length > 0 && reviewerPrompt.length <= 2500,
+    `source-fidelity-reviewer-prompt.md exceeded 2500 chars: actual ${reviewerPrompt.length}`,
+  );
+  assert.doesNotMatch(reviewerPrompt, /Skill tool|ReadFile|WriteFile|\bBash\b|\bGrep\b|\bGlob\b|Agent\(/i);
+  assert.match(reviewerPrompt, /listed manuscript paths and pre-review per-ID drafts are your only inputs/i);
+  assert.match(reviewerPrompt, /Never read toolkit skills, templates, validators, tests, or other project state/);
+  assert.match(reviewerPrompt, /Evaluate each `O-NNN` ID once in strict ascending ID order, finalizing each row without revisiting earlier IDs/);
+  assert.match(reviewerPrompt, /Atomicity/);
+  assert.match(reviewerPrompt, /Epistemic qualifiers/);
+  assert.match(reviewerPrompt, /Sequence/);
+  assert.match(reviewerPrompt, /missing a line supporting any clause requires a citation-only `revise`/);
+  assert.match(reviewerPrompt, /Enclose verbatim manuscript quotations exclusively in `「…」`/);
+  for (const disposition of ["`keep`", "`revise`", "`move to Inferred from the text`", "`move to Unknown or unwritten`"]) {
+    assert.ok(reviewerPrompt.includes(disposition), `Reviewer prompt missing disposition: ${disposition}`);
+  }
+  assert.match(reviewerPrompt, /Return only the Markdown review table rows/);
+
+  const firstScopeBothRoutes = draftGates.split("### Both routes\n")[1]?.split("\n## ")[0];
+  const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
+  const diagnosticsSection = draftGates.split("## 3. Diagnostics\n")[1]?.split("\n## ")[0];
+  const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+  const coverageIndex = operations.split("## Coverage index\n")[1]?.split("\n## ")[0];
+  const reviewBrief = operations.split("## Review brief\n")[1]?.split("\n## ")[0];
+  const backupCommit = operations.split("## Backup and creation commit\n")[1]?.split("\n## ")[0];
+  const operationRoutes = project.split("### Operation reference routes")[1]?.split("## Invocation boundary")[0];
+
+  assert.ok(firstScopeBothRoutes);
+  assert.ok(sourceFidelity);
+  assert.ok(bothPublicationRoutes);
+  assert.ok(diagnosticsSection);
+  assert.ok(bothDiagnosticsRoutes);
+  assert.ok(coverageIndex);
+  assert.ok(reviewBrief);
+  assert.ok(backupCommit);
+  assert.ok(operationRoutes);
+
+  assert.match(sourceFidelity, /\(\.\.\/assets\/source-fidelity-reviewer-prompt\.md\)/);
+  assert.match(firstScopeBothRoutes, /\(\.\.\/assets\/source-fidelity-reviewer-prompt\.md\)/);
+  assert.match(
+    firstScopeBothRoutes,
+    /`<setup-skill-root>\/assets\/references\/workflow-reporting\.md` is reserved for diagnostic callees \(`diagnostics`, `characters`, `prose`, etc\.\) and is not read separately during `intake` or `draft-baseline`\./,
+  );
+  assert.match(
+    diagnosticsSection,
+    /Prioritize high-leverage scene and chapter structural, causal, information-release, and pacing issues rather than enumerating paragraph-by-paragraph non-defect detail\./,
+  );
+  assert.match(bothDiagnosticsRoutes, /Run `review-brief\.mjs` serially before `check\.mjs --full` \(never in parallel/);
+  assert.match(bothDiagnosticsRoutes, /`not_applicable`/);
+  assert.match(bothDiagnosticsRoutes, /`check --full` is read-only and incompatible with `--digest`/);
+  assert.match(bothDiagnosticsRoutes, /`set-pending --digest`/);
+
+  assert.match(coverageIndex, /run `review-brief\.mjs` serially before `check --full` \(never in parallel\)/);
+  assert.match(coverageIndex, /cannot be combined with `--digest`/);
+  assert.match(coverageIndex, /`set-pending --digest`/);
+  assert.match(reviewBrief, /Run `review-brief\.mjs` serially before `check --full` \(never in parallel/);
+  assert.match(reviewBrief, /`check --full` is read-only and cannot be combined with `--digest`/);
+  assert.match(reviewBrief, /`set-pending --digest`/);
+
+  assert.match(bothPublicationRoutes, /`writes\.mjs stage-baseline`/);
+  assert.match(bothPublicationRoutes, /confirmed staged content and reusable batch JSON inside `\.author-toolkit\/\.tmp\/`/);
+  assert.match(bothPublicationRoutes, /`approval_id`, `action`, `input_sha256`, and `output_sha256`/);
+  assert.match(
+    backupCommit,
+    /writes\.mjs stage-baseline --manifest <project-root>\/\.author-toolkit\/project\.json --proposal <path> --confirmation <text> \[--target <path>\] \[--approval-id <ID>\] \[--updated-at <UTC-timestamp>\] \[--content-out <path>\] \[--batch-out <path>\]/,
+  );
+  assert.match(backupCommit, /without changing authoritative project state or bypassing the separate `edit` approval gate/);
+  assert.match(project, /^\| `stage-baseline` \|/m);
+  const stageBaselineRoute = operationRoutes.split("\n").find((line) => line.startsWith("| `stage-baseline` |"));
+  assert.ok(stageBaselineRoute);
+  assert.match(stageBaselineRoute, /#backup-and-creation-commit/);
+
+  assert.match(draft, /<setup-skill-root>\/assets\/references\/terminology\.md/);
+  assert.match(draft, /terminology\.mjs --preset report-findings/);
+  assert.match(draft, /`--preset reporting`/);
+  assert.match(draft, /no terminology read or `--help` probe is needed during pre-confirmation `intake`/);
 });
 
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
