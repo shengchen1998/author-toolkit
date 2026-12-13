@@ -24,7 +24,8 @@ function usage() {
     (--output PATH | --output-dir PATH)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--preset STAGE --scope-id ID [--input PATH ...]]
-    [--dependency PATH ...] [--no-baseline-dependency] [--cleanup-inputs] [--json]
+    [--dependency PATH ...] [--no-baseline-dependency]
+    [--record-findings] [--cleanup-inputs] [--json]
 
 Create one report v2 beneath the manifest's registered reports path.
 Supply either --output PATH or --output-dir PATH (mutually exclusive).
@@ -59,11 +60,15 @@ presets and rejected if draft-baseline.md is already in resolved inputs).
 For findings with location.quote whose location.file matches a current-hash
 SHA-256 input, the CLI verifies the quotation against the file before
 publication. The CLI validates the complete report before publication and
-refuses to overwrite any existing destination. --cleanup-inputs removes --body
-and --envelope only after successful report publication, and only when each is
-a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/. It does
-not infer findings, coverage, parent-child links, or unhashed non-scope input
-versions. Argument errors exit 2; validation and filesystem failures exit 1.`);
+refuses to overwrite any existing destination. --record-findings ingests the
+newly created report into the audit tracker under the shared write lock
+(returning record_findings in JSON output); if ingestion fails, only the newly
+created report file is removed and the tracker is left unchanged.
+--cleanup-inputs removes --body and --envelope only after successful report
+publication (and finding ingestion when --record-findings is given), and only
+when each is a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/.
+It does not infer findings, coverage, parent-child links, or unhashed non-scope
+input versions. Argument errors exit 2; validation and filesystem failures exit 1.`);
 }
 
 function options(args) {
@@ -71,6 +76,7 @@ function options(args) {
     json: false,
     cleanupInputs: false,
     noBaselineDependency: false,
+    recordFindings: false,
     inputPaths: [],
     dependencyPaths: [],
   };
@@ -94,6 +100,8 @@ function options(args) {
       result.cleanupInputs = true;
     } else if (argument === "--no-baseline-dependency") {
       result.noBaselineDependency = true;
+    } else if (argument === "--record-findings") {
+      result.recordFindings = true;
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
@@ -159,6 +167,7 @@ try {
       inputPaths: selection.inputPaths,
       dependencyPaths: selection.dependencyPaths,
       noBaselineDependency: selection.noBaselineDependency,
+      recordFindings: selection.recordFindings,
       cleanupInputs: selection.cleanupInputs,
     });
     if (selection.json) {
@@ -166,6 +175,14 @@ try {
     } else {
       console.log(`ok - ${result.path}`);
       console.log(`findings: ${result.finding_count}`);
+      if (result.record_findings) {
+        const auditRunCount =
+          result.record_findings.audit_runs.inserted.length +
+          result.record_findings.audit_runs.updated.length;
+        console.log(
+          `recorded: inserted=${result.record_findings.inserted.length}, updated=${result.record_findings.updated.length}, audit_runs=${auditRunCount}`,
+        );
+      }
     }
   }
 } catch (error) {

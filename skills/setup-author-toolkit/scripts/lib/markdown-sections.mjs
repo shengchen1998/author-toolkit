@@ -25,7 +25,6 @@ export const READING_ROUTES = Object.freeze({
       sections: Object.freeze([
         "Task-based reading",
         "Author decision loop",
-        "Author approvals",
         "Scope and input currency",
         "Pending actions and session writes",
       ]),
@@ -90,7 +89,6 @@ export const READING_ROUTES = Object.freeze({
         "Report envelope",
         "Finding identity across reruns",
         "Author decision loop",
-        "Author approvals",
         "Scope and input currency",
         "Pending actions and session writes",
       ]),
@@ -114,7 +112,10 @@ export const READING_ROUTES = Object.freeze({
     Object.freeze({
       path: "revise-fiction/references/state-and-findings.md",
       preamble: false,
-      sections: Object.freeze(["Stale propagation"]),
+      sections: Object.freeze([
+        "Author approvals",
+        "Stale propagation",
+      ]),
     }),
   ]),
   "revise-draft:baseline-pub-new": Object.freeze([
@@ -165,7 +166,6 @@ export const READING_ROUTES = Object.freeze({
       path: "author-project/references/operations.md",
       preamble: false,
       sections: Object.freeze([
-        "Recording finding decisions",
         "Coverage index",
         "Review brief",
       ]),
@@ -182,9 +182,7 @@ export const READING_ROUTES = Object.freeze({
       path: "fiction-workshop/SKILL.md",
       preamble: true,
       sections: Object.freeze([
-        "Session Continuity",
         "Editorial Personas",
-        "Stopping Points",
         "Finding Format",
       ]),
     }),
@@ -211,7 +209,6 @@ export const READING_ROUTES = Object.freeze({
         "Paths and manifest identity",
         "Shared scope and evidence",
         "Finding allocation and ingestion",
-        "Recording finding decisions",
         "Scaffold report",
         "Coverage index",
         "Review brief",
@@ -239,9 +236,7 @@ export const READING_ROUTES = Object.freeze({
       path: "fiction-workshop/SKILL.md",
       preamble: true,
       sections: Object.freeze([
-        "Session Continuity",
         "Editorial Personas",
-        "Stopping Points",
         "Finding Format",
       ]),
     }),

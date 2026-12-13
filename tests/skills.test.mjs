@@ -2345,7 +2345,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.match(coverageIndex, /--register/);
   assert.match(coverageIndex, /rolling back the unit file if registration fails/);
 
-  assert.match(setPending, /set-pending\.mjs[^\n]*\[--session-note-file <path> \[--cleanup-inputs\]\]/);
+  assert.match(setPending, /set-pending\.mjs[^\n]*\[--session-note-file <path> \[--cleanup-inputs\] \| --session-note-stdin\]/);
   assert.match(setPending, /<paths\.sessions>\/<YYYY-MM-DDTHHMMSSZ>_<operation>\.md/);
   assert.match(setPending, /session_note: \{ path \}/);
   assert.match(setPending, /cleaned_inputs/);
@@ -2559,6 +2559,71 @@ test("new-project setup and architecture docs stay synchronized with M78-M80 con
   }
 });
 
+test("operations, state, revise-draft gates, and architecture docs stay synchronized with M81-M83 contracts", async () => {
+  const [operations, state, draftGates, architecture] = await Promise.all([
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "docs/architecture.md"), "utf8"),
+  ]);
+
+  const findingAllocation = operations.split("## Finding allocation and ingestion\n")[1]?.split("\n## ")[0];
+  const scaffoldReport = operations.split("## Scaffold report\n")[1]?.split("\n## ")[0];
+  const setPending = operations.split("## Set pending\n")[1]?.split("\n## ")[0];
+  const reportEnvelope = state.split("## Report envelope\n")[1]?.split("\n## ")[0];
+  const livingTracker = state.split("## Living tracker\n")[1]?.split("\n## ")[0];
+  const pendingWrites = state.split("## Pending actions and session writes\n")[1]?.split("\n## ")[0];
+  const firstScopeBothRoutes = draftGates.split("### Both routes\n")[1]?.split("\n## ")[0];
+  const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
+  const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+
+  assert.ok(findingAllocation);
+  assert.ok(scaffoldReport);
+  assert.ok(setPending);
+  assert.ok(reportEnvelope);
+  assert.ok(livingTracker);
+  assert.ok(pendingWrites);
+  assert.ok(firstScopeBothRoutes);
+  assert.ok(bothPublicationRoutes);
+  assert.ok(bothDiagnosticsRoutes);
+
+  assert.match(findingAllocation, /--record-findings/);
+  assert.match(scaffoldReport, /\[--record-findings\]/);
+  assert.match(scaffoldReport, /Pass `--record-findings` to publish and ingest the report into the tracker/);
+  assert.match(scaffoldReport, /after ingestion when `--record-findings` is set/);
+  assert.match(setPending, /--session-note-stdin/);
+  assert.match(setPending, /strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`/);
+
+  assert.match(reportEnvelope, /--record-findings/);
+  assert.match(livingTracker, /--record-findings/);
+  assert.match(pendingWrites, /--session-note-stdin/);
+
+  assert.match(firstScopeBothRoutes, /--record-findings/);
+  assert.match(firstScopeBothRoutes, /--session-note-stdin/);
+  assert.match(bothPublicationRoutes, /--session-note-stdin/);
+  assert.match(bothDiagnosticsRoutes, /--record-findings/);
+  assert.match(bothDiagnosticsRoutes, /--session-note-stdin/);
+
+  for (const token of [
+    /8-character `payload_digest` prefix/,
+    /`digest <8-hex>`/,
+    /`digest unavailable`/,
+    /`scripts\/lib\/finding-recording\.mjs`/,
+    /`finding-recording\.mjs` exports shared `recordFindings\(selection, manifest, \{ locked \}\)`/,
+    /Optional `--record-findings`/,
+    /surfacing any rollback deletion failure with the leftover report path/,
+    /and finding ingestion when `--record-findings` is set/,
+    /Optional `--session-note-stdin`/,
+    /keep-by-default/,
+    /~8–10 assertions/,
+    /placing `state-and-findings\.md`'s `Author approvals` in `baseline-pub-cont`/,
+    /2-section `fiction-workshop\/SKILL\.md` extraction/,
+    /and `Recording finding decisions`\./,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
@@ -2578,13 +2643,13 @@ test("revise-draft reading routes and core skill/instruction files stay within d
   }
 
   const routeBudgets = {
-    "revise-draft:first-scope-before": 25000,
+    "revise-draft:first-scope-before": 22000,
     "revise-draft:first-scope-after-cont": 37000,
-    "revise-draft:first-scope-after-new": 61500,
-    "revise-draft:baseline-pub-cont": 17000,
+    "revise-draft:first-scope-after-new": 59000,
+    "revise-draft:baseline-pub-cont": 19500,
     "revise-draft:baseline-pub-new": 41500,
-    "revise-draft:diagnostics-cont": 33500,
-    "revise-draft:diagnostics-new": 72000,
+    "revise-draft:diagnostics-cont": 28500,
+    "revise-draft:diagnostics-new": 67000,
   };
   for (const [route, budget] of Object.entries(routeBudgets)) {
     const result = spawnSync(process.execPath, [markdownSections, "--route", route], {
