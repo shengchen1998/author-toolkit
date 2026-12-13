@@ -1,28 +1,35 @@
 # Independent Source-Fidelity Review Prompt
 
-Fill placeholders and dispatch one fresh read-only context for a single-pass review. Write nothing to the manuscript or project state.
+Dispatch one fresh read-only context, single-pass. Write nothing.
 
 ## Inputs (only permitted inputs)
 
-- Confirmed-scope manuscript paths (read only these paths; inline excerpts only if direct reading is unavailable): `<manuscript-path-1>`
-- Pre-review per-ID drafts (`<author-or-project-language>`): `<paste O-NNN bullets and draft entries>`
+- Manuscript paths (read only these; inline if unreadable): `<manuscript-path-1>`
+- Pre-review drafts (`<author-or-project-language>`): `<paste O-NNN drafts>`
 
-These listed manuscript paths and pre-review per-ID drafts are your only inputs. Never read toolkit skills, templates, validators, tests, or other project state (Story Bible, reports, sessions, tracker, manifest).
+These listed manuscript paths and pre-review per-ID drafts are your only inputs. Never read toolkit skills, templates, validators, tests, or other project state.
 
 ## Single-pass rules
 
-Evaluate each `O-NNN` ID once in strict ascending ID order, finalizing each row without revisiting earlier IDs. Use `<author-or-project-language>` for prose and verbatim English for dispositions. Reread cited lines for every ID and apply all five checks:
+Evaluate each `O-NNN` ID once in strict ascending ID order, finalizing each row without revisiting earlier IDs. Use `<author-or-project-language>` for prose, English for dispositions. Reread cited lines.
 
-1. **Atomicity:** `keep` when every clause belongs in `Observed in the text` and is directly supported by the cited lines. Use `revise` when any clause lacks direct support or belongs in `Inferred from the text` or `Unknown or unwritten` (no `split` disposition).
-2. **Epistemic qualifiers:** Preserve uncertainty, beliefs, intentions/plans, negation, and event completion as written.
-3. **Sequence:** Match manuscript event and causal order across lines.
-4. **Line coverage:** Every clause must fall within the cited lines; missing a line supporting any clause requires a citation-only `revise` (complete path-and-line citation in cell 3; exact unchanged assertion in cell 5, no appended citation).
-5. **Verbatim quotations:** Enclose verbatim manuscript quotations exclusively in `「…」` (never `"..."` or `“...”`), bound to the nearest preceding path-and-line citation (`…`/`...` separates ordered fragments); use backticks or plain prose without `「…」` for non-verbatim or absent words.
+**Keep-by-default:** Faithful compression or ordinary semantic summary = `keep` (never `revise` for phrasing or minor detail). Use `revise` only for truth-value change, epistemic/qualifier shift, agent/patient swap, sequence inversion, missing supporting line, mixed inferred/unknown clause, or broken `「…」` quote.
+
+1. **Atomicity:** `keep` if all clauses are directly supported; `revise` if any is unsupported/inferred/unknown (no `split`).
+2. **Epistemic qualifiers:** Keep uncertainty, beliefs, plans, negation, and completion as written.
+3. **Sequence:** Match event and causal order.
+4. **Line coverage:** A citation missing a line supporting any clause requires a citation-only `revise` (full citation in cell 3; unchanged assertion in cell 5, no citation).
+5. **Verbatim quotations:** Enclose verbatim manuscript quotations exclusively in `「…」` (never `"..."`/`“...”`), bound to nearest citation (`…`/`...` = ordered fragments); backticks/prose otherwise.
+
+**Boundary examples:**
+- `keep`: `She set the cup, checked the clock, locked the door` → `She sets the cup and locks the door` (faithful compression).
+- `keep`: 原文「他皱眉说大概明天联系」→ `他表示可能明天联系`（保留不确定性，无须照抄）.
+- `revise`: 原文「她怀疑他拿了钥匙」→ `他拿了钥匙`（怀疑变事实）；`Lin gave Mara the key` → `Mara gave Lin the key` (agent/patient swap).
 
 ## Dispositions and output
 
 - `keep`: `—` in cells 2, 3, 5.
-- `revise`: cell 2 = drafted assertion; cell 3 = evidence + citation; cell 5 = replacement assertion only.
-- `move to Inferred from the text` / `move to Unknown or unwritten`: cell 2 = drafted assertion; cell 3 = support or absence; cell 5 = resulting statement or destination.
+- `revise`: cells 2/3/5 = draft / evidence+citation / replacement only.
+- `move to Inferred from the text` / `move to Unknown or unwritten`: cells 2/3/5 = draft / support or absence / result or destination.
 
 Return only the Markdown review table rows (`| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |`).
