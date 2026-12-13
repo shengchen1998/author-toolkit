@@ -11,7 +11,7 @@ Toolkit skills from one installation are siblings. For this skill, `<setup-skill
 
 ## Setup
 
-1. Resolve `<setup-skill-root>` directly from this skill's installed directory and immediately run `setup-report.mjs begin` as the first command (using only this procedure's commands and linked files rather than enumerating skill or payload directories), completing the installation preflight in this order:
+1. Resolve `<setup-skill-root>` directly from this skill's installed directory and immediately run `setup-report.mjs begin` as the first command, completing the installation preflight in this order:
    - Run `node <setup-skill-root>/scripts/setup-report.mjs begin --project-root <project-root> --json` and retain its `report_store`, `project_branch`, and `terminology_preset`; this checks only whether `<project-root>/.author-toolkit/project.json` exists, returns the `new` or `existing` branch and the `setup-report` preset name without loading its contents, and creates a private temporary report store outside the writing project.
    - After a store is created, run `node <setup-skill-root>/scripts/setup-report.mjs cleanup --report-store <report-store>` before any stop prior to rendering, then report the original failure.
    - Run `node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind doctor -- --require-sibling author-project`; capture appends `--json`, relays the doctor result, and preserves its exit status.
