@@ -1137,3 +1137,96 @@ test("validate CLI prints non-blocking draft-baseline warnings on pass and exits
   assert.equal(failing.status, 1);
   assert.doesNotMatch(failing.stdout, /  warning:/);
 });
+
+test("project-aware draft baseline validation avoids cross-clause quotation misbinding in multi-citation cells", async (t) => {
+  const { project } = await copyProject(t, "zh");
+  const lines = Array.from({ length: 25 }, (_, index) => `第${index + 1}行内容。`);
+  lines[12] = "她看见甲，又看见乙。";
+  lines[18] = "那是黑色皮革做的。";
+  await setChapterLines(project, lines, "manuscript/1.md", true);
+
+  const reviewWithSupport = (support) => fixture({
+    observed: [
+      "- [O-001] 房内可见甲与乙。 (`manuscript/1.md:13`)",
+      "- [O-002] 物品是黑色皮革做的。 (`manuscript/1.md:19`)",
+    ],
+    inferred: [],
+    unknown: [],
+    review: [
+      "| O-001 | — | — | keep | — |",
+      `| O-002 | 第13行写到了黑色。 | ${support} | revise | 物品是黑色皮革做的。 |`,
+    ],
+  });
+
+  const validSupports = [
+    "所引 manuscript/1.md:13 只支持「甲」与「乙」；「黑色」仅见于 manuscript/1.md:19「那是黑色皮革做的」",
+    "所引 manuscript/1.md:13 只支持「甲」与「乙」; 「黑色」仅见于 manuscript/1.md:19「那是黑色皮革做的」",
+    "所引 manuscript/1.md:13 只支持「甲」与「乙」。「黑色」仅见于 manuscript/1.md:19「那是黑色皮革做的」",
+    "所引 manuscript/1.md:13 支持「甲」；「不存在」未见于 manuscript/1.md:13，见于 manuscript/1.md:19「那是黑色皮革做的」",
+    "所引 manuscript/1.md:13 支持「甲」；「不存在」未见于 manuscript/1.md:19",
+    "所引 manuscript/1.md:13 支持「甲」；「不存在」与「同样不存在」未见于 manuscript/1.md:19",
+    "manuscript/1.md:13. 「甲」",
+  ];
+  for (const support of validSupports) {
+    const markdown = reviewWithSupport(support);
+    assert.equal(validateDraftBaseline(markdown).valid, true, `${support}: ${messages(markdown)}`);
+    const result = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(result.valid, true, `${support}: ${result.errors.map((error) => error.message).join("\n")}`);
+    assert.deepEqual(result.warnings, [], support);
+  }
+
+  const failingCases = [
+    {
+      support: "所引 manuscript/1.md:13 只支持「错误甲」与「乙」；「黑色」仅见于 manuscript/1.md:19「那是黑色皮革做的」",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "所引 manuscript/1.md:13 只支持「甲」与「错误乙」；「黑色」仅见于 manuscript/1.md:19「那是黑色皮革做的」",
+      expected: /direct quotation 2 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "所引 manuscript/1.md:13 只支持「甲」与「乙」；「黑色」仅见于 manuscript/1.md:19「错误皮革」",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:19/,
+    },
+    {
+      support: "manuscript/1.md:13。「wrong」",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13；「wrong」",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13. 「wrong」",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13「wrong」对照 manuscript/1.md:19",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13，「wrong」，对照 manuscript/1.md:19",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13. 「wrong」；manuscript/1.md:19「那是黑色皮革做的」",
+      expected: /direct quotation 1 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13「她看见甲，又看见乙。」「wrong」对照 manuscript/1.md:19",
+      expected: /direct quotation 2 does not match manuscript\/1\.md:13/,
+    },
+    {
+      support: "manuscript/1.md:13「甲」；这里误引「wrong」。见 manuscript/1.md:19",
+      expected: /direct quotation 2 does not match manuscript\/1\.md:13/,
+    },
+  ];
+  for (const { support, expected } of failingCases) {
+    const markdown = reviewWithSupport(support);
+    assert.equal(validateDraftBaseline(markdown).valid, true, `${support}: ${messages(markdown)}`);
+    const result = await validateDraftBaselineWithProject(markdown, project);
+    assert.equal(result.valid, false, support);
+    assert.equal(result.errors.length, 1, `${support}: ${result.errors.map((error) => error.message).join("\n")}`);
+    assert.match(result.errors[0].message, expected, support);
+  }
+});
