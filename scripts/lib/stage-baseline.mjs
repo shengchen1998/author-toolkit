@@ -41,6 +41,49 @@ function requirePortableFilePath(value, flag) {
   return normalized;
 }
 
+function pathsOverlap(first, second) {
+  return first === second || first.startsWith(`${second}/`) || second.startsWith(`${first}/`);
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function pathTokenRegex(filePath) {
+  return new RegExp(`(?<![\\p{L}\\p{N}_./\\\\~-])${escapeRegex(filePath)}(?![\\p{L}\\p{N}_./\\\\-])`, "gu");
+}
+
+function sha256TokenRegex(hash) {
+  return new RegExp(`(?<![0-9a-fA-F])${escapeRegex(hash)}(?![0-9a-fA-F])`, "gi");
+}
+
+const ANY_HEX_HASH_TOKEN = /(?<![0-9a-fA-F])[0-9a-fA-F]{64,}(?![0-9a-fA-F])/;
+
+function entryPairsScopeFile(entry, file, allScopePathRegexes) {
+  const targetPathRegex = pathTokenRegex(file.path);
+  const targetHashRegex = sha256TokenRegex(file.sha256);
+  const hashMatches = [...entry.matchAll(targetHashRegex)];
+  if (hashMatches.length === 0) return false;
+
+  const allScopePathMatches = allScopePathRegexes.flatMap((regex) => [...entry.matchAll(regex)]);
+
+  for (const pathMatch of entry.matchAll(targetPathRegex)) {
+    const pathEnd = pathMatch.index + pathMatch[0].length;
+    for (const hashMatch of hashMatches) {
+      const hashStart = hashMatch.index;
+      if (hashStart < pathEnd) continue;
+      const between = entry.slice(pathEnd, hashStart);
+      if (ANY_HEX_HASH_TOKEN.test(between)) continue;
+      const hasInterveningPath = allScopePathMatches.some(
+        (other) => other.index >= pathEnd && other.index < hashStart,
+      );
+      if (hasInterveningPath) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 export function prepareStageBaseline(selection) {
   if (selection.proposal === undefined) {
     throw argumentError("stage-baseline requires --proposal PATH");
@@ -93,8 +136,14 @@ export function prepareStageBaseline(selection) {
   const batchOut = selection.batchOut === undefined
     ? undefined
     : requirePortableFilePath(selection.batchOut, "--batch-out");
-  if (contentOut !== undefined && batchOut !== undefined && contentOut === batchOut) {
-    throw argumentError(`--content-out and --batch-out must be distinct paths: ${contentOut}`);
+  if (contentOut !== undefined && pathsOverlap(contentOut, proposal)) {
+    throw argumentError(`--content-out must not overwrite or overlap --proposal: ${contentOut}`);
+  }
+  if (batchOut !== undefined && pathsOverlap(batchOut, proposal)) {
+    throw argumentError(`--batch-out must not overwrite or overlap --proposal: ${batchOut}`);
+  }
+  if (contentOut !== undefined && batchOut !== undefined && pathsOverlap(contentOut, batchOut)) {
+    throw argumentError(`--content-out and --batch-out must be distinct non-overlapping paths: ${contentOut}`);
   }
 
   return {
@@ -128,17 +177,21 @@ function headerFields(lines) {
     if (!match) continue;
     const key = HEADER_FIELD_KEYS.get(match[1]);
     let value = cleanHeaderValue(match[2]);
-    if (key === "inputVersions" && !value) {
-      const nested = [];
-      for (let next = index + 1; next < headerLines.length; next += 1) {
-        const line = headerLines[next];
-        if (!/^[ \t]+/.test(line)) break;
-        const item = line.trim().replace(/^[-*+]\s*/, "").trim();
-        if (item) nested.push(item);
+    let entries = [];
+    if (key === "inputVersions") {
+      if (value) {
+        entries = value.split(/[;；]/).map((segment) => segment.trim()).filter(Boolean);
+      } else {
+        for (let next = index + 1; next < headerLines.length; next += 1) {
+          const line = headerLines[next];
+          if (!/^[ \t]+/.test(line)) break;
+          const item = line.trim().replace(/^[-*+]\s*/, "").trim();
+          if (item) entries.push(item);
+        }
+        if (entries.length > 0) value = entries.join("; ");
       }
-      if (nested.length > 0) value = nested.join("; ");
     }
-    fields[key].push({ index, value });
+    fields[key].push({ index, value, entries });
   }
   return fields;
 }
@@ -171,13 +224,15 @@ function transformBaselineMarkdown(proposalMarkdown, { scopeId, scopeFiles, appr
     throw new Error(`proposal Scope ID ${header.scopeId[0].value} does not match current_scope.scope_id ${scopeId}`);
   }
 
-  if (header.inputVersions.length !== 1 || !header.inputVersions[0].value) {
+  if (header.inputVersions.length !== 1 || !header.inputVersions[0].value || header.inputVersions[0].entries.length === 0) {
     throw new Error("proposal requires a nonempty - Input versions: header");
   }
-  const normalizedInputVersions = header.inputVersions[0].value.toLowerCase();
+  const inputEntries = header.inputVersions[0].entries;
+  const allScopePathRegexes = scopeFiles.map((file) => pathTokenRegex(file.path));
   for (const file of scopeFiles) {
-    if (!normalizedInputVersions.includes(file.sha256.toLowerCase())) {
-      throw new Error(`proposal Input versions does not include current sha256 for ${file.path} (${file.sha256})`);
+    const matched = inputEntries.some((entry) => entryPairsScopeFile(entry, file, allScopePathRegexes));
+    if (!matched) {
+      throw new Error(`proposal Input versions does not include current path and sha256 pair for ${file.path} (${file.sha256})`);
     }
   }
 
@@ -526,8 +581,28 @@ export async function stageBaseline(selection) {
     prepared.batchOut ?? defaultBatchOut,
     "--batch-out",
   );
-  if (contentTarget.relative === batchTarget.relative || contentTarget.absolute === batchTarget.absolute) {
-    throw new Error(`--content-out and --batch-out must be distinct paths: ${contentTarget.relative}`);
+  const contentCandidate = path.resolve(projectReal, contentTarget.relative);
+  const batchCandidate = path.resolve(projectReal, batchTarget.relative);
+  for (const [staged, candidate, label] of [
+    [contentTarget, contentCandidate, "--content-out"],
+    [batchTarget, batchCandidate, "--batch-out"],
+  ]) {
+    if (
+      pathsOverlap(staged.relative, prepared.proposal) ||
+      candidate === proposalFile.fileReal ||
+      isInsideRoot(proposalFile.fileReal, candidate) ||
+      isInsideRoot(candidate, proposalFile.fileReal)
+    ) {
+      throw new Error(`${label} must not overwrite or overlap --proposal: ${staged.relative}`);
+    }
+  }
+  if (
+    pathsOverlap(contentTarget.relative, batchTarget.relative) ||
+    contentCandidate === batchCandidate ||
+    isInsideRoot(contentCandidate, batchCandidate) ||
+    isInsideRoot(batchCandidate, contentCandidate)
+  ) {
+    throw new Error(`--content-out and --batch-out must be distinct non-overlapping paths: ${contentTarget.relative}, ${batchTarget.relative}`);
   }
 
   await mkdir(tmpInfo.tmpPath, { recursive: true });

@@ -583,7 +583,7 @@ test("stage-baseline rejects invalid, confirmed, wrong-scope, stale-input, or un
         );
       },
       proposalRel,
-      /Input versions does not include current sha256 for manuscript\/chapter-01\.md/,
+      /Input versions does not include current path and sha256 pair for manuscript\/chapter-01\.md/,
     ],
     [
       "missing Updated at header",
@@ -781,7 +781,19 @@ test("stage-baseline enforces .author-toolkit/.tmp containment and rejects symli
       "content-out collides with default batch-out",
       async () => {},
       ["--content-out", `.author-toolkit/.tmp/${scopeId}-draft-baseline-batch.json`],
-      /--content-out and --batch-out must be distinct paths/,
+      /--content-out and --batch-out must be distinct non-overlapping paths/,
+    ],
+    [
+      "content-out is child of default batch-out",
+      async () => {},
+      ["--content-out", `.author-toolkit/.tmp/${scopeId}-draft-baseline-batch.json/publish.md`],
+      /--content-out and --batch-out must be distinct non-overlapping paths/,
+    ],
+    [
+      "batch-out is child of default content-out",
+      async () => {},
+      ["--batch-out", `.author-toolkit/.tmp/${scopeId}-draft-baseline-publish.md/batch.json`],
+      /--content-out and --batch-out must be distinct non-overlapping paths/,
     ],
     [
       "symlinked .author-toolkit/.tmp root",
@@ -897,6 +909,12 @@ test("writes CLI rejects invalid stage-baseline arguments and cross-subcommand f
     [...base, "--batch-out", "/tmp/batch.json"],
     [...base, "--content-out", ".author-toolkit/.tmp/same.json", "--batch-out", ".author-toolkit/.tmp/same.json"],
     [...base, "--content-out", "./.author-toolkit/.tmp/same.json", "--batch-out", ".author-toolkit/.tmp/same.json"],
+    [...base, "--content-out", ".author-toolkit/.tmp/out", "--batch-out", ".author-toolkit/.tmp/out/batch.json"],
+    [...base, "--content-out", ".author-toolkit/.tmp/out/publish.md", "--batch-out", ".author-toolkit/.tmp/out"],
+    ["stage-baseline", "--manifest", missingManifest, "--proposal", ".author-toolkit/.tmp/prop.md", "--confirmation", "Confirmed.", "--content-out", ".author-toolkit/.tmp/prop.md"],
+    ["stage-baseline", "--manifest", missingManifest, "--proposal", ".author-toolkit/.tmp/prop.md", "--confirmation", "Confirmed.", "--batch-out", ".author-toolkit/.tmp/prop.md"],
+    ["stage-baseline", "--manifest", missingManifest, "--proposal", ".author-toolkit/.tmp/prop.md", "--confirmation", "Confirmed.", "--content-out", ".author-toolkit/.tmp/prop.md/out.md"],
+    ["stage-baseline", "--manifest", missingManifest, "--proposal", ".author-toolkit/.tmp/dir/prop.md", "--confirmation", "Confirmed.", "--batch-out", ".author-toolkit/.tmp/dir"],
     [...base, "--proposal", "reports/other.md"],
     [...base, "--cleanup-inputs"],
     [...base, "--verify"],
@@ -957,5 +975,184 @@ test("writes CLI rejects invalid stage-baseline arguments and cross-subcommand f
       assert.equal(result.status, 2, `${args.join(" ")}: status=${result.status} stderr=${result.stderr}`);
       assert.match(result.stderr, /does not accept --proposal, --confirmation, --target, --content-out, or --batch-out/);
     }
+  }
+});
+
+test("stage-baseline enforces Input versions path+hash pairing, token boundaries, and inline Chinese numeric commas", async (t) => {
+  await t.test("accepts real-world inline Chinese format with numeric commas and uppercase hex", async (t) => {
+    const project = await fixture(t);
+    const files = project.manifest.current_scope.files;
+    const chineseInline = [
+      `\`${files[0].path}\` — SHA-256 \`${files[0].sha256}\`（4,503 个 Unicode 码点）`,
+      `\`${files[1].path}\` — SHA-256 \`${files[1].sha256.toUpperCase()}\`（1,280 个 Unicode 码点）`,
+      `\`${files[2].path}\` — SHA-256 \`${files[2].sha256}\`（2,048 个 Unicode 码点）`,
+    ].join("；");
+    await writeFile(project.proposalPath, buildProposal(project.manifest, { inputVersions: chineseInline }), "utf8");
+    const result = runWrites([
+      "stage-baseline", "--manifest", project.manifestPath,
+      "--proposal", proposalRel, "--confirmation", "Confirmed Chinese inline input versions.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  await t.test("accepts multiple comma-separated files on one line when each path pairs cleanly with its hash", async (t) => {
+    const project = await fixture(t);
+    const files = project.manifest.current_scope.files;
+    const commaInline = files
+      .map((file, idx) => `\`${file.path}\` (sha256:${file.sha256}, ${1000 + idx},503 chars)`)
+      .join(", ");
+    await writeFile(project.proposalPath, buildProposal(project.manifest, { inputVersions: commaInline }), "utf8");
+    const result = runWrites([
+      "stage-baseline", "--manifest", project.manifestPath,
+      "--proposal", proposalRel, "--confirmation", "Confirmed comma inline input versions.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+  });
+
+  await t.test("rejects omitted duplicate-hash file and accepts when both duplicate-hash files are paired", async (t) => {
+    const project = await fixture(t);
+    const ch1Text = await readFile(path.join(project.projectRoot, "manuscript/chapter-01.md"), "utf8");
+    await writeFile(path.join(project.projectRoot, "manuscript/chapter-02.md"), ch1Text, "utf8");
+    const ch1Hash = project.manifest.current_scope.files[0].sha256;
+    project.manifest.current_scope.files[1].sha256 = ch1Hash;
+    await writeFile(project.manifestPath, `${JSON.stringify(project.manifest, null, 2)}\n`, "utf8");
+
+    const ch3 = project.manifest.current_scope.files[2];
+    const omittedDuplicate = `manuscript/chapter-01.md sha256:${ch1Hash}; ${ch3.path} sha256:${ch3.sha256}`;
+    await writeFile(project.proposalPath, buildProposal(project.manifest, { inputVersions: omittedDuplicate }), "utf8");
+    const rejected = runWrites([
+      "stage-baseline", "--manifest", project.manifestPath,
+      "--proposal", proposalRel, "--confirmation", "Confirmed.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /does not include current path and sha256 pair for manuscript\/chapter-02\.md/);
+
+    const bothListed = [
+      `manuscript/chapter-01.md sha256:${ch1Hash}`,
+      `manuscript/chapter-02.md sha256:${ch1Hash}`,
+      `${ch3.path} sha256:${ch3.sha256}`,
+    ].join("; ");
+    await writeFile(project.proposalPath, buildProposal(project.manifest, { inputVersions: bothListed }), "utf8");
+    const accepted = runWrites([
+      "stage-baseline", "--manifest", project.manifestPath,
+      "--proposal", proposalRel, "--confirmation", "Confirmed both duplicate-hash files.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(accepted.status, 0, accepted.stderr);
+  });
+
+  const rejectionCases = [
+    [
+      "swapped file-hash pairs separated by semicolons",
+      (files) => `${files[0].path} sha256:${files[1].sha256}; ${files[1].path} sha256:${files[0].sha256}; ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+    [
+      "swapped file-hash pairs on one line without semicolons",
+      (files) => `${files[0].path} sha256:${files[1].sha256}, ${files[1].path} sha256:${files[0].sha256}, ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+    [
+      "swapped file-hash pairs in multiline bullets",
+      null,
+      (files) => [
+        "- Status: proposed",
+        `- Scope ID: ${scopeId}`,
+        "- Input versions:",
+        `  - \`${files[0].path}\`: \`sha256:${files[1].sha256}\``,
+        `  - \`${files[1].path}\`: \`sha256:${files[0].sha256}\``,
+        `  - \`${files[2].path}\`: \`sha256:${files[2].sha256}\``,
+        `- Updated at: ${timestamp}`,
+      ],
+      /chapter-01\.md/,
+    ],
+    [
+      "path substring prefix false positive (other/manuscript/chapter-01.md)",
+      (files) => `other/${files[0].path} sha256:${files[0].sha256}; ${files[1].path} sha256:${files[1].sha256}; ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+    [
+      "path substring suffix false positive (manuscript/chapter-01.md.bak)",
+      (files) => `${files[0].path}.bak sha256:${files[0].sha256}; ${files[1].path} sha256:${files[1].sha256}; ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+    [
+      "65-char hex leading false positive",
+      (files) => `${files[0].path} sha256:0${files[0].sha256}; ${files[1].path} sha256:${files[1].sha256}; ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+    [
+      "65-char hex trailing false positive",
+      (files) => `${files[0].path} sha256:${files[0].sha256}a; ${files[1].path} sha256:${files[1].sha256}; ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+    [
+      "intervening scope path between path and hash",
+      (files) => `${files[0].path}, ${files[1].path} sha256:${files[0].sha256}, ${files[1].path} sha256:${files[1].sha256}; ${files[2].path} sha256:${files[2].sha256}`,
+      null,
+      /chapter-01\.md/,
+    ],
+  ];
+
+  for (const [name, buildInline, buildHeaders, expected] of rejectionCases) {
+    await t.test(name, async (t) => {
+      const project = await fixture(t);
+      const files = project.manifest.current_scope.files;
+      const overrides = buildHeaders
+        ? { headerLines: buildHeaders(files) }
+        : { inputVersions: buildInline(files) };
+      await writeFile(project.proposalPath, buildProposal(project.manifest, overrides), "utf8");
+      const result = runWrites([
+        "stage-baseline", "--manifest", project.manifestPath,
+        "--proposal", proposalRel, "--confirmation", "Confirmed.",
+        "--updated-at", timestamp,
+      ]);
+      assert.equal(result.status, 1, `${name}: status=${result.status} stdout=${result.stdout} stderr=${result.stderr}`);
+      assert.match(result.stderr, expected);
+      await assert.rejects(access(path.join(project.projectRoot, ".author-toolkit", ".tmp")), { code: "ENOENT" });
+    });
+  }
+});
+
+test("stage-baseline refuses to overwrite --proposal when default staged outputs match it", async (t) => {
+  for (const [label, defaultRel, siblingRel] of [
+    [
+      "default content-out matches proposal",
+      `.author-toolkit/.tmp/${scopeId}-draft-baseline-publish.md`,
+      `.author-toolkit/.tmp/${scopeId}-draft-baseline-batch.json`,
+    ],
+    [
+      "default batch-out matches proposal",
+      `.author-toolkit/.tmp/${scopeId}-draft-baseline-batch.json`,
+      `.author-toolkit/.tmp/${scopeId}-draft-baseline-publish.md`,
+    ],
+  ]) {
+    await t.test(label, async (t) => {
+      const project = await fixture(t);
+      const propPath = path.join(project.projectRoot, defaultRel);
+      await mkdir(path.dirname(propPath), { recursive: true });
+      await writeFile(propPath, project.proposalMarkdown, "utf8");
+
+      const result = runWrites([
+        "stage-baseline",
+        "--manifest", project.manifestPath,
+        "--proposal", defaultRel,
+        "--confirmation", "Confirmed.",
+        "--updated-at", timestamp,
+      ]);
+      assert.equal(result.status, 1, `${label}: status=${result.status} stdout=${result.stdout} stderr=${result.stderr}`);
+      assert.match(result.stderr, /must not overwrite or overlap --proposal/);
+      assert.equal(await readFile(propPath, "utf8"), project.proposalMarkdown);
+      await assert.rejects(access(path.join(project.projectRoot, siblingRel)), { code: "ENOENT" });
+    });
   }
 });
