@@ -136,6 +136,12 @@ export function preparePendingAction(manifest, values, updatedAt) {
   const artifacts = [...new Set(values.artifacts ?? [])];
   for (const artifact of artifacts) {
     if (!validateRelativePath(artifact).valid) throw new Error(`invalid pending artifact path: ${artifact}`);
+    const normalized = path.posix.normalize(artifact);
+    if (normalized === ".author-toolkit/.tmp" || normalized.startsWith(".author-toolkit/.tmp/")) {
+      throw new Error(
+        `pending artifact path must reference a persistent project file outside .author-toolkit/.tmp/: ${artifact}. Record temporary staging paths in --reason instead.`,
+      );
+    }
   }
   const pending = {
     operation: values.operation,

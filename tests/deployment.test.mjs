@@ -217,6 +217,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.match(setPendingHelp.stdout, /--session-note-stdin/);
   assert.match(setPendingHelp.stdout, /--cleanup-inputs/);
   assert.match(setPendingHelp.stdout, /--digest/);
+  assert.match(setPendingHelp.stdout, /outside\s+\.author-toolkit\/\.tmp\//);
 
   const result = spawnSync(
     process.execPath,
@@ -350,6 +351,61 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     warningDraftBaselineValidation.stdout,
     /  warning: \/Source-fidelity review\/0\/support revise row for O-001 cites only bare path-and-line citation\(s\) without explanatory rationale or verbatim quotation/,
   );
+
+  const zhCrossClauseDraftBaseline = path.join(temporaryRoot, "zh-cross-clause-draft-baseline.md");
+  await writeFile(zhCrossClauseDraftBaseline, `# Draft Baseline
+
+## Observed in the text
+
+### Premise and current conflict
+
+- [O-001] 潮汐声音馆在二十三点十分弄丢了十二年的声音。（\`manuscript/chapter-01.md:3\`）
+- [O-002] 绿色复制灯停在 03:17:42，显示器上二〇一四年以后的每个文件都变成了灰色。（\`manuscript/chapter-01.md:5\`）
+
+### Principal characters and current choices
+
+### Current arc trends
+
+### World facts and timeline constraints
+
+### Chapter order and manuscript events
+
+## Inferred from the text
+
+| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |
+|---|---|---|---|---|
+
+## Unknown or unwritten
+
+| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |
+|---|---|---|---|
+
+## Source-fidelity review
+
+| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |
+|---|---|---|---|---|
+| O-001 | — | — | keep | — |
+| O-002 | 第3行写到了绿色复制灯停在 03:17:42。 | 所引 manuscript/chapter-01.md:3 只支持「二十三点十分」与「十二年的声音」；「绿色复制灯」仅见于 manuscript/chapter-01.md:5「绿色复制灯停在 03:17:42」 | revise | 绿色复制灯停在 03:17:42，显示器上二〇一四年以后的每个文件都变成了灰色。 |
+`, "utf8");
+  const zhCrossClauseValidation = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "validate.mjs"),
+      "--project-root",
+      path.join(root, "examples", "fiction-revision-zh"),
+      "--draft-baseline",
+      zhCrossClauseDraftBaseline,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(zhCrossClauseValidation.status, 0, zhCrossClauseValidation.stderr);
+  assert.match(
+    zhCrossClauseValidation.stdout,
+    /  summary: observed=2, review_rows=2 \(keep=1, revise=1, move_inferred=0, move_unknown=0\)/,
+  );
+  assert.doesNotMatch(zhCrossClauseValidation.stdout, /  warning:/);
+  assert.match(zhCrossClauseValidation.stdout, /6 checks, 0 failures/);
 
   const projection = spawnSync(
     process.execPath,
@@ -647,6 +703,36 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   const pendingWithStdinResult = JSON.parse(pendingWithStdinNote.stdout);
   assert.equal(pendingWithStdinResult.session_note.path, "sessions/2026-11-16T020600Z_intake.md");
   assert.equal(pendingWithStdinResult.digest.refreshed, true);
+
+  const pendingWithTmpArtifact = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "set-pending.mjs"),
+      "--project-root",
+      newProject,
+      "--operation",
+      "draft-baseline",
+      "--status",
+      "awaiting_author",
+      "--scope-id",
+      "scope-installation",
+      "--reason",
+      "Must reject ephemeral tmp artifact.",
+      "--artifact",
+      ".author-toolkit/.tmp/staging.md",
+      "--updated-at",
+      "2026-11-16T02:07:00Z",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(pendingWithTmpArtifact.status, 1, pendingWithTmpArtifact.stdout);
+  assert.match(
+    pendingWithTmpArtifact.stderr,
+    /pending artifact path must reference a persistent project file outside \.author-toolkit\/\.tmp\//,
+  );
+  const manifestAfterRejectedPending = JSON.parse(await readFile(newProjectManifest, "utf8"));
+  assert.equal(manifestAfterRejectedPending.pending_action.reason, "Stdin session note smoke test.");
 
   const baselineApproval = spawnSync(
     process.execPath,
@@ -1301,6 +1387,22 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Session Continuity$|^## Stopping Points$/m);
   assert.match(diagnosticsContRoute.stdout, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
   assert.match(diagnosticsContRoute.stdout, /## Diagnostic boundary/);
+
+  const baselinePubContRoute = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "markdown-sections.mjs"),
+      "--route",
+      "revise-draft:baseline-pub-cont",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(baselinePubContRoute.status, 0, baselinePubContRoute.stderr);
+  assert.match(baselinePubContRoute.stdout, /<!-- source: author-project\/references\/operations\.md -->/);
+  assert.match(baselinePubContRoute.stdout, /^## Complete write$/m);
+  assert.doesNotMatch(baselinePubContRoute.stdout, /^## Execution recovery and reconciliation$/m);
+  assert.doesNotMatch(baselinePubContRoute.stdout, /writes\.mjs record-execution|writes\.mjs reconcile-executions/);
 
   const allocation = spawnSync(
     process.execPath,

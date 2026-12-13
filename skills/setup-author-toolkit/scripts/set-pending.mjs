@@ -24,6 +24,8 @@ function usage() {
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
 and linked from the manifest. Existing legacy manifests are not migrated.
+Each --artifact must reference a persistent project file outside
+.author-toolkit/.tmp/; record temporary staging paths in --reason instead.
 --session-note-file reads a regular non-symlink UTF-8 file (resolved relative
 to --project-root when not absolute), creates
 <paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md create-only using the same
