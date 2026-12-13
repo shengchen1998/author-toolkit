@@ -72,7 +72,7 @@ node <setup-skill-root>/scripts/findings.mjs next-finding-id <PREFIX> --manifest
 
 Read-only; returns JSON `ids` after the highest occupied number across tracker findings, `Finding history`, and every readable report-v2 envelope beneath `paths.reports` (including stale reports). Pass the exact block to reviewers/callees—isolated reviewers must not pick starting numbers or fixed 1xx/2xx blocks. Allocation does not reserve across concurrent processes; assign before dispatch and reconcile conflicts on ingestion.
 
-After finding-identity reconciliation, ingest the complete new report set (including clean reports) via CLI:
+After finding-identity reconciliation, ingest the complete new report set (including clean reports) via CLI (or pass `--record-findings` to `scaffold-report.mjs` to publish and ingest a single report in one locked invocation):
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs record-findings --manifest <project-root>/.author-toolkit/project.json --report <report-path> [--report <report-path>...]
@@ -114,7 +114,7 @@ Output is in deterministic inventory order, not confirmed reading order. When th
 Create every shared report v2 through the scaffold CLI rather than hand-assembling its envelope:
 
 ```bash
-node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body <body-file> --envelope <envelope-file> [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body <body-file> --envelope <envelope-file> [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--cleanup-inputs] [--json]
 ```
 
 Supply mutually exclusive `--output` or `--output-dir` beneath `paths.reports` (`--output-dir` derives `<output-dir>/<YYYY-MM-DDTHHMMSSZ>_<stage>.md`); both are create-only. Follow [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided (auto-generates `<STAGE_UPPER>-<YYYYMMDDTHHMMSSZ>`). The CLI fills `skill.version` from installed `SKILL.md` and rejects conflicting values.
@@ -123,7 +123,7 @@ With `--preset <stage> --scope-id <scope-id>` (matching `current_scope`), repeat
 
 For `revise-draft` `--preset intake`, omit `--input`: the CLI checks scope membership/hashes and validates the body's Manuscript inventory table (order, code points, hashes).
 
-Place invocation-only body/envelope files under `<project-root>/.author-toolkit/.tmp/`. `--cleanup-inputs` removes them on success only when each is a regular non-symlink file strictly within `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs` in JSON); it removes nothing when validation or publication fails.
+Pass `--record-findings` to publish and ingest the report into the tracker (findings + `Audit runs`) under one shared write lock (`record_findings` in JSON); if ingestion fails, only the newly created report is removed (surfacing any rollback deletion failure with the leftover path) and the tracker stays unchanged. Place invocation-only body/envelope files under `<project-root>/.author-toolkit/.tmp/`. `--cleanup-inputs` removes them on success (after ingestion when `--record-findings` is set) only when each is a regular non-symlink file strictly within `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs` in JSON); it removes nothing when validation or publication fails.
 
 `findings: []` is a structural default, not proof of a clean review. Non-intake presets copy recorded hashes without proving currency and do not update review jobs, coverage indexes, or syntheses.
 
@@ -223,12 +223,12 @@ Updates only `status` and manifest `updated_at`; stops if any hash or exclusion 
 ## Set pending
 
 ```bash
-node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs]] [--digest]
+node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs] | --session-note-stdin] [--digest]
 ```
 
 Status is `in_progress`, `awaiting_author`, or `blocked`; `reason` is nonempty. Deduplicates artifacts (up to 8 inline in `pending_action.artifacts`; longer lists spill to `.author-toolkit/pending-artifacts.json` via `artifact_index`; legacy long inline lists remain valid until updated). `--updated-at` defaults to current UTC.
 
-`--session-note-file <path>` (regular non-symlink UTF-8 file, relative to `--project-root`) creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` create-only and appends it to `artifacts` (`session_note: { path }`, rolled back on failure). `--cleanup-inputs` requires `--session-note-file` and removes it on success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. At a stopping point, write the session note (`sessions/<UTC>_<operation>.md`) first and then run `set-pending.mjs ... --digest` once—or supply `--session-note-file <path> [--cleanup-inputs]` with `--digest`—to finish in one invocation. The command always emits JSON without a `--json` option.
+`--session-note-file <path>` (regular non-symlink UTF-8 file, relative to `--project-root`) or mutually exclusive `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`) creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` create-only and appends it to `artifacts` (`session_note: { path }`, rolled back on failure). `--cleanup-inputs` requires `--session-note-file` and removes it on success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. At a stopping point, write the session note (`sessions/<UTC>_<operation>.md`) first and then run `set-pending.mjs ... --digest` once—or supply `--session-note-file <path> [--cleanup-inputs]` or `--session-note-stdin` with `--digest`—to finish in one invocation. The command always emits JSON without a `--json` option.
 
 Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated. Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists. The CLI rejects missing artifact paths.
 

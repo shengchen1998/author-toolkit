@@ -19,7 +19,7 @@ function usage() {
   node scripts/set-pending.mjs --project-root DIR --operation ID
     --status in_progress|awaiting_author|blocked --reason TEXT
     [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
-    [--session-note-file FILE [--cleanup-inputs]] [--digest]
+    [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin] [--digest]
 
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
@@ -28,16 +28,27 @@ and linked from the manifest. Existing legacy manifests are not migrated.
 to --project-root when not absolute), creates
 <paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md create-only using the same
 UTC timestamp as pending_action.updated_at and manifest.updated_at, and adds
-the derived path to the deduplicated pending artifacts list. If updating the
-manifest or pending artifact index fails, the newly created session note is
-removed. --digest also refreshes PROJECT_STATE.md after updating pending_action.
+the derived path to the deduplicated pending artifacts list. --session-note-stdin
+(mutually exclusive with --session-note-file and incompatible with
+--cleanup-inputs) reads strict non-empty UTF-8 content from standard input and
+creates the same timestamped create-only session note. If updating the manifest
+or pending artifact index fails, the newly created session note is removed.
+--digest also refreshes PROJECT_STATE.md after updating pending_action.
 --cleanup-inputs requires --session-note-file and removes it only after
 set-pending and optional --digest succeed, and only when it is a regular
 non-symlink file strictly inside <project-root>/.author-toolkit/.tmp/.`);
 }
 
+async function readStdinBytes(stream = process.stdin) {
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 function options(args) {
-  const result = { artifacts: [], digest: false, cleanupInputs: false };
+  const result = { artifacts: [], digest: false, cleanupInputs: false, sessionNoteStdin: false };
   const valueFlags = {
     "--project-root": "projectRoot",
     "--operation": "operation",
@@ -52,6 +63,8 @@ function options(args) {
       result.digest = true;
     } else if (argument === "--cleanup-inputs") {
       result.cleanupInputs = true;
+    } else if (argument === "--session-note-stdin") {
+      result.sessionNoteStdin = true;
     } else if (argument === "--session-note-file") {
       const value = args[index + 1];
       if (!value || !value.trim() || value.startsWith("-")) {
@@ -70,6 +83,12 @@ function options(args) {
   if (!result.projectRoot || !result.operation || !STATUSES.has(result.status) || !result.reason) {
     throw argumentError("project root, operation, valid status, and nonempty reason are required");
   }
+  if (result.sessionNoteFile && result.sessionNoteStdin) {
+    throw argumentError("--session-note-file and --session-note-stdin are mutually exclusive");
+  }
+  if (result.cleanupInputs && result.sessionNoteStdin) {
+    throw argumentError("--cleanup-inputs cannot be used with --session-note-stdin");
+  }
   if (result.cleanupInputs && !result.sessionNoteFile) {
     throw argumentError("--cleanup-inputs requires --session-note-file");
   }
@@ -87,7 +106,10 @@ try {
   } else {
     const selection = options(args);
     const resolvedUpdatedAt = selection.updatedAt ?? new Date().toISOString();
-    const result = await setPendingAction(selection.projectRoot, selection, resolvedUpdatedAt);
+    const pendingValues = selection.sessionNoteStdin
+      ? { ...selection, sessionNoteContent: await readStdinBytes() }
+      : selection;
+    const result = await setPendingAction(selection.projectRoot, pendingValues, resolvedUpdatedAt);
     const output = {
       valid: true,
       pending_action: result.manifest.pending_action,

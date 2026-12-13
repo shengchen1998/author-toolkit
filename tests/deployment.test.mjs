@@ -174,6 +174,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(scaffoldHelp.status, 0, scaffoldHelp.stderr);
   assert.match(scaffoldHelp.stdout, /--output-dir PATH/);
   assert.match(scaffoldHelp.stdout, /--no-baseline-dependency/);
+  assert.match(scaffoldHelp.stdout, /--record-findings/);
   assert.match(scaffoldHelp.stdout, /--cleanup-inputs/);
   assert.match(scaffoldHelp.stdout, /defaults an omitted report_id to/);
 
@@ -213,6 +214,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(setPendingHelp.status, 0, setPendingHelp.stderr);
   assert.match(setPendingHelp.stdout, /--session-note-file FILE/);
+  assert.match(setPendingHelp.stdout, /--session-note-stdin/);
   assert.match(setPendingHelp.stdout, /--cleanup-inputs/);
   assert.match(setPendingHelp.stdout, /--digest/);
 
@@ -417,6 +419,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(doctor.status, 0, doctor.stderr);
+  assert.match(doctor.stdout, /^Setup payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}\n/);
   assert.match(doctor.stdout, /Payload failures: 0\nSibling author-project: 7 required files\nSibling author-project failures: 0\nProject entry check: skipped \(no --project-root\)/);
   assert.doesNotMatch(doctor.stdout, /Project entry failures:/);
   assert.doesNotMatch(doctor.stdout, /AGENTS\.md/);
@@ -529,6 +532,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(installedReport.status, 0, installedReport.stderr);
   assert.match(installedReport.stdout, /## Installation payload\n/);
+  assert.match(installedReport.stdout, /- Initial doctor payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
+  assert.match(installedReport.stdout, /- Final diagnostic-check payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
   assert.match(installedReport.stdout, /Language: zh-CN/);
   assert.match(installedReport.stdout, /Current scope hashes: not applicable/);
   assert.match(installedReport.stdout, /Setup readiness: ready/);
@@ -612,6 +617,36 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.equal(pendingWithNoteResult.session_note.path, "sessions/2026-11-16T020500Z_intake.md");
   assert.deepEqual(pendingWithNoteResult.cleaned_inputs, [".author-toolkit/.tmp/session-note.md"]);
   assert.equal(pendingWithNoteResult.digest.refreshed, true);
+
+  const pendingWithStdinNote = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "set-pending.mjs"),
+      "--project-root",
+      newProject,
+      "--operation",
+      "intake",
+      "--status",
+      "awaiting_author",
+      "--scope-id",
+      "scope-installation",
+      "--reason",
+      "Stdin session note smoke test.",
+      "--updated-at",
+      "2026-11-16T02:06:00Z",
+      "--session-note-stdin",
+      "--digest",
+    ],
+    {
+      encoding: "utf8",
+      input: "# Session Note\n\n- Operation: intake\n- Active plan: none\n- Work performed: Verified stdin note.\n- Author decisions: Scope confirmed.\n- Artifacts:\n  - Reports: none\n  - Backups: none\n- Open questions: none\n- Stale propagation: none\n- Next action: Run draft-baseline.\n",
+    },
+  );
+  assert.equal(pendingWithStdinNote.status, 0, pendingWithStdinNote.stderr);
+  const pendingWithStdinResult = JSON.parse(pendingWithStdinNote.stdout);
+  assert.equal(pendingWithStdinResult.session_note.path, "sessions/2026-11-16T020600Z_intake.md");
+  assert.equal(pendingWithStdinResult.digest.refreshed, true);
 
   const baselineApproval = spawnSync(
     process.execPath,
@@ -709,6 +744,61 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.deepEqual(baselineWriteResult.cleaned_inputs.sort(), [
     ".author-toolkit/.tmp/draft-baseline-batch.json",
     ".author-toolkit/.tmp/draft-baseline-content.md",
+  ]);
+
+  const tmpDiagBody = path.join(newProject, ".author-toolkit", ".tmp", "diag-body.md");
+  const tmpDiagEnvelope = path.join(newProject, ".author-toolkit", ".tmp", "diag-envelope.json");
+  await writeFile(tmpDiagBody, "# Diagnostics\n\n## Language coverage\n\nfull (zh-CN)\n", "utf8");
+  await writeFile(
+    tmpDiagEnvelope,
+    JSON.stringify({
+      audit: "diagnostics",
+      skill: { name: "author-review" },
+      engine: {
+        name: "conversational",
+        version: "unknown",
+        degraded: false,
+        notes: "operation_coverage=full; subchecks=scene-causality; Language coverage: full (zh-CN).",
+      },
+    }),
+    "utf8",
+  );
+  const scaffoldRecordFindings = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "scaffold-report.mjs"),
+      "--manifest",
+      newProjectManifest,
+      "--output-dir",
+      "reports/diagnostics",
+      "--body",
+      tmpDiagBody,
+      "--envelope",
+      tmpDiagEnvelope,
+      "--created-at",
+      "2026-11-16T02:20:00Z",
+      "--preset",
+      "diagnostics",
+      "--scope-id",
+      "scope-installation",
+      "--dependency",
+      "draft-baseline.md",
+      "--record-findings",
+      "--cleanup-inputs",
+      "--json",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(scaffoldRecordFindings.status, 0, scaffoldRecordFindings.stderr);
+  const scaffoldRecordResult = JSON.parse(scaffoldRecordFindings.stdout);
+  assert.equal(scaffoldRecordResult.path, "reports/diagnostics/2026-11-16T022000Z_diagnostics.md");
+  assert.deepEqual(scaffoldRecordResult.record_findings.audit_runs.inserted, [
+    "reports/diagnostics/2026-11-16T022000Z_diagnostics.md",
+  ]);
+  assert.deepEqual(scaffoldRecordResult.cleaned_inputs.sort(), [
+    ".author-toolkit/.tmp/diag-body.md",
+    ".author-toolkit/.tmp/diag-envelope.json",
   ]);
 
   const project = path.join(temporaryRoot, "writing-project");
@@ -1203,7 +1293,12 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(diagnosticsContRoute.status, 0, diagnosticsContRoute.stderr);
   assert.match(diagnosticsContRoute.stdout, /<!-- source: author-project\/references\/operations\.md -->/);
-  assert.match(diagnosticsContRoute.stdout, /## Recording finding decisions/);
+  assert.match(diagnosticsContRoute.stdout, /^## Coverage index$/m);
+  assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Recording finding decisions$/m);
+  assert.match(diagnosticsContRoute.stdout, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+  assert.match(diagnosticsContRoute.stdout, /^## Editorial Personas$/m);
+  assert.match(diagnosticsContRoute.stdout, /^## Finding Format$/m);
+  assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Session Continuity$|^## Stopping Points$/m);
   assert.match(diagnosticsContRoute.stdout, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
   assert.match(diagnosticsContRoute.stdout, /## Diagnostic boundary/);
 
@@ -1532,6 +1627,7 @@ test("setup branch references are included in the authoritative payload manifest
   assert.ok(paths.has("scripts/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/approval-records.mjs"));
+  assert.ok(paths.has("scripts/lib/finding-recording.mjs"));
   assert.ok(paths.has("scripts/lib/stage-baseline.mjs"));
   assert.ok(paths.has("scripts/lib/tmp-cleanup.mjs"));
 });

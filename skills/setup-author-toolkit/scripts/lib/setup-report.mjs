@@ -45,8 +45,14 @@ function validationErrors(lines, check) {
   }
 }
 
+function payloadDigestLabel(digest) {
+  return typeof digest === "string" && /^[a-f\d]{8,}$/i.test(digest)
+    ? `digest ${digest.slice(0, 8)}`
+    : "digest unavailable";
+}
+
 function payloadSummary(payload) {
-  return `${payload.files} files (${payload.references} references, ${payload.clis} CLIs); payload failures: ${payload.payload_failures.length}`;
+  return `${payload.files} files (${payload.references} references, ${payload.clis} CLIs); ${payloadDigestLabel(payload.payload_digest)}; payload failures: ${payload.payload_failures.length}`;
 }
 
 function projectResult(store) {

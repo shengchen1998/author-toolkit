@@ -25,15 +25,6 @@ async function fixture(t) {
   t.after(() => rm(temporary, { recursive: true, force: true }));
   const setupRoot = path.join(temporary, "setup-author-toolkit");
   await cp(installedSource, setupRoot, { recursive: true });
-  const doctorSource = await readFile(tool);
-  await writeFile(path.join(setupRoot, "scripts", "doctor.mjs"), doctorSource);
-  const manifestPath = path.join(setupRoot, "assets", "payload-manifest.json");
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const doctorEntry = manifest.files.find((entry) => entry.path === "scripts/doctor.mjs");
-  if (doctorEntry) {
-    doctorEntry.sha256 = createHash("sha256").update(doctorSource).digest("hex");
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  }
   const siblingRoot = path.join(temporary, "author-project");
   await cp(siblingSource, siblingRoot, { recursive: true });
   for (const name of ["revise-fiction", "revise-draft"]) {
