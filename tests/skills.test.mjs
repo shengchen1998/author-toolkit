@@ -2701,6 +2701,71 @@ test("skills, operations, state, and architecture docs stay synchronized with M8
   }
 });
 
+test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M91 contracts", async () => {
+  const [draftGates, reviewerPrompt] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/assets/source-fidelity-reviewer-prompt.md"), "utf8"),
+  ]);
+
+  assert.doesNotMatch(reviewerPrompt, /Reread cited lines\./);
+  assert.match(
+    reviewerPrompt,
+    /Read short manuscript files once in full or only cited line ranges once for long files; do not repeat per-ID reads on lines already in context\./,
+  );
+
+  const baselineSection = draftGates.split("## 2. Draft baseline\n")[1]?.split("\n## ")[0];
+  const baselineWork = baselineSection?.split("**Work:**")[1]?.split("### Authoring contract")[0];
+  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const confirmationHistory = baselineSection?.split("### Author confirmation and revision history\n")[1]?.split("\n**Gate:**")[0];
+  const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
+  const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+
+  assert.ok(baselineWork);
+  assert.ok(sourceFidelity);
+  assert.ok(confirmationHistory);
+  assert.ok(bothPublicationRoutes);
+  assert.ok(bothDiagnosticsRoutes);
+
+  assert.match(
+    baselineWork,
+    /Omit CLI `--updated-at`\/`--recorded-at` flags by default \(the CLIs supply current UTC\); update the draft's `- Updated at:` field once right before final validation instead of polling `date -u`\./,
+  );
+  assert.match(
+    sourceFidelity,
+    /Freeze after that single independent pass: apply only its `revise` and move fixes, leave `keep` items untouched, record any residual doubts under `Open questions and scope notes`, and proceed straight to `set-pending --digest` once `validate\.mjs --draft-baseline` passes\./,
+  );
+  assert.match(
+    confirmationHistory,
+    /leave this section empty on initial proposed drafts \(no placeholder bullets\)\./,
+  );
+  assert.match(
+    bothPublicationRoutes,
+    /Because `pending_action` has no `completed` status \(`in_progress`, `awaiting_author`, or `blocked` only\), completed-operation stopping points record the current `--operation` \(`draft-baseline`\) with `--status awaiting_author`\./,
+  );
+  assert.match(
+    bothDiagnosticsRoutes,
+    /Because `pending_action` has no `completed` status \(`in_progress`, `awaiting_author`, or `blocked` only\), completed-operation stopping points record the current `--operation` \(`diagnostics`\) with `--status awaiting_author`\./,
+  );
+
+  const checklistSteps = [
+    "1. **Publish and ingest report (`scaffold-report --record-findings`):**",
+    "2. **Register coverage (`coverage-index`):**",
+    "3. **Refresh decision brief (`review-brief`):**",
+    "4. **Record gate and session note (`set-pending --operation diagnostics --status awaiting_author --session-note-stdin --digest`):**",
+    "5. **Present first open finding and invocation summary, then stop:**",
+  ];
+  let previousStep = -1;
+  for (const step of checklistSteps) {
+    const index = bothDiagnosticsRoutes.indexOf(step);
+    assert.ok(index > previousStep, `Diagnostics completion checklist step missing or out of order: ${step}`);
+    previousStep = index;
+  }
+  assert.match(
+    bothDiagnosticsRoutes,
+    /Present the first `open` finding \(when open findings remain\) and finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\), and then stop for the author's explicit next operation\./,
+  );
+});
+
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
