@@ -158,6 +158,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     writesHelp.stdout,
     /writes\.mjs record-approval --manifest FILE --approval-id ID/,
   );
+  assert.match(
+    writesHelp.stdout,
+    /writes\.mjs stage-baseline --manifest FILE --proposal PATH/,
+  );
   assert.match(writesHelp.stdout, /content_file/);
   assert.match(writesHelp.stdout, /--cleanup-inputs/);
   assert.match(writesHelp.stdout, /--verify/);
@@ -1172,6 +1176,21 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   for (const sibling of ["revise-draft", "revise-fiction", "fiction-workshop"]) {
     await cp(path.join(root, "skills", sibling), path.join(temporaryRoot, sibling), { recursive: true });
   }
+  const siblingDoctor = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "doctor.mjs"),
+      "--require-sibling",
+      "revise-draft",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(siblingDoctor.status, 0, siblingDoctor.stderr);
+  assert.match(
+    siblingDoctor.stdout,
+    /Sibling revise-draft: 4 required files\nSibling revise-draft failures: 0/,
+  );
   const diagnosticsContRoute = spawnSync(
     process.execPath,
     [
@@ -1513,6 +1532,7 @@ test("setup branch references are included in the authoritative payload manifest
   assert.ok(paths.has("scripts/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/approval-records.mjs"));
+  assert.ok(paths.has("scripts/lib/stage-baseline.mjs"));
   assert.ok(paths.has("scripts/lib/tmp-cleanup.mjs"));
 });
 

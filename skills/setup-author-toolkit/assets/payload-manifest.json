@@ -104,7 +104,7 @@
     },
     {
       "path": "assets/setup/new-project.md",
-      "sha256": "9f310ac27e4aaefda6e89af14a8e5cc517f8e4174784310586a089de22624b77"
+      "sha256": "28368f4058808c012c70cb2faf613164a1f5eb19f8c86575f3054faaf57a2d10"
     },
     {
       "path": "scripts/check.mjs",
@@ -208,7 +208,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "ec0d76c1ffec2c8619fdca2a6ffd6844da9122d58dc94276dedded229d765740"
+      "sha256": "4aeeaf3e40646522194595af4b9bf3eaebbac1559d4cbb52af701bac240be93d"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -276,7 +276,7 @@
     },
     {
       "path": "scripts/lib/schemas.mjs",
-      "sha256": "8b8c58a77e74729b06f18f5f9e9ec39a0d5a1d85f93ff26c225ef6d4c3d76f31"
+      "sha256": "7926a473fd9d881d20c1a22551e692efe22b20daee9e97f573da777abdfc9a67"
     },
     {
       "path": "scripts/lib/scope.mjs",
@@ -288,11 +288,15 @@
     },
     {
       "path": "scripts/lib/setup-payload.mjs",
-      "sha256": "4483f60634e03120291525382407862910c2af96c6f6eb835a0664ce94dd535d"
+      "sha256": "c455ef0c8bafe93f2df5fb70127988395155a24995e6ce9559aa7fa7e483e916"
     },
     {
       "path": "scripts/lib/setup-report.mjs",
       "sha256": "48e8350e2cf7ea955123a764ba8da2c5794b0e311cb33d9ee6803085fd51f672"
+    },
+    {
+      "path": "scripts/lib/stage-baseline.mjs",
+      "sha256": "ff0b312cd0abb079af607f754891b82bff4636590fc06cf3e62b53943764925a"
     },
     {
       "path": "scripts/lib/state-files.mjs",
@@ -408,7 +412,7 @@
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "256e283e6b963b1bd00b864068d489508d95177d5b40bdd1bcbe73ee91ddff6f"
+      "sha256": "d78b3536a2198be0acf4bac4407006dc4737079678cd4d84e32676135e126ea1"
     }
   ]
 }

@@ -2515,6 +2515,30 @@ test("revise-draft gates, reviewer dispatch prompt, and author-project operation
   assert.match(draft, /no terminology read or `--help` probe is needed during pre-confirmation `intake`/);
 });
 
+test("new-project setup and architecture docs stay synchronized with M78-M80 contracts", async () => {
+  const [newProject, architecture] = await Promise.all([
+    readFile(path.join(root, "skills/setup-author-toolkit/assets/setup/new-project.md"), "utf8"),
+    readFile(path.join(root, "docs/architecture.md"), "utf8"),
+  ]);
+
+  assert.match(
+    newProject,
+    /For this `new` branch, keep the ordinary `check --diagnose` call with no additional strict-execution options \(`--scope-id` \/ `--require-execution`\), because no current scope exists yet\./,
+  );
+
+  for (const token of [
+    /`stage-baseline --manifest FILE --proposal PATH --confirmation TEXT \[--target PATH\] \[--approval-id ID\] \[--updated-at TIMESTAMP\] \[--content-out PATH\] \[--batch-out PATH\]`/,
+    /`scripts\/lib\/stage-baseline\.mjs`/,
+    /`prepareStageBaseline` and `stageBaseline`/,
+    /read-only with respect to authoritative project state/,
+    /preserving the separate `edit` approval gate|preserves the separate `edit` approval gate/,
+    /`assets\/source-fidelity-reviewer-prompt\.md`/,
+    /Run `review-brief\.mjs` serially before `check --full` \(never in parallel\)/,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");

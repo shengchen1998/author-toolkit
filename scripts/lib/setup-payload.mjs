@@ -18,6 +18,7 @@ const REQUIRED_SIBLINGS = {
     "references/stage-gates.md",
     "assets/draft-baseline-template.md",
     "assets/intake-report-template.md",
+    "assets/source-fidelity-reviewer-prompt.md",
   ],
   "revise-fiction": [
     "references/state-and-findings.md",
