@@ -25,6 +25,15 @@ async function fixture(t) {
   t.after(() => rm(temporary, { recursive: true, force: true }));
   const setupRoot = path.join(temporary, "setup-author-toolkit");
   await cp(installedSource, setupRoot, { recursive: true });
+  const doctorSource = await readFile(tool);
+  await writeFile(path.join(setupRoot, "scripts", "doctor.mjs"), doctorSource);
+  const manifestPath = path.join(setupRoot, "assets", "payload-manifest.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const doctorEntry = manifest.files.find((entry) => entry.path === "scripts/doctor.mjs");
+  if (doctorEntry) {
+    doctorEntry.sha256 = createHash("sha256").update(doctorSource).digest("hex");
+    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
   const siblingRoot = path.join(temporary, "author-project");
   await cp(siblingSource, siblingRoot, { recursive: true });
   for (const name of ["revise-fiction", "revise-draft"]) {
@@ -39,16 +48,6 @@ async function fixture(t) {
 
 test("doctor reports a bounded summary for a complete installed payload", async (t) => {
   const { setupRoot, projectRoot } = await fixture(t);
-  const result = run(["--project-root", projectRoot], {
-    tool: path.join(setupRoot, "scripts", "doctor.mjs"),
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(
-    result.stdout,
-    /^Setup payload: \d+ files \(\d+ references, 24 CLIs\); project entry files included\nPayload failures: 0\nProject entry failures: 0\nProject state: not checked\n$/,
-  );
-  assert.equal(result.stderr, "");
-
   const json = run(["--project-root", projectRoot, "--json"], {
     tool: path.join(setupRoot, "scripts", "doctor.mjs"),
   });
@@ -56,6 +55,7 @@ test("doctor reports a bounded summary for a complete installed payload", async 
   const parsed = JSON.parse(json.stdout);
   assert.equal(parsed.valid, true);
   assert.equal(parsed.payload_manifest, "payload-manifest.json");
+  assert.match(parsed.payload_digest, /^[a-f\d]{64}$/);
   assert.equal(parsed.version, "3.2.0");
   assert.equal(parsed.clis, 24);
   assert.deepEqual(parsed.sibling, { checked: false, name: null, files: 0 });
@@ -65,6 +65,18 @@ test("doctor reports a bounded summary for a complete installed payload", async 
   assert.deepEqual(parsed.failures, []);
   assert.deepEqual(parsed.payload_failures, []);
   assert.deepEqual(parsed.entry_failures, []);
+
+  const result = run(["--project-root", projectRoot], {
+    tool: path.join(setupRoot, "scripts", "doctor.mjs"),
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    new RegExp(
+      `^Setup payload: \\d+ files \\(\\d+ references, 24 CLIs\\); digest ${parsed.payload_digest.slice(0, 8)}; project entry files included\\nPayload failures: 0\\nProject entry failures: 0\\nProject state: not checked\\n$`,
+    ),
+  );
+  assert.equal(result.stderr, "");
 });
 
 test("doctor payload digest identifies normalized payload content", async (t) => {
@@ -98,9 +110,17 @@ test("doctor payload digest identifies normalized payload content", async (t) =>
 });
 
 test("source doctor resolves the checked-in setup skill", () => {
+  const json = run(["--json"]);
+  assert.equal(json.status, 0, json.stderr);
+  const digestPrefix = JSON.parse(json.stdout).payload_digest.slice(0, 8);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Setup payload: \d+ files \(\d+ references, 24 CLIs\)\nPayload failures: 0\nProject entry check: skipped \(no --project-root\)\nProject state: not checked/);
+  assert.match(
+    result.stdout,
+    new RegExp(
+      `Setup payload: \\d+ files \\(\\d+ references, 24 CLIs\\); digest ${digestPrefix}\\nPayload failures: 0\\nProject entry check: skipped \\(no --project-root\\)\\nProject state: not checked`,
+    ),
+  );
   assert.doesNotMatch(result.stdout, /Project entry failures:/);
 });
 
@@ -201,7 +221,7 @@ test("doctor reports only failed payload paths, including missing internal modul
 
   const result = run([], { tool: path.join(setupRoot, "scripts", "doctor.mjs") });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /^Setup payload: \d+ files \(\d+ references, 24 CLIs\)\nPayload failures: 2\n/);
+  assert.match(result.stdout, /^Setup payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}\nPayload failures: 2\n/);
   assert.match(result.stdout, /scripts\/lib\/digest\.mjs: missing or unreadable/);
   assert.match(result.stdout, /assets\/references\/terminology\.md: SHA-256 differs/);
   assert.match(result.stdout, /Project entry check: skipped \(no --project-root\)\nProject state: not checked\nExit reason: incomplete installed payload; stop shared work\n$/);
@@ -288,13 +308,14 @@ test("doctor does not guess required files from a missing or invalid manifest", 
   assert.equal(JSON.parse(missingJson.stdout).payload_digest, null);
   const missing = run([], { tool: installedTool });
   assert.equal(missing.status, 1);
-  assert.match(missing.stdout, /Setup payload: 0 files \(0 references, 0 CLIs\)\nPayload failures: 1/);
+  assert.match(missing.stdout, /Setup payload: 0 files \(0 references, 0 CLIs\); digest unavailable\nPayload failures: 1/);
   assert.match(missing.stdout, /payload-manifest\.json: missing or unreadable/);
   assert.doesNotMatch(missing.stdout, /validate\.mjs|terminology\.md/);
 
   await writeFile(manifestPath, "{ invalid\n");
   const invalid = run([], { tool: installedTool });
   assert.equal(invalid.status, 1);
+  assert.match(invalid.stdout, /Setup payload: 0 files \(0 references, 0 CLIs\); digest unavailable\nPayload failures: 1/);
   assert.match(invalid.stdout, /payload-manifest\.json: invalid JSON/);
   await writeFile(manifestPath, original);
 });
