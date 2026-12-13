@@ -137,6 +137,10 @@ test("writes --help documents stage-baseline and prepareStageBaseline validates 
   assert.match(help.stdout, /writes\.mjs stage-baseline --manifest FILE --proposal PATH/);
   assert.match(help.stdout, /--confirmation TEXT \[--target PATH\] \[--approval-id ID\] \[--updated-at TIMESTAMP\]/);
   assert.match(help.stdout, /\[--content-out PATH\] \[--batch-out PATH\]/);
+  assert.match(help.stdout, /Omitting --approval-id allocates the next unused EDIT-NNN ID/);
+  assert.match(help.stdout, /omitting\s+--updated-at uses the current UTC timestamp/);
+  assert.match(help.stdout, /"- <updated_at> \(<approval_id>\): <confirmation>"/);
+  assert.match(help.stdout, /do not repeat the\s+timestamp or approval ID in --confirmation/);
 
   const prepared = prepareStageBaseline({
     proposal: "./reports/draft-baseline/proposal.md",
@@ -1253,5 +1257,100 @@ test("stage-baseline strips Chinese and English placeholder history lines while 
     const checked = await validateDraftBaselineWithProject(staged, project.projectRoot);
     assert.equal(checked.valid, true, JSON.stringify(checked.errors));
     assert.deepEqual(checked.warnings, []);
+  });
+});
+
+test("stage-baseline rejects --confirmation repeating the current approval ID while allowing prior approval IDs", async (t) => {
+  await t.test("rejects auto-allocated EDIT-001 repeated in confirmation text", async (t) => {
+    const project = await fixture(t);
+    const result = runWrites([
+      "stage-baseline",
+      "--manifest", project.manifestPath,
+      "--proposal", proposalRel,
+      "--confirmation", "作者确认当前基线；写入批准：EDIT-001。",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(result.status, 1, `stdout=${result.stdout} stderr=${result.stderr}`);
+    assert.match(result.stderr, /--confirmation must not repeat the current approval ID \(EDIT-001\)/);
+    assert.match(result.stderr, /- <updated_at> \(<approval_id>\): /);
+    await assert.rejects(access(path.join(project.projectRoot, ".author-toolkit", ".tmp")), { code: "ENOENT" });
+  });
+
+  await t.test("auto-allocated EDIT-002 rejects current ID and accepts referencing prior EDIT-001", async (t) => {
+    const project = await fixture(t);
+    const approvalHeader = "| Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |\n|---|---|---|---|---|---|---|---|";
+    const tracker = await readFile(project.trackerPath, "utf8");
+    await writeFile(
+      project.trackerPath,
+      tracker.replace(
+        approvalHeader,
+        `${approvalHeader}\n| EDIT-001 | edit | draft-baseline | ${scopeId} | \`draft-baseline.md\` | approved | Initial baseline. | 2026-12-10T00:00:00Z |`,
+      ),
+      "utf8",
+    );
+
+    for (const badConfirmation of ["Confirmed under EDIT-002.", "Confirmed under edit-002."]) {
+      const rejected = runWrites([
+        "stage-baseline",
+        "--manifest", project.manifestPath,
+        "--proposal", proposalRel,
+        "--confirmation", badConfirmation,
+        "--updated-at", timestamp,
+      ]);
+      assert.equal(rejected.status, 1, `${badConfirmation}: stdout=${rejected.stdout} stderr=${rejected.stderr}`);
+      assert.match(rejected.stderr, /--confirmation must not repeat the current approval ID \(EDIT-002\)/);
+      await assert.rejects(access(path.join(project.projectRoot, ".author-toolkit", ".tmp")), { code: "ENOENT" });
+    }
+
+    const accepted = runWrites([
+      "stage-baseline",
+      "--manifest", project.manifestPath,
+      "--proposal", proposalRel,
+      "--confirmation", "Supersedes EDIT-001; author confirmed updated baseline.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    const output = JSON.parse(accepted.stdout);
+    assert.equal(output.approval_id, "EDIT-002");
+    const staged = await readFile(path.join(project.projectRoot, output.content_file), "utf8");
+    assert.match(
+      staged,
+      new RegExp(`- ${timestamp} \\(EDIT-002\\): Supersedes EDIT-001; author confirmed updated baseline\\.`),
+    );
+    const checked = await validateDraftBaselineWithProject(staged, project.projectRoot);
+    assert.equal(checked.valid, true, JSON.stringify(checked.errors));
+  });
+
+  await t.test("explicit --approval-id rejects redundant current ID and respects token boundaries", async (t) => {
+    const project = await fixture(t);
+
+    const rejected = runWrites([
+      "stage-baseline",
+      "--manifest", project.manifestPath,
+      "--proposal", proposalRel,
+      "--approval-id", "BASELINE-010",
+      "--confirmation", "Approved (BASELINE-010) by author.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(rejected.status, 1, `stdout=${rejected.stdout} stderr=${rejected.stderr}`);
+    assert.match(rejected.stderr, /--confirmation must not repeat the current approval ID \(BASELINE-010\)/);
+    await assert.rejects(access(path.join(project.projectRoot, ".author-toolkit", ".tmp")), { code: "ENOENT" });
+
+    const accepted = runWrites([
+      "stage-baseline",
+      "--manifest", project.manifestPath,
+      "--proposal", proposalRel,
+      "--approval-id", "BASELINE-010",
+      "--confirmation", "Supersedes BASELINE-009; unrelated refs BASELINE-0100 and MY-BASELINE-010.",
+      "--updated-at", timestamp,
+    ]);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    const output = JSON.parse(accepted.stdout);
+    assert.equal(output.approval_id, "BASELINE-010");
+    const staged = await readFile(path.join(project.projectRoot, output.content_file), "utf8");
+    assert.match(
+      staged,
+      new RegExp(`- ${timestamp} \\(BASELINE-010\\): Supersedes BASELINE-009; unrelated refs BASELINE-0100 and MY-BASELINE-010\\.`),
+    );
   });
 });
