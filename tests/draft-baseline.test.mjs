@@ -457,6 +457,104 @@ test("draft baseline revision comparison checks inline-citation Observed bullets
   assert.equal(validateDraftBaseline(freeFormObserved).valid, true, messages(freeFormObserved));
 });
 
+test("draft baseline revision comparison checks sentence-final quoted inline citations strictly", () => {
+  const matchingCases = [
+    {
+      observed: "她提到 `manuscript/1.md:7`「可能明天联系」。",
+      result: "她提到 `manuscript/1.md:7`「可能明天联系」。",
+    },
+    {
+      observed: "她提到 manuscript/1.md:7「可能明天联系」。",
+      result: "她提到 manuscript/1.md:7「可能明天联系」。",
+    },
+    {
+      observed: "她记录了甲 | 乙并提到 `manuscript/1.md:7`「可能明天联系」。",
+      result: String.raw`她记录了甲 \| 乙并提到 ` + "`manuscript/1.md:7`" + "「可能明天联系」。",
+    },
+    {
+      observed: "她在 `manuscript/1.md:3` 提到甲，又在 `manuscript/1.md:7`「可能明天联系」。",
+      result: "她在 `manuscript/1.md:3` 提到甲，又在 `manuscript/1.md:7`「可能明天联系」。",
+    },
+  ];
+  for (const { observed, result } of matchingCases) {
+    const markdown = revisionFixture(observed, result);
+    assert.equal(validateDraftBaseline(markdown).valid, true, `${observed}: ${messages(markdown)}`);
+  }
+
+  const quoteMismatch = revisionFixture(
+    "她提到 `manuscript/1.md:7`「可能明天联系」。",
+    "她提到 `manuscript/1.md:7`「可能后天联系」。",
+  );
+  const quoteResult = validateDraftBaseline(quoteMismatch);
+  assert.equal(quoteResult.valid, false);
+  assert.equal(quoteResult.errors.length, 1, messages(quoteMismatch));
+  assert.equal(
+    quoteResult.errors[0].message,
+    "revise resulting statement does not match the final Observed assertion; expected=\"她提到 `manuscript/1.md:7`「可能明天联系」。\" actual=\"她提到 `manuscript/1.md:7`「可能后天联系」。\"",
+  );
+
+  const lineMismatch = revisionFixture(
+    "她提到 `manuscript/1.md:7`「可能明天联系」。",
+    "她提到 `manuscript/1.md:8`「可能明天联系」。",
+  );
+  const lineResult = validateDraftBaseline(lineMismatch);
+  assert.equal(lineResult.valid, false);
+  assert.equal(lineResult.errors.length, 1, messages(lineMismatch));
+  assert.match(lineResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+
+  const proseMismatch = revisionFixture(
+    "她提到 `manuscript/1.md:7`「可能明天联系」。",
+    "她说 `manuscript/1.md:7`「可能明天联系」。",
+  );
+  const proseResult = validateDraftBaseline(proseMismatch);
+  assert.equal(proseResult.valid, false);
+  assert.equal(proseResult.errors.length, 1, messages(proseMismatch));
+  assert.match(proseResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+
+  const whitespaceMismatch = revisionFixture(
+    "她提到 `manuscript/1.md:7`「可能明天联系」。",
+    "她提到`manuscript/1.md:7`「可能明天联系」。",
+  );
+  const whitespaceResult = validateDraftBaseline(whitespaceMismatch);
+  assert.equal(whitespaceResult.valid, false);
+  assert.equal(whitespaceResult.errors.length, 1, messages(whitespaceMismatch));
+  assert.match(whitespaceResult.errors[0].message, /whitespace only/);
+  assert.match(whitespaceResult.errors[0].message, /zero-based code-point offset 3/);
+
+  const unquotedCell5 = revisionFixture(
+    "她提到 `manuscript/1.md:7`「可能明天联系」。",
+    "她提到 `manuscript/1.md:7`。",
+  );
+  const unquotedResult = validateDraftBaseline(unquotedCell5);
+  assert.equal(unquotedResult.valid, false);
+  assert.equal(unquotedResult.errors.length, 1, messages(unquotedCell5));
+  assert.match(unquotedResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+
+  const extraQuoteInCell5 = revisionFixture(
+    "She returned at 18:00. (`manuscript/1.md:5`)",
+    "She returned at 18:00. (`manuscript/1.md:5`，「At 18:00」)",
+  );
+  const extraQuoteResult = validateDraftBaseline(extraQuoteInCell5);
+  assert.equal(extraQuoteResult.valid, false);
+  assert.equal(extraQuoteResult.errors.length, 1, messages(extraQuoteInCell5));
+  assert.match(extraQuoteResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+
+  const duplicatedTerminalCitationZh = revisionFixture(
+    "她提到此事。（`manuscript/1.md:7`）",
+    "她提到此事。（`manuscript/1.md:7`）",
+  );
+  const duplicatedZhResult = validateDraftBaseline(duplicatedTerminalCitationZh);
+  assert.equal(duplicatedZhResult.valid, false);
+  assert.equal(duplicatedZhResult.errors.length, 1, messages(duplicatedTerminalCitationZh));
+  assert.match(duplicatedZhResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+
+  const freeFormWithQuotedCell5 = revisionFixture(
+    "A free-form final assertion. See the opening passage.",
+    "她提到 `manuscript/1.md:7`「可能明天联系」。",
+  );
+  assert.equal(validateDraftBaseline(freeFormWithQuotedCell5).valid, true, messages(freeFormWithQuotedCell5));
+});
+
 test("draft baseline revision comparison accepts terminal citation support and square brackets", () => {
   for (const observed of [
     "She returned. [manuscript/1.md:5]",
