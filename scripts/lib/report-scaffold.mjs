@@ -545,6 +545,16 @@ async function assertBaselineDependency({ projectRoot, preset, resolvedEnvelope,
   }
 }
 
+async function rollbackCreatedReport(target, resolvedDestination, originalError, removeFile = rm) {
+  try {
+    await removeFile(target, { force: true });
+  } catch (rollbackError) {
+    throw reportError(
+      `${originalError.message}; rollback failed to remove newly created report ${resolvedDestination}: ${rollbackError.message}`,
+    );
+  }
+}
+
 export async function writeScaffoldedReport({
   projectRoot,
   manifestPath,
@@ -562,6 +572,7 @@ export async function writeScaffoldedReport({
   noBaselineDependency = false,
   recordFindings = false,
   cleanupInputs = false,
+  removeFile = rm,
 }) {
   if (destination && outputDir) {
     throw reportError("--output and --output-dir are mutually exclusive");
@@ -641,6 +652,7 @@ export async function writeScaffoldedReport({
       `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`,
     );
     let created = false;
+    let failed = false;
     try {
       await writeFile(temporary, result.markdown, { encoding: "utf8", flag: "wx" });
       if (await readFile(temporary, "utf8") !== result.markdown) {
@@ -652,12 +664,17 @@ export async function writeScaffoldedReport({
         throw reportError("published report verification failed");
       }
     } catch (error) {
+      failed = true;
       if (created) {
-        await rm(target, { force: true }).catch(() => {});
+        await rollbackCreatedReport(target, resolvedDestination, error, removeFile);
       }
       throw error;
     } finally {
-      await rm(temporary, { force: true });
+      if (failed) {
+        await rm(temporary, { force: true }).catch(() => {});
+      } else {
+        await rm(temporary, { force: true });
+      }
     }
   };
 
@@ -680,7 +697,7 @@ export async function writeScaffoldedReport({
           { locked: true },
         );
       } catch (error) {
-        await rm(target, { force: true }).catch(() => {});
+        await rollbackCreatedReport(target, resolvedDestination, error, removeFile);
         throw error;
       }
     });

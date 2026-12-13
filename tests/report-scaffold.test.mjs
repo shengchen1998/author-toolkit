@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -1908,4 +1908,82 @@ test("scaffold CLI --record-findings rolls back only the newly created report on
   assert.equal(await readFile(trackerPath, "utf8"), brokenTracker);
   assert.ok(await readFile(tmpBody, "utf8"));
   assert.ok(await readFile(cleanTmpEnvelope, "utf8"));
+});
+
+test("writeScaffoldedReport surfaces both original error and leftover path when rollback deletion fails", async (t) => {
+  const values = await fixture(t);
+  const example = path.join(root, "examples", "fiction-revision-en");
+  const trackerPath = path.join(values.project, values.manifest.paths.audit_tracker);
+  await cp(path.join(example, "audit-tracker.md"), trackerPath);
+  await cp(path.join(example, "reports"), path.join(values.project, "reports"), { recursive: true });
+  const tmpDir = path.join(values.project, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+
+  const manifestPath = path.join(values.project, ".author-toolkit", "project.json");
+  const tmpBody = path.join(tmpDir, "rollback-fail-body.md");
+  const tmpEnvelope = path.join(tmpDir, "rollback-fail-envelope.json");
+  const conflictingEnvelope = clone(values.source);
+  conflictingEnvelope.report_id = "ROLLBACK-FAIL-001";
+  conflictingEnvelope.findings = [{
+    id: "STRUCT-001",
+    audit: "author-review-standards",
+    technique: "conflicting-technique",
+    severity: "note",
+    location: { file: "manuscript/chapter-01.md", scope: "chapter", chapter: 1 },
+    issue: "Conflicting identity to trigger rollback.",
+    recommendation: "Should trigger rollback failure reporting.",
+    confidence: "judgment",
+  }];
+  await Promise.all([
+    writeFile(tmpBody, values.body, "utf8"),
+    writeFile(tmpEnvelope, JSON.stringify(conflictingEnvelope, null, 2), "utf8"),
+  ]);
+  const trackerBefore = await readFile(trackerPath, "utf8");
+  const leftoverRelative = "reports/current-scope-review/leftover-on-rollback-fail.md";
+  const reportDir = path.join(values.project, "reports", "current-scope-review");
+  await mkdir(reportDir, { recursive: true });
+  t.after(() => chmod(reportDir, 0o755).catch(() => {}));
+
+  try {
+    await assert.rejects(
+      writeScaffoldedReport({
+        projectRoot: values.project,
+        manifestPath,
+        setupRoot: path.join(root, "skills", "setup-author-toolkit"),
+        manifest: values.manifest,
+        destination: leftoverRelative,
+        bodyFile: tmpBody,
+        envelopeFile: tmpEnvelope,
+        createdAt: "2026-11-15T00:00:00Z",
+        recordFindings: true,
+        cleanupInputs: true,
+        removeFile: async (filePath, options) => {
+          if (typeof process.getuid === "function" && process.getuid() !== 0) {
+            await chmod(path.dirname(filePath), 0o555);
+            return rm(filePath, options);
+          }
+          throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+        },
+      }),
+      (error) => {
+        assert.equal(error.code, "ERR_REPORT_SCAFFOLD");
+        assert.match(error.message, /conflicting finding identity|conflicts with tracker/);
+        assert.match(error.message, /rollback failed to remove newly created report/);
+        assert.ok(error.message.includes(leftoverRelative), error.message);
+        assert.match(error.message, /EACCES|permission denied/i);
+        return true;
+      },
+    );
+  } finally {
+    await chmod(reportDir, 0o755).catch(() => {});
+  }
+
+  assert.ok(await readFile(path.join(values.project, leftoverRelative), "utf8"));
+  assert.equal(await readFile(trackerPath, "utf8"), trackerBefore);
+  assert.equal(await readFile(tmpBody, "utf8"), values.body);
+  assert.ok(await readFile(tmpEnvelope, "utf8"));
+  await assert.rejects(
+    readFile(path.join(values.project, values.manifest.paths.backups, ".writes.lock"), "utf8"),
+    { code: "ENOENT" },
+  );
 });
