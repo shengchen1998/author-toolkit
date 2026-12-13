@@ -19,6 +19,25 @@ function formatCompactUtcTimestamp(isoTimestamp) {
   return date.toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
 }
 
+function decodeSessionNoteContent(raw, label) {
+  let content;
+  if (typeof raw === "string") {
+    content = raw;
+  } else if (raw instanceof Uint8Array) {
+    try {
+      content = new TextDecoder("utf-8", { fatal: true }).decode(raw);
+    } catch (error) {
+      throw new Error(`${label} must be valid UTF-8: ${error.message}`);
+    }
+  } else {
+    throw new Error(`${label} must be a UTF-8 string or byte buffer`);
+  }
+  if (!content.trim()) {
+    throw new Error(`${label} must not be empty`);
+  }
+  return content;
+}
+
 async function readSessionNoteInput(projectRoot, sessionNoteFile) {
   const resolvedPath = path.isAbsolute(sessionNoteFile)
     ? sessionNoteFile
@@ -33,15 +52,7 @@ async function readSessionNoteInput(projectRoot, sessionNoteFile) {
     throw new Error(`session note file must be a regular non-symlink file: ${sessionNoteFile}`);
   }
   const bytes = await readFile(resolvedPath);
-  let content;
-  try {
-    content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch (error) {
-    throw new Error(`session note file must be valid UTF-8: ${error.message}`);
-  }
-  if (!content.trim()) {
-    throw new Error("session note file must not be empty");
-  }
+  const content = decodeSessionNoteContent(bytes, "session note file");
   return { resolvedPath, content };
 }
 
@@ -169,10 +180,22 @@ export async function setPendingAction(projectRoot, values, updatedAt = new Date
   const baseManifestValidation = validateManifest(manifest);
   if (!baseManifestValidation.valid) throw new Error("existing manifest is invalid");
 
+  const hasSessionNoteFile = values.sessionNoteFile !== undefined;
+  const hasSessionNoteContent = values.sessionNoteContent !== undefined;
+  if (hasSessionNoteFile && hasSessionNoteContent) {
+    throw new Error("--session-note-file and --session-note-stdin are mutually exclusive");
+  }
+
   let sessionNoteInput = null;
   let sessionNoteTarget = null;
-  if (values.sessionNoteFile) {
+  if (hasSessionNoteFile) {
     sessionNoteInput = await readSessionNoteInput(projectRoot, values.sessionNoteFile);
+    sessionNoteTarget = resolveSessionNoteDestination(projectRoot, manifest, values.operation, updatedAt);
+  } else if (hasSessionNoteContent) {
+    sessionNoteInput = {
+      resolvedPath: null,
+      content: decodeSessionNoteContent(values.sessionNoteContent, "session note stdin"),
+    };
     sessionNoteTarget = resolveSessionNoteDestination(projectRoot, manifest, values.operation, updatedAt);
   }
 
@@ -245,7 +268,9 @@ export async function setPendingAction(projectRoot, values, updatedAt = new Date
         ...prepared,
         sessionNote: {
           path: sessionNoteTarget.relativePath,
-          resolvedInputPath: sessionNoteInput.resolvedPath,
+          ...(sessionNoteInput.resolvedPath !== null
+            ? { resolvedInputPath: sessionNoteInput.resolvedPath }
+            : {}),
         },
       }
     : prepared;

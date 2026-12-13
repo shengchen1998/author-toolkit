@@ -3,6 +3,8 @@ import { copyFile, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
+import { validateManifest } from "./manifest.mjs";
 import {
   reportEvidenceValue,
   validateEvidenceReport,
@@ -14,6 +16,7 @@ import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
 import { splitTrackerRow } from "./tracker.mjs";
+import { withProjectWriteLock } from "./write-lock.mjs";
 
 const BASELINE_DEPENDENCY_PRESETS = new Set(["diagnostics", "characters"]);
 const BASELINE_FILE = "draft-baseline.md";
@@ -557,6 +560,7 @@ export async function writeScaffoldedReport({
   inputPaths,
   dependencyPaths = [],
   noBaselineDependency = false,
+  recordFindings = false,
   cleanupInputs = false,
 }) {
   if (destination && outputDir) {
@@ -629,25 +633,61 @@ export async function writeScaffoldedReport({
     ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, resolvedDestination));
   }
 
-  await assertAbsent(target);
-  await mkdir(path.dirname(target), { recursive: true });
-  const temporary = path.join(
-    path.dirname(target),
-    `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`,
-  );
-  try {
-    await writeFile(temporary, result.markdown, { encoding: "utf8", flag: "wx" });
-    if (await readFile(temporary, "utf8") !== result.markdown) {
-      throw reportError("temporary report verification failed");
+  const writeAndVerifyReport = async () => {
+    await assertAbsent(target);
+    await mkdir(path.dirname(target), { recursive: true });
+    const temporary = path.join(
+      path.dirname(target),
+      `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`,
+    );
+    let created = false;
+    try {
+      await writeFile(temporary, result.markdown, { encoding: "utf8", flag: "wx" });
+      if (await readFile(temporary, "utf8") !== result.markdown) {
+        throw reportError("temporary report verification failed");
+      }
+      await copyFile(temporary, target, constants.COPYFILE_EXCL);
+      created = true;
+      if (await readFile(target, "utf8") !== result.markdown) {
+        throw reportError("published report verification failed");
+      }
+    } catch (error) {
+      if (created) {
+        await rm(target, { force: true }).catch(() => {});
+      }
+      throw error;
+    } finally {
+      await rm(temporary, { force: true });
     }
-    await copyFile(temporary, target, constants.COPYFILE_EXCL);
-    if (await readFile(target, "utf8") !== result.markdown) {
-      await rm(target, { force: true });
-      throw reportError("published report verification failed");
-    }
-  } finally {
-    await rm(temporary, { force: true });
+  };
+
+  let recordFindingsResult = null;
+  if (recordFindings) {
+    const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
+    recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
+      const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
+      if (
+        !validateManifest(recordedManifest).valid ||
+        JSON.stringify(recordedManifest) !== JSON.stringify(manifest)
+      ) {
+        throw new Error("project manifest changed before finding recording; reread it before retrying");
+      }
+      await writeAndVerifyReport();
+      try {
+        return await recordReportFindings(
+          { manifest: resolvedManifestPath, reports: [target] },
+          manifest,
+          { locked: true },
+        );
+      } catch (error) {
+        await rm(target, { force: true }).catch(() => {});
+        throw error;
+      }
+    });
+  } else {
+    await writeAndVerifyReport();
   }
+
   const cleanedInputs = cleanupInputs
     ? await cleanupTemporaryInputs(projectRoot, [bodyFile, envelopeFile])
     : [];
@@ -660,5 +700,6 @@ export async function writeScaffoldedReport({
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,
     cleaned_inputs: cleanedInputs,
+    ...(recordFindingsResult ? { record_findings: recordFindingsResult } : {}),
   };
 }

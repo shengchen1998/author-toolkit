@@ -662,6 +662,8 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /--preset diagnostics or --preset characters/);
   assert.match(result.stdout, /draft-baseline\.md/);
   assert.match(result.stdout, /--output-dir PATH/);
+  assert.match(result.stdout, /--record-findings/);
+  assert.match(result.stdout, /record_findings/);
   assert.match(result.stdout, /--cleanup-inputs/);
   assert.match(result.stdout, /report_id to\s+<STAGE>-<YYYYMMDDTHHMMSSZ>/);
   assert.match(result.stdout, /location\.quote/);
@@ -698,6 +700,10 @@ test("scaffold CLI uses exit 2 for argument errors", async (t) => {
   ]);
   assert.equal(invalidPreset.status, 2, invalidPreset.stdout);
   assert.match(invalidPreset.stderr, /--preset must be one of/);
+
+  const recordFindingsWithStrayArg = run([...argumentsFor(values), "--record-findings", "extra"]);
+  assert.equal(recordFindingsWithStrayArg.status, 2, recordFindingsWithStrayArg.stdout);
+  assert.match(recordFindingsWithStrayArg.stderr, /unknown or incomplete argument/);
 
   const noBaselineWithoutPreset = run([...argumentsFor(values), "--no-baseline-dependency"]);
   assert.equal(noBaselineWithoutPreset.status, 2, noBaselineWithoutPreset.stdout);
@@ -1672,4 +1678,234 @@ test("scaffold CLI guards diagnostics and characters presets when draft-baseline
       return true;
     },
   );
+});
+
+test("scaffold CLI --record-findings ingests published reports under write lock and defers --cleanup-inputs until ingestion succeeds", async (t) => {
+  const values = await fixture(t);
+  const example = path.join(root, "examples", "fiction-revision-en");
+  const trackerPath = path.join(values.project, values.manifest.paths.audit_tracker);
+  await cp(path.join(example, "audit-tracker.md"), trackerPath);
+  await cp(path.join(example, "reports"), path.join(values.project, "reports"), { recursive: true });
+  const tmpDir = path.join(values.project, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+
+  const manifestPath = path.join(values.project, ".author-toolkit", "project.json");
+  const tmpBody = path.join(tmpDir, "record-body.md");
+  const tmpEnvelope = path.join(tmpDir, "record-envelope.json");
+  const chapter1 = values.manifest.current_scope.files[0];
+  const newFinding = {
+    id: "STD-101",
+    audit: "author-review-standards",
+    technique: "clarity-check",
+    severity: "note",
+    location: {
+      file: chapter1.path,
+      scope: "passage",
+      quote: "At 23:10, the Tide Archive announced that it had lost twelve years of voices.",
+    },
+    issue: "Fresh review finding.",
+    recommendation: "Tighten the opening beat.",
+    confidence: "judgment",
+  };
+  const populatedEnvelope = clone(values.source);
+  populatedEnvelope.inputs = [
+    { path: chapter1.path, version: chapter1.sha256, version_type: "sha256" },
+  ];
+  populatedEnvelope.findings = [newFinding];
+  await Promise.all([
+    writeFile(tmpBody, values.body, "utf8"),
+    writeFile(tmpEnvelope, JSON.stringify(populatedEnvelope, null, 2), "utf8"),
+  ]);
+
+  const recorded = run([
+    "--manifest", manifestPath,
+    "--output-dir", "reports/current-scope-review",
+    "--body", tmpBody,
+    "--envelope", tmpEnvelope,
+    "--created-at", "2026-11-15T00:00:00Z",
+    "--record-findings",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const output = JSON.parse(recorded.stdout);
+  assert.equal(output.valid, true);
+  assert.equal(output.path, "reports/current-scope-review/2026-11-15T000000Z_current-scope-review.md");
+  assert.equal(output.finding_count, 1);
+  assert.deepEqual(output.record_findings, {
+    inserted: ["STD-101"],
+    updated: [],
+    audit_runs: {
+      inserted: ["reports/current-scope-review/2026-11-15T000000Z_current-scope-review.md"],
+      updated: [],
+    },
+  });
+  assert.deepEqual(output.cleaned_inputs, [
+    ".author-toolkit/.tmp/record-body.md",
+    ".author-toolkit/.tmp/record-envelope.json",
+  ]);
+  await assert.rejects(readFile(tmpBody, "utf8"), { code: "ENOENT" });
+  await assert.rejects(readFile(tmpEnvelope, "utf8"), { code: "ENOENT" });
+  const trackerAfter = await readFile(trackerPath, "utf8");
+  assert.match(trackerAfter, /\| STD-101 \| current-scope-review \| author-review-standards \|/);
+  assert.match(
+    trackerAfter,
+    /\| current-scope-review \| scope-example-revision \| `reports\/current-scope-review\/2026-11-15T000000Z_current-scope-review\.md` \|/,
+  );
+
+  const plainBody = path.join(values.directory, "plain-body.md");
+  const plainEnvelope = path.join(values.directory, "plain-envelope.json");
+  const cleanEnvelope = clone(values.source);
+  cleanEnvelope.report_id = "REVIEW-CLEAN-002";
+  cleanEnvelope.created_at = "2026-11-15T01:00:00Z";
+  cleanEnvelope.findings = [];
+  await Promise.all([
+    writeFile(plainBody, values.body, "utf8"),
+    writeFile(plainEnvelope, JSON.stringify(cleanEnvelope, null, 2), "utf8"),
+  ]);
+  const plainResult = run([
+    "--manifest", manifestPath,
+    "--output", "reports/current-scope-review/plain-recorded.md",
+    "--body", plainBody,
+    "--envelope", plainEnvelope,
+    "--record-findings",
+  ]);
+  assert.equal(plainResult.status, 0, plainResult.stderr);
+  assert.match(plainResult.stdout, /ok - reports\/current-scope-review\/plain-recorded\.md/);
+  assert.match(plainResult.stdout, /recorded: inserted=0, updated=0, audit_runs=1/);
+
+  const withoutFlagResult = await writeScaffoldedReport({
+    projectRoot: values.project,
+    manifestPath,
+    setupRoot: path.join(root, "skills", "setup-author-toolkit"),
+    manifest: values.manifest,
+    destination: "reports/current-scope-review/not-recorded.md",
+    bodyFile: plainBody,
+    envelopeFile: plainEnvelope,
+  });
+  assert.equal(withoutFlagResult.record_findings, undefined);
+});
+
+test("scaffold CLI --record-findings rolls back only the newly created report on ingestion failure and preserves inputs and lock", async (t) => {
+  const values = await fixture(t);
+  const example = path.join(root, "examples", "fiction-revision-en");
+  const trackerPath = path.join(values.project, values.manifest.paths.audit_tracker);
+  await cp(path.join(example, "audit-tracker.md"), trackerPath);
+  await cp(path.join(example, "reports"), path.join(values.project, "reports"), { recursive: true });
+  const tmpDir = path.join(values.project, ".author-toolkit", ".tmp");
+  await mkdir(tmpDir, { recursive: true });
+
+  const manifestPath = path.join(values.project, ".author-toolkit", "project.json");
+  const existingSibling = path.join(values.project, "reports", "current-scope-review", "existing-sibling.md");
+  await mkdir(path.dirname(existingSibling), { recursive: true });
+  await writeFile(existingSibling, "# Pre-existing sibling report\n", "utf8");
+
+  const tmpBody = path.join(tmpDir, "conflict-body.md");
+  const tmpEnvelope = path.join(tmpDir, "conflict-envelope.json");
+  const conflictingEnvelope = clone(values.source);
+  conflictingEnvelope.report_id = "CONFLICT-RECORD-001";
+  conflictingEnvelope.findings = [{
+    id: "STRUCT-001",
+    audit: "author-review-standards",
+    technique: "conflicting-technique",
+    severity: "note",
+    location: { file: "manuscript/chapter-01.md", scope: "chapter", chapter: 1 },
+    issue: "Conflicting identity with existing STRUCT-001.",
+    recommendation: "Should be rejected by finding identity checks.",
+    confidence: "judgment",
+  }];
+  await Promise.all([
+    writeFile(tmpBody, values.body, "utf8"),
+    writeFile(tmpEnvelope, JSON.stringify(conflictingEnvelope, null, 2), "utf8"),
+  ]);
+  const trackerBefore = await readFile(trackerPath, "utf8");
+  const rollbackTarget = "reports/current-scope-review/should-rollback.md";
+
+  const conflictResult = run([
+    "--manifest", manifestPath,
+    "--output", rollbackTarget,
+    "--body", tmpBody,
+    "--envelope", tmpEnvelope,
+    "--created-at", "2026-11-15T00:00:00Z",
+    "--record-findings",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(conflictResult.status, 1, conflictResult.stdout);
+  assert.match(conflictResult.stderr, /conflicting finding identity|conflicts with tracker/);
+  await assert.rejects(readFile(path.join(values.project, rollbackTarget), "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(existingSibling, "utf8"), "# Pre-existing sibling report\n");
+  assert.equal(await readFile(trackerPath, "utf8"), trackerBefore);
+  assert.equal(await readFile(tmpBody, "utf8"), values.body);
+  assert.ok(await readFile(tmpEnvelope, "utf8"));
+  await assert.rejects(
+    readFile(path.join(values.project, values.manifest.paths.backups, ".writes.lock"), "utf8"),
+    { code: "ENOENT" },
+  );
+
+  const existingDestResult = run([
+    "--manifest", manifestPath,
+    "--output", "reports/current-scope-review/existing-sibling.md",
+    "--body", tmpBody,
+    "--envelope", tmpEnvelope,
+    "--created-at", "2026-11-15T00:00:00Z",
+    "--record-findings",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(existingDestResult.status, 1, existingDestResult.stdout);
+  assert.match(existingDestResult.stderr, /already exists/);
+  assert.equal(await readFile(existingSibling, "utf8"), "# Pre-existing sibling report\n");
+  assert.equal(await readFile(trackerPath, "utf8"), trackerBefore);
+  assert.ok(await readFile(tmpBody, "utf8"));
+  assert.ok(await readFile(tmpEnvelope, "utf8"));
+
+  const cleanTmpEnvelope = path.join(tmpDir, "locked-envelope.json");
+  await writeFile(cleanTmpEnvelope, JSON.stringify(values.source, null, 2), "utf8");
+  const lockDir = path.join(values.project, values.manifest.paths.backups);
+  await mkdir(lockDir, { recursive: true });
+  const lockPath = path.join(lockDir, ".writes.lock");
+  await writeFile(lockPath, "other-process\n", "utf8");
+  const lockedTarget = "reports/current-scope-review/locked-out.md";
+  const lockedResult = run([
+    "--manifest", manifestPath,
+    "--output", lockedTarget,
+    "--body", tmpBody,
+    "--envelope", cleanTmpEnvelope,
+    "--created-at", "2026-11-15T00:00:00Z",
+    "--record-findings",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(lockedResult.status, 1, lockedResult.stdout);
+  assert.match(lockedResult.stderr, /another project write is active/);
+  await assert.rejects(readFile(path.join(values.project, lockedTarget), "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(lockPath, "utf8"), "other-process\n");
+  assert.equal(await readFile(trackerPath, "utf8"), trackerBefore);
+  assert.ok(await readFile(tmpBody, "utf8"));
+  assert.ok(await readFile(cleanTmpEnvelope, "utf8"));
+  await rm(lockPath, { force: true });
+
+  const brokenTracker = trackerBefore.replace(
+    "| Stage | Scope | Report | Engine and fallback | Language coverage | Run at | Result |\n|---|---|---|---|---|---|---|\n",
+    "",
+  );
+  await writeFile(trackerPath, brokenTracker, "utf8");
+  const legacyTarget = "reports/current-scope-review/legacy-tracker-rollback.md";
+  const legacyResult = run([
+    "--manifest", manifestPath,
+    "--output", legacyTarget,
+    "--body", tmpBody,
+    "--envelope", cleanTmpEnvelope,
+    "--created-at", "2026-11-15T00:00:00Z",
+    "--record-findings",
+    "--cleanup-inputs",
+    "--json",
+  ]);
+  assert.equal(legacyResult.status, 1, legacyResult.stdout);
+  assert.match(legacyResult.stderr, /Audit runs table requires a Stage header/);
+  await assert.rejects(readFile(path.join(values.project, legacyTarget), "utf8"), { code: "ENOENT" });
+  assert.equal(await readFile(trackerPath, "utf8"), brokenTracker);
+  assert.ok(await readFile(tmpBody, "utf8"));
+  assert.ok(await readFile(cleanTmpEnvelope, "utf8"));
 });

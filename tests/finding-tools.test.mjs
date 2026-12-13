@@ -6,9 +6,11 @@ import test from "node:test";
 
 import {
   extractReportEnvelope,
+  recordFindings,
   upsertTrackerFindings,
   validateFindingIdentity,
 } from "../scripts/lib/index.mjs";
+import { withProjectWriteLock } from "../scripts/lib/write-lock.mjs";
 import { readReport, readTracker, root } from "./helpers.mjs";
 
 const tool = path.join(root, "scripts", "findings.mjs");
@@ -511,3 +513,67 @@ test("library updates only existing rows with the same finding identity", async 
 function readTrackerPlaceholder() {
   return `## Findings\n\n| Finding ID | Stage | Audit | Location | Status | Current report | Updated | Decision or stale reason |\n|---|---|---|---|---|---|---|---|\n| STRUCT-001 | structure | story-structure-audit | chapter.md | open | reports/old.md | 2026-01-17T18:00:00Z | No author decision recorded. |\n\n## Audit runs\n`;
 }
+
+test("shared recordFindings library ingests reports, honors write lock, and supports locked callers", async (t) => {
+  const { directory, manifest, manifestPath, report } = await fixture(t);
+  const trackerFile = path.join(directory, manifest.paths.audit_tracker);
+
+  const recorded = await recordFindings(
+    { manifest: manifestPath, reports: ["evidence/report.md"] },
+    manifest,
+  );
+  assert.deepEqual(recorded, {
+    inserted: [],
+    updated: ["STRUCT-001", "STRUCT-002", "STRUCT-003", "STRUCT-004"],
+    audit_runs: { inserted: ["evidence/report.md"], updated: [] },
+  });
+
+  const envelope = extractReportEnvelope(await readFile(report, "utf8"));
+  const secondReport = path.join(directory, "evidence", "locked-report.md");
+  await writeFile(
+    secondReport,
+    markdown({
+      ...envelope,
+      report_id: "locked-caller-report",
+      findings: [{ ...envelope.findings[0], id: "STRUCT-901", issue: "Locked caller finding." }],
+    }),
+    "utf8",
+  );
+
+  await withProjectWriteLock(manifestPath, manifest, async () => {
+    await assert.rejects(
+      recordFindings({ manifest: manifestPath, reports: [secondReport] }, manifest),
+      /another project write is active/,
+    );
+    const lockedResult = await recordFindings(
+      { manifest: manifestPath, reports: [secondReport] },
+      manifest,
+      { locked: true },
+    );
+    assert.deepEqual(lockedResult, {
+      inserted: ["STRUCT-901"],
+      updated: [],
+      audit_runs: { inserted: ["evidence/locked-report.md"], updated: [] },
+    });
+  });
+
+  const beforeErrors = await readFile(trackerFile, "utf8");
+  await assert.rejects(
+    recordFindings({ manifest: manifestPath, reports: [] }, manifest),
+    /requires at least one report/,
+  );
+
+  const outsideReport = path.join(directory, "outside-report.md");
+  await writeFile(outsideReport, await readFile(secondReport, "utf8"), "utf8");
+  await assert.rejects(
+    recordFindings({ manifest: manifestPath, reports: [outsideReport] }, manifest),
+    /must be beneath registered reports path/,
+  );
+
+  const staleManifest = { ...manifest, updated_at: "2026-11-10T00:00:00Z" };
+  await assert.rejects(
+    recordFindings({ manifest: manifestPath, reports: [secondReport] }, staleManifest),
+    /project manifest changed before finding recording/,
+  );
+  assert.equal(await readFile(trackerFile, "utf8"), beforeErrors);
+});

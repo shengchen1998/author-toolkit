@@ -1,25 +1,21 @@
 #!/usr/bin/env node
 
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import {
   allocateFindingIds,
   decideFinding,
   prepareFindingDecision,
-  readReportFindings,
-  reportFindingIdentities,
   projectRootFromManifest,
+  recordFindings,
+  reportFindingIdentities,
   resolveProjectInput,
-  trackerFindingRows,
-  upsertTrackerAuditRuns,
-  upsertTrackerFindings,
   trackerFindingHistory,
+  trackerFindingRows,
   validateManifest,
-  validateTrackerV3Markdown,
   validateTrackerFindingIds,
 } from "./lib/index.mjs";
-import { withProjectWriteLock } from "./lib/write-lock.mjs";
 
 function argumentError(message) {
   const error = new Error(message);
@@ -59,55 +55,6 @@ function options(args) {
     }
   }
   return result;
-}
-
-async function recordFindings(selection, manifest) {
-  const projectRoot = projectRootFromManifest(selection.manifest);
-  return withProjectWriteLock(selection.manifest, manifest, async () => {
-    const recordedManifest = JSON.parse(await readFile(selection.manifest, "utf8"));
-    if (!validateManifest(recordedManifest).valid || JSON.stringify(recordedManifest) !== JSON.stringify(manifest)) {
-      throw new Error("project manifest changed before finding recording; reread it before retrying");
-    }
-    const trackerPath = path.resolve(projectRoot, recordedManifest.paths.audit_tracker);
-    const tracker = await readFile(trackerPath, "utf8");
-    const trackerValidation = validateTrackerFindingIds(tracker);
-    if (!trackerValidation.valid) throw new Error(trackerValidation.errors.map((error) => error.message).join("; "));
-    const history = await reportFindingIdentities(projectRoot, recordedManifest.paths.reports);
-    const bounded = recordedManifest.evidence_retention?.mode === "bounded";
-    const reportsRoot = path.resolve(projectRoot, recordedManifest.paths.reports);
-    const reports = [];
-    for (const file of selection.reports) {
-      const report = await readReportFindings(file, projectRoot);
-      if (path.dirname(file) !== reportsRoot && !path.dirname(file).startsWith(`${reportsRoot}${path.sep}`)) {
-        throw new Error(`report must be beneath registered reports path: ${report.path}`);
-      }
-      reports.push(report);
-    }
-
-    const findings = upsertTrackerFindings(tracker, reports, history, { bounded });
-    const auditRuns = upsertTrackerAuditRuns(findings.markdown, reports);
-    const validation = await validateTrackerV3Markdown(auditRuns.markdown, projectRoot);
-    if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
-    const temporary = `${trackerPath}.${process.pid}.tmp`;
-    try {
-      await writeFile(temporary, auditRuns.markdown, "utf8");
-      if (await readFile(temporary, "utf8") !== auditRuns.markdown) {
-        throw new Error("temporary tracker verification failed");
-      }
-      await rename(temporary, trackerPath);
-      if (await readFile(trackerPath, "utf8") !== auditRuns.markdown) {
-        throw new Error("published tracker verification failed");
-      }
-    } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
-    }
-    return {
-      inserted: findings.inserted,
-      updated: findings.updated,
-      audit_runs: { inserted: auditRuns.inserted, updated: auditRuns.updated },
-    };
-  });
 }
 
 async function main() {
