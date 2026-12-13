@@ -221,8 +221,11 @@ test("expands all 7 canonical --route presets with source headers and matches si
     assert.doesNotMatch(cliResult.stdout, /<!-- source: author-project\/references\/read-operations\.md -->/);
   }
 
+  const firstScopeBefore = await readMarkdownRoute({ route: "revise-draft:first-scope-before", setupRoot });
   const firstScopeAfterCont = await readMarkdownRoute({ route: "revise-draft:first-scope-after-cont", setupRoot });
   const firstScopeAfterNew = await readMarkdownRoute({ route: "revise-draft:first-scope-after-new", setupRoot });
+  assert.doesNotMatch(firstScopeBefore, /^## Author approvals$/m);
+  assert.doesNotMatch(firstScopeAfterNew, /^## Author approvals$/m);
   for (const output of [firstScopeAfterCont, firstScopeAfterNew]) {
     assert.match(output, /^## Finding allocation and ingestion$/m);
     assert.doesNotMatch(output, /^## Recording finding decisions$/m);
@@ -232,6 +235,7 @@ test("expands all 7 canonical --route presets with source headers and matches si
   const baselinePubCont = await readMarkdownRoute({ route: "revise-draft:baseline-pub-cont", setupRoot });
   const baselinePubNew = await readMarkdownRoute({ route: "revise-draft:baseline-pub-new", setupRoot });
   for (const output of [baselinePubCont, baselinePubNew]) {
+    assert.match(output, /^## Author approvals$/m);
     assert.match(output, /^## Stale propagation$/m);
     assert.doesNotMatch(output, /^## Evidence reuse across skills$/m);
     assert.doesNotMatch(output, /^## Coverage units and synthesis$/m);
@@ -240,15 +244,16 @@ test("expands all 7 canonical --route presets with source headers and matches si
   const diagnosticsCont = await readMarkdownRoute({ route: "revise-draft:diagnostics-cont", setupRoot });
   const diagnosticsNew = await readMarkdownRoute({ route: "revise-draft:diagnostics-new", setupRoot });
   assert.doesNotMatch(diagnosticsCont, /^## Finding allocation and ingestion$/m);
-  assert.match(diagnosticsCont, /^## Recording finding decisions$/m);
   assert.match(diagnosticsNew, /^## Finding allocation and ingestion$/m);
-  assert.match(diagnosticsNew, /^## Recording finding decisions$/m);
   for (const output of [diagnosticsCont, diagnosticsNew]) {
+    assert.doesNotMatch(output, /^## Recording finding decisions$/m);
     assert.doesNotMatch(output, /^## Finding records and audit runs$/m);
     assert.doesNotMatch(output, /^## Direct entry and skips$/m);
     assert.doesNotMatch(output, /^## Strategy switching and evidence reuse$/m);
     assert.doesNotMatch(output, /^## Current-draft revision convergence and reports$/m);
     assert.doesNotMatch(output, /^## Current-draft revision convergence$/m);
+    assert.doesNotMatch(output, /^## Session Continuity$/m);
+    assert.doesNotMatch(output, /^## Stopping Points$/m);
     assert.match(output, /^## 3\. Diagnostics$/m);
     assert.match(output, /^### Both diagnostics routes$/m);
     assert.match(output, /^## Coverage index$/m);
@@ -256,6 +261,8 @@ test("expands all 7 canonical --route presets with source headers and matches si
     assert.match(output, /^## Review brief and decision reuse$/m);
     assert.match(output, /^## Living tracker$/m);
     assert.match(output, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+    assert.match(output, /^## Editorial Personas$/m);
+    assert.match(output, /^## Finding Format$/m);
     assert.match(output, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
     assert.match(output, /^## Diagnostic boundary$/m);
   }
@@ -382,6 +389,7 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
   assert.match(result.stdout, /Installed intake body\./);
   assert.match(result.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n# Installed Operations/);
   assert.match(result.stdout, /<!-- source: revise-fiction\/references\/state-and-findings\.md -->\n\n# Installed State/);
+  assert.doesNotMatch(result.stdout, /^## Author approvals$/m);
 
   const diagResult = spawnSync(
     process.execPath,
@@ -389,7 +397,11 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
     { cwd: temporary, encoding: "utf8" },
   );
   assert.equal(diagResult.status, 0, diagResult.stderr);
-  assert.match(diagResult.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n## Recording finding decisions/);
+  assert.match(diagResult.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n## Coverage index/);
+  assert.doesNotMatch(diagResult.stdout, /^## Recording finding decisions$/m);
+  assert.match(diagResult.stdout, /^## Editorial Personas$/m);
+  assert.match(diagResult.stdout, /^## Finding Format$/m);
+  assert.doesNotMatch(diagResult.stdout, /^## Session Continuity$|^## Stopping Points$/m);
   assert.match(
     diagResult.stdout,
     /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->\n\n# Installed Workflow Reporting/,

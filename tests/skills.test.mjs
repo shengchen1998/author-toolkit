@@ -519,7 +519,8 @@ test("draft baseline source fidelity produces an auditable review before present
   }
   assert.match(sourceFidelityContract, /deleting an unsupported clause from a retained assertion is a revision, not a move/);
   assert.match(authoringContract, /Summarize at scene or event-beat granularity \(typically ~8–18 key assertions for a single short chapter rather than paragraph-by-paragraph restatement\)\./);
-  assert.match(authoringContract, /When a larger scope exceeds ~25–30 assertions, split the independent Source-fidelity pass into sequential ascending ID batches rather than a single oversized pass\./);
+  assert.match(authoringContract, /Keep each `O-NNN` bullet concise—preferring 1–2 clauses on one cohesive beat so verification stays bounded, while consecutive directly supported actions on one cohesive beat still pass atomicity below\./);
+  assert.match(authoringContract, /When a scope exceeds ~8–10 assertions, split the independent Source-fidelity pass into ascending ID batches of ~8–10 assertions \(running independent read-only subagent batches in parallel when supported, or sequentially otherwise\) rather than a single oversized pass\./);
   assert.match(authoringContract, /File counts, scope membership, and hashes are intake metadata/);
   assert.match(authoringContract, /`manuscript\/1\.md is the only manuscript file and has no chapter headings`/);
   assert.match(authoringContract, /to `manuscript\/1\.md has no chapter headings`/);
@@ -1447,6 +1448,7 @@ test("revise-draft baseline publication uses bounded existing approval and write
     ["Coverage units and synthesis", stateReference, "coverage-units-and-synthesis"],
     ["Pending actions and session writes", stateReference, "pending-actions-and-session-writes"],
     ["Set pending", projectOperations, "set-pending"],
+    ["Reports and invocation summary", "../SKILL.md", "reports-and-invocation-summary"],
   ];
   const publicationLinks = [...publicationRoute.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map((match) => {
     const target = match[2].match(/^(?:(.*\.md))?#([a-z0-9-]+)$/);
@@ -1573,7 +1575,9 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(bothRoutes, /excludes the `author-project` and `revise-fiction` entry `SKILL\.md` files/);
   assert.deepEqual(literalCommands(bothRoutes), []);
   assert.match(bothRoutes, /Both `revise-draft:diagnostics-cont` and `revise-draft:diagnostics-new` already bundle the Diagnostics editorial entry-file exception/);
-  assert.match(bothRoutes, /only the preamble and four named sections `Session Continuity`, `Editorial Personas`, `Stopping Points`, and `Finding Format` of \[fiction-workshop `SKILL\.md`\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\), not the complete entry file\) and `<setup-skill-root>\/assets\/references\/workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
+  assert.match(bothRoutes, /only the preamble and two named sections `Editorial Personas` and `Finding Format` of \[fiction-workshop `SKILL\.md`\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\), not the complete entry file\) and `<setup-skill-root>\/assets\/references\/workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
+  assert.doesNotMatch(bothRoutes, /Session Continuity|Stopping Points/);
+  assert.match(bothRoutes, /on demand when recording an explicit author decision—\[Recording finding decisions\]\(\.\.\/\.\.\/author-project\/references\/operations\.md#recording-finding-decisions\)/);
   assert.doesNotMatch(bothRoutes, /read the complete \[fiction-workshop skill\]/);
   assert.match(bothRoutes, /Load the complete \[developmental editing reference\]\(\.\.\/\.\.\/fiction-workshop\/references\/developmental-editing\.md\) and `node <setup-skill-root>\/scripts\/terminology\.mjs --preset report-findings` in parallel/);
   assert.match(bothRoutes, /apply the current-draft scene and chapter limits above instead of its act-level, percentage-timing, or completed-ending checks/);
@@ -1781,6 +1785,10 @@ test("revise-draft intake uses a stable human-readable report template", async (
   assert.match(gates, /`scaffold-report` and `--preset intake`/);
   const intake = gates.split("## 1. Intake\n")[1]?.split("\n## ")[0];
   assert.ok(intake);
+  assert.match(
+    intake,
+    /For revision strategies, initial and later target-scope confirmations use only `record-scope` with `status: confirmed` \(updating only the manifest\); do not add `scope` rows to `## Approvals`\./,
+  );
   for (const paragraph of [
     "Count Unicode code points in each decoded file, including whitespace and Markdown markup. Use `intake-inventory` values and current-scope reading order. Escape a literal `|` in a path as `\\|`; code spans may enclose paths containing backticks.",
     "Record `full`, `partial`, or `skipped`, the BCP 47 language, actual inventory and readability coverage, and reasons for any gaps.",
@@ -2317,7 +2325,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*included in the default route/);
   assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
 
-  assert.match(bothDiagnosticsRoutes, /four conditional sections \(`Direct entry and skips`, `Strategy switching and evidence reuse`, `Current-draft revision convergence and reports`, and `Current-draft revision convergence`\) are omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
+  assert.match(bothDiagnosticsRoutes, /five conditional sections \(`Direct entry and skips`, `Strategy switching and evidence reuse`, `Current-draft revision convergence and reports`, `Current-draft revision convergence`, and `Recording finding decisions`\) are omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
   assert.match(bothDiagnosticsRoutes, /load any needed section on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
   assert.match(bothDiagnosticsRoutes, /--dependency draft-baseline\.md/);
   assert.match(bothDiagnosticsRoutes, /--no-baseline-dependency/);
@@ -2390,10 +2398,14 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
     /\[Current-draft revision convergence and reports\]\(references\/stage-gates\.md#current-draft-revision-convergence-and-reports\) on demand only when claiming current-draft revision convergence \(not for ordinary operation reports\)\./,
   );
   assert.match(firstScopeBothRoutes, /Read `paths\.story_bible` \(when registered and present\) in the same first parallel read batch alongside the two templates\./);
+  assert.match(
+    draft,
+    /Finish each invocation with the current operation and scope, actual coverage, stale evidence, artifact paths, approvals or backups, unknowns, current-draft revision convergence status and blockers, and the exact next action\./,
+  );
   for (const section of [firstScopeBothRoutes, bothPublicationRoutes, bothDiagnosticsRoutes]) {
     assert.match(
       section,
-      /finish the invocation summary with the current operation and scope, actual coverage by operation, stale evidence, artifact paths, approvals or backups, unknowns, current-draft revision convergence status and blockers, and the exact next action/i,
+      /finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\)/i,
     );
   }
   assert.match(bothPublicationRoutes, /run `complete-write --verify` with the exact approved content/);
@@ -2444,6 +2456,14 @@ test("revise-draft gates, reviewer dispatch prompt, and author-project operation
   assert.match(reviewerPrompt, /listed manuscript paths and pre-review per-ID drafts are your only inputs/i);
   assert.match(reviewerPrompt, /Never read toolkit skills, templates, validators, tests, or other project state/);
   assert.match(reviewerPrompt, /Evaluate each `O-NNN` ID once in strict ascending ID order, finalizing each row without revisiting earlier IDs/);
+  assert.match(reviewerPrompt, /Keep-by-default:/);
+  assert.match(reviewerPrompt, /Faithful compression or ordinary semantic summary = `keep`/);
+  assert.match(reviewerPrompt, /truth-value change, epistemic\/qualifier shift, agent\/patient swap, sequence inversion, missing supporting line/);
+  assert.match(reviewerPrompt, /broken `「…」` quote/);
+  assert.match(reviewerPrompt, /Boundary examples:/);
+  assert.match(reviewerPrompt, /faithful compression/);
+  assert.match(reviewerPrompt, /原文「/);
+  assert.match(reviewerPrompt, /agent\/patient swap/);
   assert.match(reviewerPrompt, /Atomicity/);
   assert.match(reviewerPrompt, /Epistemic qualifiers/);
   assert.match(reviewerPrompt, /Sequence/);
