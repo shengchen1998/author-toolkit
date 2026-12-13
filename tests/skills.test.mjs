@@ -564,7 +564,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(freshContextPass, /Perform the same pass in the current context only when no fresh context can be obtained, and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
   assert.doesNotMatch(freshContextPass, /a read-only subagent may perform this pass/);
   assert.match(freshContextPass, /Whenever the read-only subagent can read files directly, pass the confirmed-scope manuscript file paths rather than inlining full manuscript text and restrict it to reading only those listed manuscript paths; inline manuscript excerpts only when direct file reading is unavailable\./);
-  assert.match(freshContextPass, /The independent reviewer returns only the existing per-ID review rows/);
+  assert.match(freshContextPass, /The independent reviewer returns only the existing per-ID review data rows \(no Markdown header row and no `\| --- \|` separator row\)/);
   assert.match(freshContextPass, /one complete row for every ID/);
   assert.match(freshContextPass, /independently chosen `keep`, `revise`, or applicable move disposition/);
   assert.match(freshContextPass, /every required cell completed/);
@@ -573,7 +573,7 @@ test("draft baseline source fidelity produces an auditable review before present
     /Instruct the independent reviewer to evaluate each ID once in strict ascending ID order \(finalizing each row before moving to the next ID\), apply the `「…」` verbatim-quotation rule below, and output the review rows directly\./,
   );
   assert.match(freshContextPass, /The reviewer writes to neither the manuscript nor project state/);
-  assert.match(freshContextPass, /main drafting flow transfers those independent rows into the existing per-ID table/);
+  assert.match(freshContextPass, /main drafting flow transfers those independent rows into the existing per-ID table \(preserving the reviewer's cell 3 rationale rather than stripping it down to a bare path-and-line citation\)/);
   assert.match(freshContextPass, /applies every correction and move, then reruns the installed validator/);
   assert.match(freshContextPass, /proposal retains the complete auditable review/);
   assert.match(freshContextPass, /not an `author-review` operation or a separate evidence artifact/);
@@ -584,7 +584,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(sourceFidelityContract, /equivalents in the manuscript's language/);
   assert.match(
     sourceFidelityContract,
-    /Also enforce two explicit hard checks on every ID: \(a\) verify that event and causal sequence matches the manuscript order \(do not invert cause-and-effect or time order across lines\); and \(b\) verify that every clause of the assertion falls within the cited line numbers \(missing a line that supports any clause requires a citation-only `revise` with the complete supporting lines in the third cell and the exact unchanged assertion text in the fifth cell\)\./,
+    /Also enforce two explicit hard checks on every ID: \(a\) verify that event and causal sequence matches the manuscript order \(do not invert cause-and-effect or time order across lines\); and \(b\) verify that every clause of the assertion falls within the cited line numbers \(missing a line that supports any clause requires a citation-only `revise` with the complete supporting lines plus a brief rationale in the third cell and the exact unchanged assertion text in the fifth cell\)\./,
   );
   assert.match(sourceFidelityContract, /Run the installed draft-baseline validator with `--project-root`/);
   assert.match(sourceFidelityContract, /checks the required `Observed in the text` subsections/);
@@ -596,7 +596,7 @@ test("draft baseline source fidelity produces an auditable review before present
   );
   assert.match(
     sourceFidelityContract,
-    /Any `「…」` direct quotations later in the same baseline bullet or table cell apply to the nearest preceding path-and-line citation\./,
+    /Place each path-and-line citation before its `「…」` quotation; within the same baseline bullet or table cell, any `「…」` direct quotations apply to the nearest preceding path-and-line citation in the same clause \(a quotation separated from a preceding citation by a clause boundary `;`, `；`, or `。` when a following citation appears in that clause does not bind backward across the boundary or reverse-bind forward\)\./,
   );
   assert.doesNotMatch(sourceFidelityContract, /later on the same baseline line/);
   assert.match(sourceFidelityContract, /nearest preceding path-and-line citation/);
@@ -864,11 +864,13 @@ test("author-project routes operations to targeted reference sections", async ()
   const findingDecisions = operations.split("## Recording finding decisions\n")[1]?.split("\n## ")[0];
   const trackerAndApprovals = operations.split("## Tracker and approvals\n")[1]?.split("\n## ")[0];
   const completeWriteSection = operations.split("## Complete write\n")[1]?.split("\n## ")[0];
+  const executionRecoverySection = operations.split("## Execution recovery and reconciliation\n")[1]?.split("\n## ")[0];
   assert.ok(findingAllocation);
   assert.ok(findingDecisions);
   assert.doesNotMatch(operations, /^## Finding records and audit runs$/m);
   assert.ok(trackerAndApprovals);
   assert.ok(completeWriteSection);
+  assert.ok(executionRecoverySection);
   assert.match(findingAllocation, /next-finding-id/);
   assert.match(findingAllocation, /record-findings/);
   assert.match(findingAllocation, /Audit runs/);
@@ -888,6 +890,15 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.match(trackerAndApprovals, /An edit approval remains `approved` after its batch runs\. Its post-write execution receipt proves completion/);
   assert.match(completeWriteSection, /`content_file` instead of `content` with an optional `output_sha256`/);
   assert.match(completeWriteSection, /\[--verify\]/);
+  assert.match(completeWriteSection, /already verifies each published file's output SHA-256 on write, so no separate post-write `shasum` probe is needed/);
+  assert.match(completeWriteSection, /\[Execution recovery and reconciliation\]\(#execution-recovery-and-reconciliation\)/);
+  assert.doesNotMatch(completeWriteSection, /writes\.mjs record-execution|writes\.mjs reconcile-executions/);
+  assert.match(executionRecoverySection, /writes\.mjs record-execution/);
+  assert.match(executionRecoverySection, /writes\.mjs reconcile-executions/);
+  const executionRecoveryRoute = routes.split("\n").find((line) => line.startsWith("| `record-execution`, `reconcile-executions` |"));
+  assert.ok(executionRecoveryRoute);
+  assert.match(executionRecoveryRoute, /#execution-recovery-and-reconciliation/);
+  assert.doesNotMatch(executionRecoveryRoute, /#complete-write/);
   for (const operation of ["next-finding-id", "record-findings"]) {
     const route = routes.split("\n").find((line) => line.startsWith(`| \`${operation}\` |`));
     assert.ok(route);
@@ -1213,7 +1224,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draftGatesPreamble, /Resolve every relative reference and template path in a route from the installed `revise-draft\/references` directory containing this `stage-gates\.md`/);
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --route <route-name>/);
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
-  assert.match(draftGatesPreamble, /Named routes omit `read-operations\.md#Digest` because stopping points write the session note first and refresh `PROJECT_STATE\.md` via `set-pending\.mjs --digest`/);
+  assert.match(draftGatesPreamble, /Named routes omit `read-operations\.md#Digest` because stopping points create the session note, update `pending_action`, and refresh `PROJECT_STATE\.md` in one invocation via `set-pending\.mjs --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
   assert.match(draftGatesPreamble, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in a later bounded reading route/);
   assert.match(draftGatesPreamble, /Restarting `\/revise-draft` or resuming in a new session is a new invocation/);
   assert.match(draftGatesPreamble, /This reuse does not cross invocations/);
@@ -1316,21 +1327,19 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.ok(beforeScopeConfirmation);
   assert.match(beforeScopeConfirmation, /record the proposed scope through `author-project` with `record-scope`/);
   assert.doesNotMatch(beforeScopeConfirmation, /baseline|draft-baseline/);
-  assert.match(beforeScopeConfirmation, /Write the session note with `Operation: intake` first, then record the gate as `awaiting_author` and refresh the navigation cache in one invocation through `set-pending` with `--operation intake`, `--digest`/);
+  assert.match(beforeScopeConfirmation, /Create the session note \(`Operation: intake`\), record the gate as `awaiting_author`, and refresh the navigation cache in one invocation through `set-pending` with `--operation intake`, `--session-note-stdin` \(or `--session-note-file <path> \[--cleanup-inputs\]`\), `--digest`/);
   assert.match(beforeScopeConfirmation, /Then stop for confirmation of the proposed scope/);
   assert.match(beforeScopeConfirmation, /Defer the intake-report template and all intake-report preparation, including the Report envelope, until after explicit scope confirmation/);
   assert.match(bothRoutes, /Confirm that exact unchanged record through `record-scope`/);
-  assert.match(bothRoutes, /Follow the Writing a report route and Intake procedure with the complete intake report template, and publish the intake report through `scaffold-report`/);
-  assert.match(bothRoutes, /Immediately record the published intake report \(including clean reports\) through `author-project` with `record-findings` \(`findings\.mjs record-findings`\) so its Audit runs row is registered in the tracker\./);
+  assert.match(bothRoutes, /Follow the Writing a report route and Intake procedure with the complete intake report template, and publish and ingest the intake report \(including clean reports\) in one locked invocation through `scaffold-report --record-findings` so its Audit runs row is registered in the tracker \(use `findings\.mjs record-findings` for multi-report batches or standalone ingestion\)\./);
   assert.ok(
-    bothRoutes.indexOf("publish the intake report through `scaffold-report`") <
-      bothRoutes.indexOf("findings.mjs record-findings") &&
-      bothRoutes.indexOf("findings.mjs record-findings") <
+    bothRoutes.indexOf("scaffold-report --record-findings") >= 0 &&
+      bothRoutes.indexOf("scaffold-report --record-findings") <
         bothRoutes.indexOf("persist the proposed `draft-baseline` artifact"),
-    "Both routes must record the published intake report via findings.mjs record-findings right after scaffold-report",
+    "Both routes must publish and ingest the intake report via scaffold-report --record-findings before persisting draft-baseline",
   );
   assert.match(bothRoutes, /persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation/);
-  assert.match(bothRoutes, /Write the session note with `Operation: draft-baseline` first, then record the baseline gate as `awaiting_author` and refresh the navigation cache in one invocation through `set-pending` with `--operation draft-baseline` and `--digest`/);
+  assert.match(bothRoutes, /Create the session note \(`Operation: draft-baseline`\), record the baseline gate as `awaiting_author`, and refresh the navigation cache in one invocation through `set-pending` with `--operation draft-baseline`, `--session-note-stdin` \(or `--session-note-file <path> \[--cleanup-inputs\]`\), and `--digest`/);
   assert.match(bothRoutes, /including the baseline path in `pending_action\.artifacts`/);
   assert.match(bothRoutes, /Then stop for baseline corrections and confirmation/);
   assert.match(draft, /\[Operation routing\]\(references\/stage-gates\.md#operation-routing\)/);
@@ -1488,8 +1497,8 @@ test("revise-draft baseline publication uses bounded existing approval and write
     "follow [Backup and creation commit]",
     "then [Complete write]",
     "Apply [Stale propagation]",
-    "Write the session note",
-    "record the resulting `awaiting_author` gate and refresh the navigation cache in one invocation",
+    "create the session note",
+    "record the resulting `awaiting_author` gate, and refresh the navigation cache in one invocation",
     "then stop for the author's explicit next operation",
   ]) {
     const index = publicationProcedure.indexOf(step);
@@ -1593,8 +1602,8 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     "Reconcile existing decisions",
     "[Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions)",
     "Load and apply [Current-draft revision convergence and reports](#current-draft-revision-convergence-and-reports) and [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence) on demand only when claiming current-draft revision convergence (not for ordinary operation reports).",
-    "Write the session note",
-    "record the resulting `awaiting_author` gate and refresh the navigation cache in one invocation",
+    "create the session note",
+    "record the resulting `awaiting_author` gate, and refresh the navigation cache in one invocation",
     "then stop for the author's explicit next operation",
   ]) {
     const index = bothRoutes.indexOf(step);
@@ -1757,7 +1766,7 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   assert.match(beforeScopeConfirmation, /defer manuscript-content reads and semantic intake fields until after explicit scope confirmation/);
   assert.match(beforeScopeConfirmation, /End the read-only phase with an author-visible progress message/);
   assert.match(beforeScopeConfirmation, /reports the actual inventory coverage, the proposed scope ID and its membership, reading order, and exclusions, and the pending `intake` operation with `awaiting_author` status/);
-  assert.match(beforeScopeConfirmation, /List every upcoming write in that message: `record-scope`, the session note, and `set-pending --digest`/);
+  assert.match(beforeScopeConfirmation, /List every upcoming write in that message: `record-scope` and `set-pending --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`, creating the session note, recording `pending_action`, and refreshing the navigation cache in one invocation\)/);
   assert.match(beforeScopeConfirmation, /Include it immediately before those write calls in the same response\./);
   assert.match(beforeScopeConfirmation, /It requires no author confirmation/);
   assert.match(beforeScopeConfirmation, /Sending this message is the completion condition for the read-only phase/);
@@ -2253,10 +2262,10 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(coverageIndex, /skip a separate preceding `validate\.mjs` call when running `check --full`/);
   assert.match(setPending, /set-pending\.mjs[^\n]*\[--digest\]/);
   assert.match(setPending, /Pass `--digest` to also refresh `PROJECT_STATE\.md`/);
-  assert.match(setPending, /write the session note \(`sessions\/<UTC>_<operation>\.md`\) first and then run `set-pending\.mjs \.\.\. --digest` once/);
-  assert.match(digestSection, /write the session note \(`sessions\/<UTC>_<operation>\.md`\) first and then run `set-pending\.mjs \.\.\. --digest` once/);
+  assert.match(setPending, /At a stopping point, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
+  assert.match(digestSection, /at a stopping point, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
   assert.match(digestSection, /Use standalone `project-digest\.mjs`/);
-  assert.match(pendingWrites, /write a short session note \(`sessions\/<UTC>_<operation>\.md`\) first.*and then run `author-project` `set-pending` with `--digest` once/s);
+  assert.match(pendingWrites, /then run `author-project` `set-pending --session-note-stdin --digest`[\s\S]*or `set-pending --session-note-file <file> \[--cleanup-inputs\] --digest` to create the timestamped session note \(`sessions\/<UTC>_<operation>\.md`\)/);
   assert.match(reportEnvelope, /auto-generates `<STAGE_UPPER>-<YYYYMMDDTHHMMSSZ>`/);
   assert.match(reportEnvelope, /"id": "DIAG-001"/);
   assert.match(reportEnvelope, /read the full `report-schema-v2\.json` \/ `finding-schema-v2\.json` files only when omitting `--preset` or diagnosing a schema validation error/);
@@ -2455,7 +2464,7 @@ test("revise-draft gates, reviewer dispatch prompt, and author-project operation
   assert.doesNotMatch(reviewerPrompt, /Skill tool|ReadFile|WriteFile|\bBash\b|\bGrep\b|\bGlob\b|Agent\(/i);
   assert.match(reviewerPrompt, /listed manuscript paths and pre-review per-ID drafts are your only inputs/i);
   assert.match(reviewerPrompt, /Never read toolkit skills, templates, validators, tests, or other project state/);
-  assert.match(reviewerPrompt, /Evaluate each `O-NNN` ID once in strict ascending ID order, finalizing each row without revisiting earlier IDs/);
+  assert.match(reviewerPrompt, /Decide each `O-NNN` once in ascending ID order and finalize immediately without second-guessing earlier IDs/);
   assert.match(reviewerPrompt, /Keep-by-default:/);
   assert.match(reviewerPrompt, /Faithful compression or ordinary semantic summary = `keep`/);
   assert.match(reviewerPrompt, /truth-value change, epistemic\/qualifier shift, agent\/patient swap, sequence inversion, missing supporting line/);
@@ -2467,12 +2476,16 @@ test("revise-draft gates, reviewer dispatch prompt, and author-project operation
   assert.match(reviewerPrompt, /Atomicity/);
   assert.match(reviewerPrompt, /Epistemic qualifiers/);
   assert.match(reviewerPrompt, /Sequence/);
-  assert.match(reviewerPrompt, /missing a line supporting any clause requires a citation-only `revise`/);
+  assert.match(reviewerPrompt, /Missing a line supporting any clause requires a citation-only `revise` \(full citation \+ brief rationale in cell 3; unchanged assertion in cell 5, no citation\)/);
   assert.match(reviewerPrompt, /Enclose verbatim manuscript quotations exclusively in `「…」`/);
+  assert.match(reviewerPrompt, /put path-and-line citation before its `「…」` quote \(bound to nearest preceding citation in same clause/);
+  assert.match(reviewerPrompt, /use backticks\/plain prose for non-verbatim or discussed words/);
   for (const disposition of ["`keep`", "`revise`", "`move to Inferred from the text`", "`move to Unknown or unwritten`"]) {
     assert.ok(reviewerPrompt.includes(disposition), `Reviewer prompt missing disposition: ${disposition}`);
   }
-  assert.match(reviewerPrompt, /Return only the Markdown review table rows/);
+  assert.match(reviewerPrompt, /Return only the Markdown review table data rows \(no header row and no `\| --- \|` separator row\)/);
+  assert.match(reviewerPrompt, /`\| O-001 \| — \| — \| keep \| — \|`/);
+  assert.match(reviewerPrompt, /``\| O-002 \| [^|]+ \| `manuscript\/1\.md:4-5` supports both\. \| revise \| [^|]+ \|``/);
 
   const firstScopeBothRoutes = draftGates.split("### Both routes\n")[1]?.split("\n## ")[0];
   const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
@@ -2619,6 +2632,70 @@ test("operations, state, revise-draft gates, and architecture docs stay synchron
     /placing `state-and-findings\.md`'s `Author approvals` in `baseline-pub-cont`/,
     /2-section `fiction-workshop\/SKILL\.md` extraction/,
     /and `Recording finding decisions`\./,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
+test("skills, operations, state, and architecture docs stay synchronized with M87 contracts", async () => {
+  const [draft, draftGates, project, operations, readOperations, state, architecture] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
+    readFile(path.join(root, "skills/author-project/references/read-operations.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
+    readFile(path.join(root, "docs/architecture.md"), "utf8"),
+  ]);
+
+  const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
+  const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+  const setPending = operations.split("## Set pending\n")[1]?.split("\n## ")[0];
+  const completeWrite = operations.split("## Complete write\n")[1]?.split("\n## ")[0];
+  const executionRecovery = operations.split("## Execution recovery and reconciliation\n")[1]?.split("\n## ")[0];
+  const digestSection = readOperations.split("### Digest\n")[1];
+  const pendingWrites = state.split("## Pending actions and session writes\n")[1]?.split("\n## ")[0];
+
+  assert.ok(sourceFidelity);
+  assert.ok(bothPublicationRoutes);
+  assert.ok(bothDiagnosticsRoutes);
+  assert.ok(setPending);
+  assert.ok(completeWrite);
+  assert.ok(executionRecovery);
+  assert.ok(digestSection);
+  assert.ok(pendingWrites);
+
+  assert.match(sourceFidelity, /complete corrected path-and-line citation plus a brief rationale in the third cell/);
+  assert.match(sourceFidelity, /preserving the reviewer's cell 3 rationale \(never strip it down to a bare path-and-line citation\)/);
+  assert.match(bothPublicationRoutes, /already validates confirmed current-scope currency, proposal Scope ID and Input versions, and destination `action` and `input_sha256`, so do not run a redundant `intake-inventory\.mjs` or separate hash check beforehand/);
+  assert.match(bothDiagnosticsRoutes, /publish and ingest a single report \(including clean reports\) in one locked invocation through \[Scaffold report\][^\n]*with `--record-findings`/);
+  assert.match(bothDiagnosticsRoutes, /or publish each report and record a multi-report batch together through `findings\.mjs record-findings`/);
+
+  assert.doesNotMatch(draft, /Write the session note with `Operation: intake` first/);
+  assert.doesNotMatch(draftGates, /Write the session note with `Operation: draft-baseline` first|Write the session note under \[Pending actions and session writes\][^\n]*first/);
+
+  assert.match(setPending, /Each `--artifact` must also reference a persistent project file outside `\.author-toolkit\/\.tmp\/` \(keep temporary staging paths in `--reason`; the CLI rejects `\.author-toolkit\/\.tmp\/` paths\)\./);
+  assert.match(completeWrite, /`complete-write` already verifies each published file's output SHA-256 on write, so no separate post-write `shasum` probe is needed\./);
+  assert.match(completeWrite, /For interruption recovery, historical execution receipts, or legacy reconciliation, see \[Execution recovery and reconciliation\]\(#execution-recovery-and-reconciliation\)\./);
+  assert.doesNotMatch(completeWrite, /writes\.mjs record-execution|writes\.mjs reconcile-executions/);
+  assert.match(executionRecovery, /writes\.mjs record-execution/);
+  assert.match(executionRecovery, /writes\.mjs reconcile-executions/);
+  assert.match(project, /\| `record-execution`, `reconcile-executions` \|[^\n]*#execution-recovery-and-reconciliation/);
+  assert.doesNotMatch(project, /\| `record-execution`, `reconcile-executions` \|[^\n]*#complete-write/);
+
+  assert.match(digestSection, /set-pending\.mjs \.\.\. --session-note-stdin --digest/);
+  assert.match(pendingWrites, /set-pending --session-note-stdin --digest/);
+
+  for (const token of [
+    /rejects ephemeral `\.author-toolkit\/\.tmp` and `\.author-toolkit\/\.tmp\/\.\.\.` paths/,
+    /clause-bounded quotations separated by `;`, `；`, or `。`/,
+    /requires data-rows-only output \(no Markdown header row and no `\| --- \|` separator row\)/,
+    /stopping points default to single-invocation `set-pending\.mjs --session-note-stdin --digest`/,
+    /default single-report publish\+ingest path/,
+    /do not run a redundant `intake-inventory\.mjs` or separate hash check beforehand/,
+    /no separate post-write `shasum` probe is needed/,
+    /sibling `Execution recovery and reconciliation` section for `record-execution`\/`reconcile-executions` split out of `Complete write`/,
   ]) {
     assert.match(architecture, token, `docs/architecture.md missing ${token}`);
   }
