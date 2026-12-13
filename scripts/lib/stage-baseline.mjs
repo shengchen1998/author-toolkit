@@ -3,7 +3,7 @@ import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs
 import path from "node:path";
 
 import { allocateApprovalIds } from "./approval-records.mjs";
-import { validateDraftBaselineWithProject } from "./draft-baseline.mjs";
+import { isPlaceholderHistoryLine, validateDraftBaselineWithProject } from "./draft-baseline.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { projectRootFromManifest, validateScopeCurrency } from "./project-files.mjs";
 import { validateRelativePath } from "./schemas.mjs";
@@ -255,18 +255,32 @@ function transformBaselineMarkdown(proposalMarkdown, { scopeId, scopeFiles, appr
   const historyEnd = nextHeadingIndex === -1 ? nextLines.length : nextHeadingIndex;
   const sectionLines = nextLines.slice(historyStart + 1, historyEnd);
 
+  const filteredLines = sectionLines.filter(
+    (line) => line.trim().length === 0 || !isPlaceholderHistoryLine(line),
+  );
+  const firstNonEmpty = filteredLines.findIndex((line) => line.trim().length > 0);
   let lastNonEmpty = -1;
-  for (let index = sectionLines.length - 1; index >= 0; index -= 1) {
-    if (sectionLines[index].trim().length > 0) {
+  for (let index = filteredLines.length - 1; index >= 0; index -= 1) {
+    if (filteredLines[index].trim().length > 0) {
       lastNonEmpty = index;
       break;
     }
   }
 
   const entryLine = `- ${updatedAt} (${approvalId}): ${confirmation}`;
-  const replacementSection = lastNonEmpty === -1
-    ? ["", entryLine]
-    : [...sectionLines.slice(0, lastNonEmpty + 1), entryLine];
+  let replacementSection;
+  if (firstNonEmpty === -1) {
+    replacementSection = ["", entryLine];
+  } else {
+    const retained = [];
+    for (const line of filteredLines.slice(firstNonEmpty, lastNonEmpty + 1)) {
+      if (line.trim().length === 0 && retained.at(-1)?.trim().length === 0) continue;
+      retained.push(line);
+    }
+    replacementSection = firstNonEmpty > 0
+      ? ["", ...retained, entryLine]
+      : [...retained, entryLine];
+  }
   if (nextHeadingIndex !== -1) replacementSection.push("");
 
   nextLines.splice(historyStart + 1, historyEnd - (historyStart + 1), ...replacementSection);

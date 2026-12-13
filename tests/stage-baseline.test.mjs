@@ -1156,3 +1156,102 @@ test("stage-baseline refuses to overwrite --proposal when default staged outputs
     });
   }
 });
+
+test("stage-baseline strips Chinese and English placeholder history lines while preserving substantive prior history", async (t) => {
+  await t.test("strips single Chinese placeholder bullet", async (t) => {
+    const project = await fixture(t, {
+      historyBody: "- 尚无作者确认或修订记录。",
+    });
+    const result = await stageBaseline({
+      manifest: project.manifestPath,
+      proposal: proposalRel,
+      confirmation: "作者确认当前基线，无内容差异。",
+      updatedAt: timestamp,
+    });
+    const staged = await readFile(path.join(project.projectRoot, result.content_file), "utf8");
+    assert.doesNotMatch(staged, /尚无作者确认或修订记录/);
+    assert.match(
+      staged,
+      new RegExp(`## Author confirmation and revision history\\n\\n- ${timestamp} \\(EDIT-001\\): 作者确认当前基线，无内容差异。\\n$`),
+    );
+    const checked = await validateDraftBaselineWithProject(staged, project.projectRoot);
+    assert.equal(checked.valid, true, JSON.stringify(checked.errors));
+    assert.deepEqual(checked.warnings, []);
+  });
+
+  await t.test("strips multiple English and Chinese placeholder lines with trailing section and CRLF", async (t) => {
+    const project = await fixture(t, {
+      historyBody: [
+        "- 暂无作者确认或修订记录。",
+        "",
+        "- Pending author confirmation.",
+        "- No author confirmation or revision history yet.",
+      ].join("\r\n"),
+      trailingSection: "## Notes\r\n\r\nKeep trailing section.",
+      eol: "\r\n",
+    });
+    const result = await stageBaseline({
+      manifest: project.manifestPath,
+      proposal: proposalRel,
+      confirmation: "Author confirmed baseline.",
+      updatedAt: timestamp,
+    });
+    const staged = await readFile(path.join(project.projectRoot, result.content_file), "utf8");
+    assert.doesNotMatch(staged, /暂无作者确认|Pending author confirmation|No author confirmation/);
+    assert.ok(
+      staged.includes(
+        [
+          "## Author confirmation and revision history",
+          "",
+          `- ${timestamp} (EDIT-001): Author confirmed baseline.`,
+          "",
+          "## Notes",
+        ].join("\r\n"),
+      ),
+      staged,
+    );
+    const checked = await validateDraftBaselineWithProject(staged, project.projectRoot);
+    assert.equal(checked.valid, true, JSON.stringify(checked.errors));
+    assert.deepEqual(checked.warnings, []);
+  });
+
+  await t.test("strips interspersed placeholders while preserving substantive prior confirmation history", async (t) => {
+    const project = await fixture(t, {
+      historyBody: [
+        "- 尚无作者确认或修订记录。",
+        "",
+        "- 2026-11-01T00:00:00Z (EDIT-001): Prior baseline confirmation.",
+        "- Pending author confirmation.",
+        "- 2026-11-15T00:00:00Z (EDIT-002): 作者已确认修订后的基线，暂无需修订。",
+        "",
+        "- 待作者确认。",
+      ].join("\n"),
+      trailingSection: "## Notes\n\nRetain notes.",
+    });
+    const result = await stageBaseline({
+      manifest: project.manifestPath,
+      proposal: proposalRel,
+      confirmation: "Confirmed updated baseline.",
+      updatedAt: timestamp,
+    });
+    const staged = await readFile(path.join(project.projectRoot, result.content_file), "utf8");
+    assert.doesNotMatch(staged, /尚无作者确认或修订记录|Pending author confirmation|待作者确认/);
+    assert.ok(
+      staged.includes(
+        [
+          "## Author confirmation and revision history",
+          "",
+          "- 2026-11-01T00:00:00Z (EDIT-001): Prior baseline confirmation.",
+          "- 2026-11-15T00:00:00Z (EDIT-002): 作者已确认修订后的基线，暂无需修订。",
+          `- ${timestamp} (EDIT-001): Confirmed updated baseline.`,
+          "",
+          "## Notes",
+        ].join("\n"),
+      ),
+      staged,
+    );
+    const checked = await validateDraftBaselineWithProject(staged, project.projectRoot);
+    assert.equal(checked.valid, true, JSON.stringify(checked.errors));
+    assert.deepEqual(checked.warnings, []);
+  });
+});

@@ -5,6 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { isPlaceholderHistoryLine } from "../scripts/lib/draft-baseline.mjs";
 import { validateDraftBaseline, validateDraftBaselineWithProject } from "../scripts/lib/index.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
@@ -1229,4 +1230,162 @@ test("project-aware draft baseline validation avoids cross-clause quotation misb
     assert.equal(result.errors.length, 1, `${support}: ${result.errors.map((error) => error.message).join("\n")}`);
     assert.match(result.errors[0].message, expected, support);
   }
+});
+
+test("isPlaceholderHistoryLine classifies English and Chinese placeholders without misclassifying substantive entries", () => {
+  const placeholders = [
+    "",
+    "   ",
+    "-",
+    "- -",
+    "—",
+    "- —",
+    "None",
+    "None.",
+    "None yet.",
+    "none recorded",
+    "None recorded yet.",
+    "- None recorded.",
+    "* none.",
+    "- _None recorded._",
+    "N/A",
+    "- n/a.",
+    "- TBD",
+    "- No author confirmation.",
+    "- No author confirmation yet.",
+    "- No author confirmation recorded yet.",
+    "- No author confirmation or revision history.",
+    "- No author confirmation or revision history yet.",
+    "- No author confirmation or revision records.",
+    "- No confirmation or revision history recorded.",
+    "- No revision history yet.",
+    "- No history recorded.",
+    "- Pending author confirmation.",
+    "- (Pending author confirmation.)",
+    "- *Awaiting author confirmation.*",
+    "- Waiting for author confirmation.",
+    "- To be confirmed by the author.",
+    "- Not yet confirmed.",
+    "- Not confirmed yet.",
+    "- Unconfirmed.",
+    "无。",
+    "- 暂无。",
+    "- 暂无记录。",
+    "- 尚无记录。",
+    "- 尚无作者确认或修订记录。",
+    "- 暂无作者确认或修订记录。",
+    "- 暂无作者确认记录。",
+    "- 暂无作者确认。",
+    "- 无作者确认或修订记录。",
+    "- 目前尚无作者确认或修订记录。",
+    "- 当前暂无作者确认记录。",
+    "- （尚无作者确认或修订记录。）",
+    "- 待作者确认。",
+    "- 等待作者确认",
+    "- （待作者确认）",
+    "- 待确认。",
+    "- 尚未经作者确认。",
+    "- 尚未作者确认。",
+    "- 暂未确认。",
+    "- 未确认。",
+  ];
+  for (const line of placeholders) {
+    assert.equal(isPlaceholderHistoryLine(line), true, `expected placeholder: ${JSON.stringify(line)}`);
+  }
+
+  const substantive = [
+    "- 2026-12-12T00:00:00Z (EDIT-001): Author confirmed baseline for scope-example-revision with no content differences.",
+    "- 2026-11-01T00:00:00Z (EDIT-001): Prior baseline confirmation.",
+    "- 2026-12-12T17:13:14Z (EDIT-001): 作者确认基线，无内容差异。",
+    "- 2026-12-12T17:13:14Z (EDIT-002): 作者已确认当前基线，暂无需修订。",
+    "- 2026-12-12 (EDIT-001): No revisions requested; author confirmed.",
+    "- 2026-12-12 (EDIT-001): Author confirmed baseline (pending chapter 2).",
+    "- Author confirmed the baseline on 2026-12-12.",
+    "- 作者于 2026-12-12 确认当前基线。",
+    "- 待作者确认后已于 2026-12-12 补充确认。",
+    "- EDIT-001: Confirmed.",
+  ];
+  for (const line of substantive) {
+    assert.equal(isPlaceholderHistoryLine(line), false, `expected substantive: ${JSON.stringify(line)}`);
+  }
+});
+
+test("draft baseline validation warns on placeholder history lines when proposed and still rejects them when confirmed", async (t) => {
+  const { directory, project } = await copyProject(t);
+
+  for (const placeholder of [
+    "- 尚无作者确认或修订记录。",
+    "- 暂无作者确认记录。",
+    "- 待作者确认。",
+    "- No author confirmation or revision history yet.",
+    "- Pending author confirmation.",
+  ]) {
+    const proposed = headedFixture({
+      status: "proposed",
+      history: placeholder,
+    });
+    const structural = validateDraftBaseline(proposed);
+    assert.equal(structural.valid, true, `${placeholder}: ${messages(proposed)}`);
+    assert.deepEqual(structural.errors, [], placeholder);
+    assert.equal(structural.warnings.length, 1, placeholder);
+    assert.equal(structural.warnings[0].instancePath, "/Author confirmation and revision history");
+    assert.equal(structural.warnings[0].keyword, "draft-baseline-warning");
+    assert.match(structural.warnings[0].message, /1 placeholder line\(s\)/);
+
+    const projectResult = await validateDraftBaselineWithProject(proposed, project);
+    assert.equal(projectResult.valid, true, projectResult.errors.map((error) => error.message).join("\n"));
+    assert.deepEqual(projectResult.warnings, structural.warnings, placeholder);
+
+    const confirmed = headedFixture({
+      status: "confirmed",
+      history: placeholder,
+    });
+    assert.equal(validateDraftBaseline(confirmed).valid, false, `confirmed should reject ${placeholder}`);
+    assert.match(messages(confirmed), /at least one substantive entry in ## Author confirmation and revision history/);
+  }
+
+  const multiplePlaceholders = headedFixture({
+    status: "proposed",
+    history: "- 尚无作者确认或修订记录。\n- Pending author confirmation.",
+  });
+  const multiResult = validateDraftBaseline(multiplePlaceholders);
+  assert.equal(multiResult.valid, true, messages(multiplePlaceholders));
+  assert.equal(multiResult.warnings.length, 1);
+  assert.match(multiResult.warnings[0].message, /2 placeholder line\(s\)/);
+
+  const mixedProposed = headedFixture({
+    status: "proposed",
+    history: "- 2026-11-01T00:00:00Z (EDIT-001): Prior baseline confirmation.\n- 暂无作者确认记录。",
+  });
+  const mixedResult = validateDraftBaseline(mixedProposed);
+  assert.equal(mixedResult.valid, true, messages(mixedProposed));
+  assert.equal(mixedResult.warnings.length, 1);
+  assert.equal(mixedResult.warnings[0].keyword, "draft-baseline-warning");
+
+  const emptyProposed = headedFixture({
+    status: "proposed",
+    history: "",
+  });
+  assert.equal(validateDraftBaseline(emptyProposed).valid, true);
+  assert.deepEqual(validateDraftBaseline(emptyProposed).warnings, []);
+
+  const substantiveProposed = headedFixture({
+    status: "proposed",
+    history: "- 2026-11-01T00:00:00Z (EDIT-001): Prior baseline confirmation.",
+  });
+  assert.equal(validateDraftBaseline(substantiveProposed).valid, true);
+  assert.deepEqual(validateDraftBaseline(substantiveProposed).warnings, []);
+
+  const warnedFile = path.join(project, "proposed-placeholder-baseline.md");
+  await writeFile(warnedFile, headedFixture({
+    status: "proposed",
+    history: "- 尚无作者确认或修订记录。",
+  }), "utf8");
+  const cliResult = runValidator(["--project-root", project, "--draft-baseline", "proposed-placeholder-baseline.md"], directory);
+  assert.equal(cliResult.status, 0, cliResult.stderr);
+  assert.equal(cliResult.stderr, "");
+  assert.match(
+    cliResult.stdout,
+    /  warning: \/Author confirmation and revision history proposed draft baseline contains 1 placeholder line\(s\)/,
+  );
 });
