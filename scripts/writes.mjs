@@ -94,6 +94,11 @@ ID, transforms and validates the confirmed baseline Markdown, and atomically
 writes only the staged confirmed content and a reusable publication batch JSON
 strictly inside <project-root>/.author-toolkit/.tmp/ for subsequent
 record-approval, record-backup, and complete-write --verify --cleanup-inputs.
+Omitting --approval-id allocates the next unused EDIT-NNN ID and omitting
+--updated-at uses the current UTC timestamp. stage-baseline automatically
+formats the appended history entry as
+"- <updated_at> (<approval_id>): <confirmation>", so do not repeat the
+timestamp or approval ID in --confirmation.
 Each backup batch file entry requires path, action, and
 input_sha256, and may also include optional publication fields (content,
 content_file, output_sha256) so one publication batch JSON can be reused for
