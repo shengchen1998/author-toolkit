@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { recordScope, validateManifest } from "./lib/index.mjs";
 
 function argumentError(message) {
@@ -73,7 +74,7 @@ function options(args) {
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const selection = options(args);

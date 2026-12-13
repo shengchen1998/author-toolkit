@@ -2,6 +2,7 @@
 
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { generateProjectDigest } from "./lib/digest.mjs";
 import { setPendingAction } from "./lib/pending-artifacts.mjs";
 import { cleanupTemporaryInputs } from "./lib/tmp-cleanup.mjs";
@@ -21,6 +22,8 @@ function usage() {
     [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
     [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin] [--digest]
 
+pending_action has no completed status; completed-operation stopping points
+stay on the current --operation with --status awaiting_author.
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
 and linked from the manifest. Existing legacy manifests are not migrated.
@@ -103,7 +106,7 @@ function options(args) {
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const selection = options(args);

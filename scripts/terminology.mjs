@@ -3,6 +3,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { resolveSetupRoot } from "./lib/setup-payload.mjs";
 import { TERMINOLOGY_PRESETS, readTerminology } from "./lib/terminology.mjs";
 
@@ -71,7 +72,7 @@ function options(args) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
     return;
   }

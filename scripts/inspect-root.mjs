@@ -3,6 +3,8 @@
 import { lstat, open, readdir } from "node:fs/promises";
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
+
 const candidateLimit = 12;
 const languageSampleLimit = 300;
 const languageSampleByteLimit = 4 * languageSampleLimit;
@@ -246,7 +248,7 @@ function outputText(result) {
 
 const args = process.argv.slice(2);
 try {
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const selection = options(args);

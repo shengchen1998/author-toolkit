@@ -2,6 +2,7 @@
 
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { initializeExistingProject } from "./lib/index.mjs";
 import { concise } from "./lib/read-projection.mjs";
 
@@ -69,7 +70,7 @@ function outputText(result) {
 
 const args = process.argv.slice(2);
 try {
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const selection = options(args);
