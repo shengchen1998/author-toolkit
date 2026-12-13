@@ -25,6 +25,12 @@ to be installed. This command writes nothing and reports only a summary and
 failures.`);
 }
 
+function payloadDigestLabel(digest) {
+  return typeof digest === "string" && /^[a-f\d]{8,}$/i.test(digest)
+    ? `digest ${digest.slice(0, 8)}`
+    : "digest unavailable";
+}
+
 function outputFailures(label, failures) {
   console.log(`${label}: ${failures.length}`);
   for (const failure of failures) console.log(`- ${failure.path}: ${failure.reason}`);
@@ -61,9 +67,10 @@ try {
     if (selection.json) {
       console.log(JSON.stringify(result, null, 2));
     } else {
+      const digest = payloadDigestLabel(result.payload_digest);
       const project = result.project.checked ? "; project entry files included" : "";
       console.log(
-        `Setup payload: ${result.files} files (${result.references} references, ${result.clis} CLIs)${project}`,
+        `Setup payload: ${result.files} files (${result.references} references, ${result.clis} CLIs); ${digest}${project}`,
       );
       outputFailures("Payload failures", result.payload_failures);
       for (const sibling of result.siblings) {

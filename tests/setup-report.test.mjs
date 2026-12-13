@@ -121,6 +121,20 @@ test("setup report captures and renders a new project without resubmitting JSON"
   for (const heading of ["Installation payload", "Project entry files", "Manuscript scope", "Execution evidence"]) {
     assert.match(report, new RegExp(`## ${heading}\n`));
   }
+  assert.match(doctor.payload_digest, /^[a-f\d]{64}$/);
+  assert.match(check.payload.payload_digest, /^[a-f\d]{64}$/);
+  assert.match(
+    report,
+    new RegExp(
+      `- Initial doctor payload: ${doctor.files} files \\(${doctor.references} references, ${doctor.clis} CLIs\\); digest ${doctor.payload_digest.slice(0, 8)}; payload failures: 0`,
+    ),
+  );
+  assert.match(
+    report,
+    new RegExp(
+      `- Final diagnostic-check payload: ${check.payload.files} files \\(${check.payload.references} references, ${check.payload.clis} CLIs\\); digest ${check.payload.payload_digest.slice(0, 8)}; payload failures: 0`,
+    ),
+  );
   assert.match(report, /Installation: passed\n- Project state: passed\n- Strategy gate: not requested/);
   assert.match(report, /Setup readiness: ready/);
   assert.match(report, /Language: zh-CN/);
@@ -315,4 +329,39 @@ test("setup report validates arguments, preserves child argument errors, and bou
   assert.equal(unsafe.status, 1);
   assert.match(unsafe.stderr, /requires a store created by setup-report begin/);
   assert.equal(JSON.parse(await readFile(ordinary, "utf8")).report_id, "ordinary");
+});
+
+test("setup report renders digest unavailable when payload_digest is null or missing", async (t) => {
+  const { projectRoot } = await fixture(t);
+  const reportStore = begin(projectRoot);
+  const doctor = captureDoctor(reportStore);
+  capture(reportStore, "scaffold", [
+    "--project-root",
+    projectRoot,
+    "--language",
+    "en",
+    "--created-at",
+    timestamp,
+  ]);
+  const check = captureEntriesAndCheck(reportStore, projectRoot);
+
+  const store = JSON.parse(await readFile(reportStore, "utf8"));
+  store.results.doctor.payload_digest = null;
+  delete store.results.check.payload.payload_digest;
+  await writeFile(reportStore, `${JSON.stringify(store, null, 2)}\n`);
+
+  const report = render(reportStore);
+  assert.match(
+    report,
+    new RegExp(
+      `- Initial doctor payload: ${doctor.files} files \\(${doctor.references} references, ${doctor.clis} CLIs\\); digest unavailable; payload failures: 0`,
+    ),
+  );
+  assert.match(
+    report,
+    new RegExp(
+      `- Final diagnostic-check payload: ${check.payload.files} files \\(${check.payload.references} references, ${check.payload.clis} CLIs\\); digest unavailable; payload failures: 0`,
+    ),
+  );
+  await assert.rejects(readFile(reportStore, "utf8"), { code: "ENOENT" });
 });
