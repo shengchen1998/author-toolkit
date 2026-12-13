@@ -47,11 +47,12 @@ const UNKNOWN_HEADINGS = [
 const OBSERVED_SUBSECTIONS = [
   "Premise and current conflict",
   "Principal characters and current choices",
-  "Current arc trends",
+  "Stated feelings and observed shifts",
   "World facts and timeline constraints",
   "Chapter order and manuscript events",
 ];
 const LEGACY_OBSERVED_SUBSECTIONS = new Map([
+  ["Stated feelings and observed shifts", "Current arc trends"],
   ["Chapter order and manuscript events", "Chapter order and current turning points"],
 ]);
 
@@ -110,12 +111,12 @@ function table(lines, heading, headings, errors, aliases = []) {
   return rows;
 }
 
-function registerLocation(locations, id, heading, index, errors, duplicateHint = "", assertion = null) {
+function registerLocation(locations, id, heading, index, errors, duplicateHint = "", assertion = null, extra = {}) {
   if (locations.has(id)) {
     errors.push(baselineError(`/${heading}/${index}/id`, `duplicate final assertion ID: ${id}${duplicateHint}`));
     return;
   }
-  locations.set(id, { heading, index, assertion });
+  locations.set(id, { heading, index, assertion, ...extra });
 }
 
 function observedSubsections(lines, errors) {
@@ -158,6 +159,8 @@ function observedIds(lines, locations, errors) {
       ));
       continue;
     }
+    const text = match[2];
+    const citations = lineCitations(text);
     registerLocation(
       locations,
       match[1],
@@ -165,7 +168,11 @@ function observedIds(lines, locations, errors) {
       index,
       errors,
       "",
-      assertionBeforeCitation(match[2]),
+      assertionBeforeCitation(text, citations),
+      {
+        normalizedText: normalizedAssertionText(text),
+        hasCitations: citations.length > 0,
+      },
     );
   }
 }
@@ -336,6 +343,7 @@ export function validateDraftBaseline(markdown) {
     const disposition = cleanTrackerCell(cells[3]);
     const result = cleanTrackerCell(cells[4]);
     const normalizedResult = normalizedAssertionText(cells[4]);
+    const resultHasCitations = lineCitations(cells[4]).length > 0;
     const assertion = cleanTrackerCell(cells[1]);
     const support = cleanTrackerCell(cells[2]);
     const compactKeep = disposition === "keep" && assertion === "—" && support === "—";
@@ -357,7 +365,7 @@ export function validateDraftBaseline(markdown) {
         `revise row for ${id} cites only bare path-and-line citation(s) without explanatory rationale or verbatim quotation`,
       ));
     }
-    reviewed.set(id, { disposition, result, normalizedResult, index });
+    reviewed.set(id, { disposition, result, normalizedResult, resultHasCitations, index });
   }
 
   for (const id of locations.keys()) {
@@ -385,15 +393,18 @@ export function validateDraftBaseline(markdown) {
     if (
       review.disposition === "revise" &&
       location.heading === OBSERVED &&
-      typeof location.assertion === "string" &&
       review.result &&
-      review.result !== "—" &&
-      review.normalizedResult !== location.assertion
+      review.result !== "—"
     ) {
-      errors.push(baselineError(
-        `/${REVIEW}/${review.index}/result`,
-        `revise resulting statement does not match the final Observed assertion; expected=${JSON.stringify(location.assertion)} actual=${JSON.stringify(review.normalizedResult)}${whitespaceOnlyDifferenceHint(location.assertion, review.normalizedResult)}`,
-      ));
+      const expectedAssertion = typeof location.assertion === "string"
+        ? location.assertion
+        : (location.hasCitations && review.resultHasCitations ? location.normalizedText : null);
+      if (typeof expectedAssertion === "string" && review.normalizedResult !== expectedAssertion) {
+        errors.push(baselineError(
+          `/${REVIEW}/${review.index}/result`,
+          `revise resulting statement does not match the final Observed assertion; expected=${JSON.stringify(expectedAssertion)} actual=${JSON.stringify(review.normalizedResult)}${whitespaceOnlyDifferenceHint(expectedAssertion, review.normalizedResult)}`,
+        ));
+      }
     }
   }
   const summary = {
@@ -521,14 +532,33 @@ function hasOnlyCitationSupport(text, citations) {
   return CITATION_SUPPORT_ONLY.test(suffix);
 }
 
-function assertionBeforeCitation(text) {
-  const citations = lineCitations(text);
+function assertionBeforeCitation(text, citations = lineCitations(text)) {
   if (citations.length === 0 || !hasOnlyCitationSupport(text, citations)) return null;
   let assertion = text.slice(0, citations[0].start).trimEnd();
   if (["(", "（", "["].includes(assertion.at(-1))) {
     assertion = assertion.slice(0, -1).trimEnd();
   }
   return normalizedAssertionText(assertion);
+}
+
+function nonBracketQuotations(line) {
+  let stripped = line;
+  for (const match of line.matchAll(/「([^」]*)」/g)) {
+    stripped = blankRange(stripped, match.index, match.index + match[0].length);
+  }
+  for (const match of stripped.matchAll(/`([^`\r\n]+)`/g)) {
+    stripped = blankRange(stripped, match.index, match.index + match[0].length);
+  }
+  const quotations = [];
+  for (const pattern of [/"([^"\r\n]+)"/g, /“([^”\r\n]+)”/g]) {
+    for (const match of stripped.matchAll(pattern)) {
+      const trimmed = match[1].trim();
+      if (Array.from(trimmed).length < 2) continue;
+      quotations.push({ text: trimmed, index: match.index });
+    }
+  }
+  quotations.sort((left, right) => left.index - right.index);
+  return quotations;
 }
 
 function citedRanges(selection) {
@@ -581,15 +611,23 @@ function quotationMatches(source, quotation) {
 function citationTargets(lines) {
   const targets = [];
   const observed = locatedSection(lines, OBSERVED, []);
-  for (const { index } of observedRows(observed.lines)) {
+  for (const { index, match } of observedRows(observed.lines)) {
     const lineIndex = observed.start + index;
-    targets.push({ lineIndex, segments: [lines[lineIndex]] });
+    targets.push({
+      lineIndex,
+      segments: [lines[lineIndex]],
+      observedIndex: match ? index : null,
+    });
   }
 
   const addTableRows = (heading, headings, aliases = []) => {
     const located = locatedSection(lines, heading, []);
     for (const { cells, lineIndex } of table(located.lines, heading, headings, [], aliases)) {
-      targets.push({ lineIndex: located.start + lineIndex, segments: cells });
+      targets.push({
+        lineIndex: located.start + lineIndex,
+        segments: cells,
+        observedIndex: null,
+      });
     }
   };
   addTableRows(INFERRED, INFERRED_HEADINGS, [["Source ID", ...INFERRED_HEADINGS.slice(1)]]);
@@ -601,15 +639,22 @@ function citationTargets(lines) {
 async function validateProjectCitations(markdown, projectRoot) {
   const manifest = JSON.parse(await readFile(path.join(projectRoot, ".author-toolkit", "project.json"), "utf8"));
   if (!validateManifest(manifest).valid) {
-    return [baselineError("/project", "project-aware citation validation requires a valid v3.1 project manifest")];
+    return {
+      errors: [baselineError("/project", "project-aware citation validation requires a valid v3.1 project manifest")],
+      warnings: [],
+    };
   }
   if (manifest.current_scope?.status !== "confirmed") {
-    return [baselineError("/current_scope", "project-aware citation validation requires a confirmed current scope")];
+    return {
+      errors: [baselineError("/current_scope", "project-aware citation validation requires a confirmed current scope")],
+      warnings: [],
+    };
   }
 
   const scopePaths = new Set(manifest.current_scope.files.map((file) => file.path));
   const sources = new Map();
   const errors = [];
+  const warnings = [];
   let citationIndex = 0;
   const lines = markdown.split(/\r?\n/);
   const header = headerMetadata(lines);
@@ -625,7 +670,8 @@ async function validateProjectCitations(markdown, projectRoot) {
       `confirmed draft baseline Scope ID ${header.scopeId[0]} does not match current_scope.scope_id ${manifest.current_scope.scope_id}`,
     ));
   }
-  for (const { lineIndex, segments } of citationTargets(lines)) {
+  for (const { lineIndex, segments, observedIndex } of citationTargets(lines)) {
+    const observedSources = observedIndex !== null ? [] : null;
     for (const segment of segments) {
       for (const citation of lineCitations(segment)) {
         const instancePath = `/citations/${citationIndex}`;
@@ -654,6 +700,7 @@ async function validateProjectCitations(markdown, projectRoot) {
           continue;
         }
         const source = selectedSource(sourceLines, ranges);
+        if (observedSources) observedSources.push(source);
         for (const [quotationIndex, quotation] of citation.quotations.entries()) {
           if (!quotationMatches(source, quotation.text)) {
             errors.push(baselineError(instancePath, `baseline line ${lineIndex + 1}: direct quotation ${quotationIndex + 1} does not match ${location} verbatim or as ordered ellipsis fragments`));
@@ -661,17 +708,29 @@ async function validateProjectCitations(markdown, projectRoot) {
         }
       }
     }
+    if (observedSources && observedSources.length > 0) {
+      const citedUnion = observedSources.join("\n");
+      const seen = new Set();
+      for (const { text } of nonBracketQuotations(segments[0])) {
+        if (seen.has(text) || !citedUnion.includes(text)) continue;
+        seen.add(text);
+        warnings.push(baselineWarning(
+          `/${OBSERVED}/${observedIndex}`,
+          `baseline line ${lineIndex + 1}: Observed assertion quotes ${JSON.stringify(text)} verbatim from cited manuscript line(s); use a preceding path:line citation with 「…」 for verbatim quotations, or backticks/plain prose for non-verbatim discussion`,
+        ));
+      }
+    }
   }
-  return errors;
+  return { errors, warnings };
 }
 
 export async function validateDraftBaselineWithProject(markdown, projectRoot) {
   const structural = validateDraftBaseline(markdown);
-  const citationErrors = await validateProjectCitations(markdown, projectRoot);
+  const { errors: citationErrors, warnings: citationWarnings } = await validateProjectCitations(markdown, projectRoot);
   return {
     valid: structural.valid && citationErrors.length === 0,
     errors: [...structural.errors, ...citationErrors],
-    warnings: structural.warnings,
+    warnings: [...structural.warnings, ...citationWarnings],
     summary: structural.summary,
   };
 }

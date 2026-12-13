@@ -15,12 +15,14 @@ const INFERRED_HEADINGS = "| Moved assertion ID | Interpretation | Evidence path
 const UNKNOWN_HEADINGS = "| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |\n|---|---|---|---|";
 const REVIEW_HEADINGS = "| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |\n|---|---|---|---|---|";
 const LEGACY_VALIDATOR_AUTHORING = "Run the installed draft-baseline validator with `--project-root` after applying the review and before presentation. It checks the required `Observed in the text` subsections, final ID coverage, review rows, revision and move details, dispositions, and recorded locations. For an explicit machine-checked citation, use a portable manuscript path with 1-based lines, comma-separated lines, or an inclusive range, such as `manuscript/1.md:3`, `manuscript/1.md:3,5`, or `manuscript/1.md:23-31`; backticks around the path and lines are optional. Any `「…」` direct quotations later on the same baseline line apply to the nearest preceding path-and-line citation. Without an ellipsis, each quotation must be verbatim within the union of the cited lines; `…` or `...` separates nonempty fragments that must match in order. No other whitespace, punctuation, or missing-character normalization occurs. A path and lines without a quotation remain valid. For a `revise` row, the validator makes this comparison only when a parsed citation and all following citation-support syntax identify the assertion boundary, applying the same cell cleanup to both sides. A free-form citation, text after a parsed citation, or another uncertain boundary skips the comparison and remains subject to semantic review. The validator does not establish assertion atomicity, support from free-form citations or paraphrases, or the semantic categories above; those remain semantic review requirements.";
+const FEELINGS_SHIFTS_SUBSECTION = "Stated feelings and observed shifts";
+const LEGACY_FEELINGS_SHIFTS_SUBSECTION = "Current arc trends";
 const CHAPTER_ORDER_SUBSECTION = "Chapter order and manuscript events";
 const LEGACY_CHAPTER_ORDER_SUBSECTION = "Chapter order and current turning points";
 const OBSERVED_SUBSECTIONS = [
   "Premise and current conflict",
   "Principal characters and current choices",
-  "Current arc trends",
+  FEELINGS_SHIFTS_SUBSECTION,
   "World facts and timeline constraints",
   CHAPTER_ORDER_SUBSECTION,
 ];
@@ -211,27 +213,59 @@ test("draft baseline validation requires every template subsection within Observ
   assert.equal(validateDraftBaseline(duplicate).valid, false);
   assert.match(messages(duplicate), /expected exactly one ### Premise and current conflict subsection; found 2/);
 
-  const heading = "Current arc trends";
+  const heading = FEELINGS_SHIFTS_SUBSECTION;
   const misplaced = fixture({
     observedHeadings: OBSERVED_SUBSECTIONS.filter((candidate) => candidate !== heading),
   }).replace("## Inferred from the text", `## Inferred from the text\n\n### ${heading}`);
   assert.equal(validateDraftBaseline(misplaced).valid, false);
-  assert.match(messages(misplaced), /expected exactly one ### Current arc trends subsection; found 0/);
+  assert.match(
+    messages(misplaced),
+    /expected exactly one ### Stated feelings and observed shifts subsection; found 0 \(legacy alias: ### Current arc trends\)/,
+  );
 });
 
-test("draft baseline validation accepts the legacy chapter-order alias only when it is unique", () => {
-  const legacy = fixture({
+test("draft baseline validation accepts legacy Observed subsection aliases only when unique", async () => {
+  const template = await readFile(draftBaselineTemplate, "utf8");
+  assert.match(template, /^### Stated feelings and observed shifts$/m);
+  assert.doesNotMatch(template, /^### Current arc trends$/m);
+
+  const legacyChapterOrder = fixture({
     observedHeadings: OBSERVED_SUBSECTIONS.map((heading) => (
       heading === CHAPTER_ORDER_SUBSECTION ? LEGACY_CHAPTER_ORDER_SUBSECTION : heading
     )),
   });
-  assert.equal(validateDraftBaseline(legacy).valid, true, messages(legacy));
+  assert.equal(validateDraftBaseline(legacyChapterOrder).valid, true, messages(legacyChapterOrder));
 
-  const duplicate = fixture({
+  const duplicateChapterOrder = fixture({
     observedHeadings: [...OBSERVED_SUBSECTIONS, LEGACY_CHAPTER_ORDER_SUBSECTION],
   });
-  assert.equal(validateDraftBaseline(duplicate).valid, false);
-  assert.match(messages(duplicate), /expected exactly one ### Chapter order and manuscript events subsection; found 2 \(legacy alias: ### Chapter order and current turning points\)/);
+  assert.equal(validateDraftBaseline(duplicateChapterOrder).valid, false);
+  assert.match(messages(duplicateChapterOrder), /expected exactly one ### Chapter order and manuscript events subsection; found 2 \(legacy alias: ### Chapter order and current turning points\)/);
+
+  const legacyFeelingsShifts = fixture({
+    observedHeadings: OBSERVED_SUBSECTIONS.map((heading) => (
+      heading === FEELINGS_SHIFTS_SUBSECTION ? LEGACY_FEELINGS_SHIFTS_SUBSECTION : heading
+    )),
+  });
+  assert.equal(validateDraftBaseline(legacyFeelingsShifts).valid, true, messages(legacyFeelingsShifts));
+
+  const bothLegacy = fixture({
+    observedHeadings: OBSERVED_SUBSECTIONS.map((heading) => {
+      if (heading === FEELINGS_SHIFTS_SUBSECTION) return LEGACY_FEELINGS_SHIFTS_SUBSECTION;
+      if (heading === CHAPTER_ORDER_SUBSECTION) return LEGACY_CHAPTER_ORDER_SUBSECTION;
+      return heading;
+    }),
+  });
+  assert.equal(validateDraftBaseline(bothLegacy).valid, true, messages(bothLegacy));
+
+  const duplicateFeelingsShifts = fixture({
+    observedHeadings: [...OBSERVED_SUBSECTIONS, LEGACY_FEELINGS_SHIFTS_SUBSECTION],
+  });
+  assert.equal(validateDraftBaseline(duplicateFeelingsShifts).valid, false);
+  assert.match(
+    messages(duplicateFeelingsShifts),
+    /expected exactly one ### Stated feelings and observed shifts subsection; found 2 \(legacy alias: ### Current arc trends\)/,
+  );
 });
 
 test("draft baseline validation reports missing and duplicate review rows", () => {
@@ -343,7 +377,7 @@ test("draft baseline revision mismatch diagnostics expose whitespace-only differ
   assert.match(message, /zero-based code-point offset 2/);
 });
 
-test("draft baseline revision comparison skips text after a parsed citation", () => {
+test("draft baseline revision comparison skips text after a parsed citation when cell 5 has no parsed citation", () => {
   const cases = [
     {
       observed: "She returned. (`manuscript/1.md:5`) before midnight.",
@@ -359,6 +393,68 @@ test("draft baseline revision comparison skips text after a parsed citation", ()
     assert.equal(validateDraftBaseline(markdown).valid, true, messages(markdown));
     assert.doesNotMatch(messages(markdown), /resulting statement does not match/);
   }
+});
+
+test("draft baseline revision comparison checks inline-citation Observed bullets when cell 5 also cites lines", () => {
+  const matchingCases = [
+    {
+      observed: "She returned (`manuscript/1.md:5`) before midnight.",
+      result: "She returned (`manuscript/1.md:5`) before midnight.",
+    },
+    {
+      observed: "她在 `manuscript/1.md:3` 看到甲，又在 `manuscript/1.md:5` 看到乙。",
+      result: "她在 `manuscript/1.md:3` 看到甲，又在 `manuscript/1.md:5` 看到乙。",
+    },
+    {
+      observed: "She returned | left (`manuscript/1.md:5`) before midnight.",
+      result: String.raw`She returned \| left (` + "`manuscript/1.md:5`" + ") before midnight.",
+    },
+    {
+      observed: "`manuscript/1.md:3` has no chapter headings.",
+      result: "`manuscript/1.md:3` has no chapter headings.",
+    },
+  ];
+  for (const { observed, result } of matchingCases) {
+    const markdown = revisionFixture(observed, result);
+    assert.equal(validateDraftBaseline(markdown).valid, true, `${observed}: ${messages(markdown)}`);
+  }
+
+  const proseMismatch = revisionFixture(
+    "She returned (`manuscript/1.md:5`) before midnight.",
+    "She arrived (`manuscript/1.md:5`) before midnight.",
+  );
+  const proseResult = validateDraftBaseline(proseMismatch);
+  assert.equal(proseResult.valid, false);
+  assert.equal(proseResult.errors.length, 1, messages(proseMismatch));
+  assert.equal(
+    proseResult.errors[0].message,
+    "revise resulting statement does not match the final Observed assertion; expected=\"She returned (`manuscript/1.md:5`) before midnight.\" actual=\"She arrived (`manuscript/1.md:5`) before midnight.\"",
+  );
+
+  const lineMismatch = revisionFixture(
+    "She returned (`manuscript/1.md:5`) before midnight.",
+    "She returned (`manuscript/1.md:6`) before midnight.",
+  );
+  const lineResult = validateDraftBaseline(lineMismatch);
+  assert.equal(lineResult.valid, false);
+  assert.equal(lineResult.errors.length, 1, messages(lineMismatch));
+  assert.match(lineResult.errors[0].message, /revise resulting statement does not match the final Observed assertion/);
+
+  const whitespaceMismatch = revisionFixture(
+    "一件SM用的（`manuscript/1.md:5`）并挂在门后。",
+    "一件 SM 用的（`manuscript/1.md:5`）并挂在门后。",
+  );
+  const whitespaceResult = validateDraftBaseline(whitespaceMismatch);
+  assert.equal(whitespaceResult.valid, false);
+  assert.equal(whitespaceResult.errors.length, 1, messages(whitespaceMismatch));
+  assert.match(whitespaceResult.errors[0].message, /whitespace only/);
+  assert.match(whitespaceResult.errors[0].message, /zero-based code-point offset 2/);
+
+  const freeFormObserved = revisionFixture(
+    "A free-form final assertion. See the opening passage.",
+    "A different statement (`manuscript/1.md:5`) with a citation.",
+  );
+  assert.equal(validateDraftBaseline(freeFormObserved).valid, true, messages(freeFormObserved));
 });
 
 test("draft baseline revision comparison accepts terminal citation support and square brackets", () => {
@@ -1388,4 +1484,163 @@ test("draft baseline validation warns on placeholder history lines when proposed
     cliResult.stdout,
     /  warning: \/Author confirmation and revision history proposed draft baseline contains 1 placeholder line\(s\)/,
   );
+});
+
+test("project-aware draft baseline validation warns on verbatim ASCII and Chinese quotes in Observed bullets", async (t) => {
+  const { directory: enDir, project: enProject } = await copyProject(t, "en");
+  const { project: zhProject } = await copyProject(t, "zh");
+
+  const asciiQuoted = citationFixture([{
+    id: "O-001",
+    assertion: "The archive lost voices \"At 23:10\" and \" At 23:10 \" again.",
+    citation: "`manuscript/chapter-01.md:3`",
+  }]);
+  assert.deepEqual(validateDraftBaseline(asciiQuoted).warnings, []);
+  const asciiResult = await validateDraftBaselineWithProject(asciiQuoted, enProject);
+  assert.equal(asciiResult.valid, true, asciiResult.errors.map((error) => error.message).join("\n"));
+  assert.equal(asciiResult.warnings.length, 1);
+  assert.equal(asciiResult.warnings[0].keyword, "draft-baseline-warning");
+  assert.match(asciiResult.warnings[0].instancePath, /^\/Observed in the text\/\d+$/);
+  const asciiLine = asciiQuoted.split("\n").findIndex((line) => line.includes("[O-001]")) + 1;
+  assert.match(
+    asciiResult.warnings[0].message,
+    new RegExp(`^baseline line ${asciiLine}: Observed assertion quotes "At 23:10" verbatim from cited manuscript line\\(s\\);.*「…」`),
+  );
+
+  const unionQuoted = citationFixture([{
+    id: "O-001",
+    assertion: "She recalls \"At 23:10\" and \"Ning Lin did not hear\" across lines.",
+    citation: "`manuscript/chapter-01.md:3`, `manuscript/chapter-01.md:5`",
+  }]);
+  const unionResult = await validateDraftBaselineWithProject(unionQuoted, enProject);
+  assert.equal(unionResult.valid, true, unionResult.errors.map((error) => error.message).join("\n"));
+  assert.equal(unionResult.warnings.length, 2);
+  assert.match(unionResult.warnings[0].message, /quotes "At 23:10" verbatim/);
+  assert.match(unionResult.warnings[1].message, /quotes "Ning Lin did not hear" verbatim/);
+
+  const rangeQuoted = citationFixture([{
+    id: "O-001",
+    assertion: "Across the opening, \"Ning Lin did not hear\" is stated.",
+    citation: "`manuscript/chapter-01.md:3-5`",
+  }]);
+  const rangeResult = await validateDraftBaselineWithProject(rangeQuoted, enProject);
+  assert.equal(rangeResult.valid, true, rangeResult.errors.map((error) => error.message).join("\n"));
+  assert.equal(rangeResult.warnings.length, 1);
+  assert.match(rangeResult.warnings[0].message, /quotes "Ning Lin did not hear" verbatim/);
+
+  const zhQuoted = citationFixture([{
+    id: "O-001",
+    assertion: "正文写到“潮汐声音馆”宣布弄丢声音，且重复“潮汐声音馆”。",
+    citation: "`manuscript/chapter-01.md:3`",
+  }]);
+  const zhResult = await validateDraftBaselineWithProject(zhQuoted, zhProject);
+  assert.equal(zhResult.valid, true, zhResult.errors.map((error) => error.message).join("\n"));
+  assert.equal(zhResult.warnings.length, 1);
+  assert.equal(zhResult.warnings[0].keyword, "draft-baseline-warning");
+  assert.match(zhResult.warnings[0].message, /quotes "潮汐声音馆" verbatim/);
+
+  const uncitedLineQuote = citationFixture([{
+    id: "O-001",
+    assertion: "She recalls \"Ning Lin did not hear\" later.",
+    citation: "`manuscript/chapter-01.md:3`",
+  }]);
+  const uncitedResult = await validateDraftBaselineWithProject(uncitedLineQuote, enProject);
+  assert.equal(uncitedResult.valid, true, uncitedResult.errors.map((error) => error.message).join("\n"));
+  assert.deepEqual(uncitedResult.warnings, []);
+
+  const enBracketWrappedQuotes = citationFixture([{
+    id: "O-001",
+    assertion: "The error text is quoted properly.",
+    citation: "`manuscript/chapter-01.md:11`，「\"CATALOG INDEX UNAVAILABLE. SOURCE MEDIA MAY BE DEGRADED.\"」",
+  }]);
+  const enBracketWrappedResult = await validateDraftBaselineWithProject(enBracketWrappedQuotes, enProject);
+  assert.equal(enBracketWrappedResult.valid, true, enBracketWrappedResult.errors.map((error) => error.message).join("\n"));
+  assert.deepEqual(enBracketWrappedResult.warnings, []);
+
+  const customLines = [
+    "# Chapter 1",
+    "",
+    "A 3 盐 𠀀 At 23:10 exact phrase.",
+  ];
+  await setChapterLines(enProject, customLines);
+  const nonWarningCases = [
+    citationFixture([{
+      id: "O-001",
+      assertion: "The narrator never calls \"herself\" helpless.",
+      citation: "`manuscript/chapter-01.md:3`",
+    }]),
+    citationFixture([{
+      id: "O-001",
+      assertion: "Single code points \"A\", \"3\", “盐”, and \"𠀀\" do not trigger warnings.",
+      citation: "`manuscript/chapter-01.md:3`",
+    }]),
+    citationFixture([{
+      id: "O-001",
+      assertion: "Code spans `\"At 23:10\"` and `“exact phrase”` are ignored.",
+      citation: "`manuscript/chapter-01.md:3`",
+    }]),
+    citationFixture([{
+      id: "O-001",
+      assertion: "Corner brackets are already verified.",
+      citation: "`manuscript/chapter-01.md:3`，「At 23:10」",
+    }]),
+    fixture({
+      observed: [
+        "- [O-001] Free-form assertion with \"At 23:10\" and no path citation.",
+      ],
+      inferred: [],
+      unknown: [],
+      review: [
+        "| O-001 | — | — | keep | — |",
+      ],
+    }),
+    projectFixture({
+      observed: [
+        "- [O-001] The archive opened. (`manuscript/chapter-01.md:3`)",
+        "- [O-002] She returned at 18:00. (`manuscript/chapter-01.md:3`)",
+      ],
+      inferred: [
+        "| O-003 | Interpretation mentions \"At 23:10\" and “exact phrase”. | `manuscript/chapter-01.md:3` | Unrelated. | Undecided |",
+      ],
+      unknown: [
+        "| O-004 | Unknown topic \"At 23:10\" | Unwritten “exact phrase” | Does not block diagnosis |",
+      ],
+      review: [
+        "| O-001 | — | — | keep | — |",
+        "| O-002 | Drafted \"At 23:10\" | Support notes \"At 23:10\" in `manuscript/chapter-01.md:3`. | revise | She returned at 18:00. |",
+        "| O-003 | Drafted | `manuscript/chapter-01.md:3` | move to Inferred from the text | Interpretation mentions \"At 23:10\" |",
+        "| O-004 | Drafted | No direct support. | move to Unknown or unwritten | Unknown topic \"At 23:10\" |",
+      ],
+    }),
+  ];
+  for (const markdown of nonWarningCases) {
+    const result = await validateDraftBaselineWithProject(markdown, enProject);
+    assert.equal(result.valid, true, result.errors.map((error) => error.message).join("\n"));
+    assert.deepEqual(result.warnings, [], markdown);
+  }
+
+  const bracketWrappedQuotes = citationFixture([{
+    id: "O-001",
+    assertion: "The dialog is quoted properly.",
+    citation: "`manuscript/chapter-01.md:11`，「“目录索引不可用。源介质可能已损坏。”」",
+  }]);
+  const bracketWrappedResult = await validateDraftBaselineWithProject(bracketWrappedQuotes, zhProject);
+  assert.equal(bracketWrappedResult.valid, true, bracketWrappedResult.errors.map((error) => error.message).join("\n"));
+  assert.deepEqual(bracketWrappedResult.warnings, []);
+
+  const warnedFile = path.join(enProject, "verbatim-quote-warning.md");
+  await writeFile(warnedFile, asciiQuoted, "utf8");
+  const cliProject = runValidator(["--project-root", enProject, "--draft-baseline", "verbatim-quote-warning.md"], enDir);
+  assert.equal(cliProject.status, 0, cliProject.stderr);
+  assert.equal(cliProject.stderr, "");
+  assert.match(cliProject.stdout, /ok - .*verbatim-quote-warning\.md/);
+  assert.match(
+    cliProject.stdout,
+    new RegExp(`  warning: /Observed in the text/\\d+ baseline line ${asciiLine}: Observed assertion quotes "At 23:10" verbatim from cited manuscript line\\(s\\)`),
+  );
+  assert.match(cliProject.stdout, /0 failures/);
+
+  const cliStandalone = runValidator(["--draft-baseline", warnedFile], enDir);
+  assert.equal(cliStandalone.status, 0, cliStandalone.stderr);
+  assert.doesNotMatch(cliStandalone.stdout, /  warning:/);
 });

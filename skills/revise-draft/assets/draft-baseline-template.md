@@ -11,7 +11,7 @@
 
 ### Principal characters and current choices
 
-### Current arc trends
+### Stated feelings and observed shifts
 
 ### World facts and timeline constraints
 
