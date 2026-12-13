@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "7e4d16eeda90404d9fca278249fbcd4313ff41ab0eb7e389de1c5423ab3c3fb6"
+      "sha256": "e0fe449b53b32d9e7221759652bda31f7e02cee6d9cf0c96c8ab21753463e655"
     },
     {
       "path": "assets/AGENTS.md",
@@ -296,7 +296,7 @@
     },
     {
       "path": "scripts/lib/setup-payload.mjs",
-      "sha256": "c455ef0c8bafe93f2df5fb70127988395155a24995e6ce9559aa7fa7e483e916"
+      "sha256": "a69288be397c750549ac2032fa0d9643901b5cf6716ecfc524d4f9e20a2d46c8"
     },
     {
       "path": "scripts/lib/setup-report.mjs",
@@ -304,7 +304,7 @@
     },
     {
       "path": "scripts/lib/stage-baseline.mjs",
-      "sha256": "d140153354d04422ce85486be1bf4cc4788c01ec07dd2e90593419a0f74b7f44"
+      "sha256": "86c002f0485177fafa0d04df676da39dc573a761b46860518f2ec4c580ced3b4"
     },
     {
       "path": "scripts/lib/state-drift.mjs",
@@ -424,7 +424,7 @@
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "e9a94d922ec11c5e3955d53cdc159c524036cf337c5b05727034a9629b976570"
+      "sha256": "c03735eae4399e7fb4aef1b68e234f99709dcb07c860f7c117c26d4e4a64b4a2"
     }
   ]
 }

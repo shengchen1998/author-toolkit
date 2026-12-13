@@ -2928,6 +2928,26 @@ test("revise-draft disclosure, stop-vs-continue gate, setup deduplication, and C
   assert.match(coverageIndex, /create missing parent directories automatically \(no separate `mkdir -p` needed\)/);
 });
 
+test("architecture docs stay synchronized with M98-M100 contracts", async () => {
+  const architecture = await readFile(path.join(root, "docs/architecture.md"), "utf8");
+
+  for (const token of [
+    /five required files including `references\/draft-baseline-validation\.md` and `assets\/source-fidelity-reviewer-prompt\.md`/,
+    /5 for `revise-draft`, including `references\/draft-baseline-validation\.md` and `assets\/source-fidelity-reviewer-prompt\.md`/,
+    /automatically formats the appended history entry as `- <updated_at> \(<approval_id>\): <confirmation>` while rejecting `--confirmation` text that repeats the resolved current `approvalId`/,
+    /rejecting `--confirmation` repeating the resolved `approvalId`/,
+    /positively calibrates an all-`keep` batch as a normal outcome for accurate drafts/,
+    /`skills\/revise-draft\/references\/draft-baseline-validation\.md` provides on-demand progressive disclosure/,
+    /on a `proposed` draft baseline, leave `- Updated at:` empty or reuse a UTC timestamp already returned by a CLI in the same turn rather than running `date -u`/,
+    /Option A stop-vs-continue gate/,
+    /single-quoted heredoc \(`<<'EOF'`\) without shell expansion/,
+    /both `--output` and `--output-dir` create missing parent directories automatically with no separate `mkdir -p` needed/,
+    /Both unit writes and index registration create missing parent directories automatically \(no separate `mkdir -p` needed\)/,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");

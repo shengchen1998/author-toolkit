@@ -16,6 +16,7 @@ const REQUIRED_SIBLINGS = {
   ],
   "revise-draft": [
     "references/stage-gates.md",
+    "references/draft-baseline-validation.md",
     "assets/draft-baseline-template.md",
     "assets/intake-report-template.md",
     "assets/source-fidelity-reviewer-prompt.md",
