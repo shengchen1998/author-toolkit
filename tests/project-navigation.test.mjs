@@ -4,8 +4,8 @@ import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "nod
 import path from "node:path";
 import test from "node:test";
 
-import { validatePendingArtifactIndex, validateProjectSchema } from "../scripts/lib/index.mjs";
-import { setPendingAction } from "../scripts/lib/pending-artifacts.mjs";
+import { validatePendingArtifactIndex, validateProjectFiles, validateProjectSchema } from "../scripts/lib/index.mjs";
+import { preparePendingAction, setPendingAction } from "../scripts/lib/pending-artifacts.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const timestamp = "2026-11-11T00:00:00Z";
@@ -788,4 +788,123 @@ test("set-pending --session-note-stdin and setPendingAction roll back newly crea
     await readFile(path.join(projectRoot, "sessions/2026-11-17T030000Z_diagnostics.md"), "utf8"),
     "# Direct library note\n",
   );
+});
+
+test("preparePendingAction and set-pending reject ephemeral .author-toolkit/.tmp artifact paths while allowing siblings, tmp session-note inputs, and legacy read-only validation", async (t) => {
+  const help = run("set-pending.mjs", ["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /persistent project file outside[\s\S]*\.author-toolkit\/\.tmp\//);
+  assert.match(help.stdout, /--reason/);
+
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
+  const originalManifestText = await readFile(manifestPath, "utf8");
+  const manifest = JSON.parse(originalManifestText);
+
+  for (const tmpArtifact of [
+    ".author-toolkit/.tmp",
+    ".author-toolkit/.tmp/",
+    ".author-toolkit/.tmp/foo.json",
+    ".author-toolkit/.tmp/sub/bar.md",
+    ".author-toolkit//.tmp/foo.json",
+  ]) {
+    assert.throws(
+      () => preparePendingAction(
+        manifest,
+        {
+          operation: "draft-baseline",
+          status: "awaiting_author",
+          scope_id: manifest.current_scope.scope_id,
+          reason: "Reject ephemeral staging path.",
+          artifacts: [tmpArtifact],
+        },
+        timestamp,
+      ),
+      /\.author-toolkit\/\.tmp\/[\s\S]*--reason/,
+      `expected preparePendingAction to reject ${tmpArtifact}`,
+    );
+  }
+
+  const siblingPrepared = preparePendingAction(
+    manifest,
+    {
+      operation: "draft-baseline",
+      status: "awaiting_author",
+      scope_id: manifest.current_scope.scope_id,
+      reason: "Allow sibling directory outside .author-toolkit/.tmp/.",
+      artifacts: [".author-toolkit/.tmp-other/file.md"],
+    },
+    timestamp,
+  );
+  assert.deepEqual(siblingPrepared.manifest.pending_action.artifacts, [".author-toolkit/.tmp-other/file.md"]);
+
+  const tmpDir = path.join(projectRoot, ".author-toolkit", ".tmp");
+  const tmpSubDir = path.join(tmpDir, "sub");
+  const siblingDir = path.join(projectRoot, ".author-toolkit", ".tmp-other");
+  await Promise.all([
+    mkdir(tmpSubDir, { recursive: true }),
+    mkdir(siblingDir, { recursive: true }),
+  ]);
+  await Promise.all([
+    writeFile(path.join(tmpDir, "foo.json"), "{}\n", "utf8"),
+    writeFile(path.join(tmpSubDir, "bar.md"), "# Staged\n", "utf8"),
+    writeFile(path.join(tmpDir, "session-input.md"), "# Session Note Input\n", "utf8"),
+    writeFile(path.join(siblingDir, "file.md"), "# Persistent sibling\n", "utf8"),
+  ]);
+
+  for (const [index, rejectedArtifact] of [
+    ".author-toolkit/.tmp",
+    ".author-toolkit/.tmp/foo.json",
+    ".author-toolkit/.tmp/sub/bar.md",
+  ].entries()) {
+    const rejectedTs = `2026-11-18T0${index}:00:00Z`;
+    const rejected = run("set-pending.mjs", [
+      "--project-root", projectRoot,
+      "--operation", "draft-baseline",
+      "--status", "awaiting_author",
+      "--scope-id", manifest.current_scope.scope_id,
+      "--reason", "Must reject temporary staging artifact.",
+      "--updated-at", rejectedTs,
+      "--artifact", rejectedArtifact,
+      "--session-note-file", ".author-toolkit/.tmp/session-input.md",
+    ]);
+    assert.equal(rejected.status, 1, `expected exit 1 for ${rejectedArtifact}: ${rejected.stdout}`);
+    assert.match(rejected.stderr, /\.author-toolkit\/\.tmp\//, rejectedArtifact);
+    assert.match(rejected.stderr, /--reason/, rejectedArtifact);
+    assert.equal(await readFile(manifestPath, "utf8"), originalManifestText);
+    await assert.rejects(
+      readFile(path.join(projectRoot, `sessions/2026-11-18T0${index}0000Z_draft-baseline.md`), "utf8"),
+      { code: "ENOENT" },
+    );
+  }
+
+  const allowed = run("set-pending.mjs", [
+    "--project-root", projectRoot,
+    "--operation", "draft-baseline",
+    "--status", "awaiting_author",
+    "--scope-id", manifest.current_scope.scope_id,
+    "--reason", "Temporary staging files at .author-toolkit/.tmp/foo.json; sibling artifact and tmp session-note input are allowed.",
+    "--updated-at", "2026-11-18T05:00:00Z",
+    "--artifact", ".author-toolkit/.tmp-other/file.md",
+    "--session-note-file", ".author-toolkit/.tmp/session-input.md",
+    "--cleanup-inputs",
+  ]);
+  assert.equal(allowed.status, 0, allowed.stderr);
+  const allowedOut = JSON.parse(allowed.stdout);
+  assert.equal(allowedOut.valid, true);
+  assert.deepEqual(allowedOut.pending_action.artifacts, [
+    ".author-toolkit/.tmp-other/file.md",
+    "sessions/2026-11-18T050000Z_draft-baseline.md",
+  ]);
+  assert.deepEqual(allowedOut.cleaned_inputs, [".author-toolkit/.tmp/session-input.md"]);
+  await assert.rejects(readFile(path.join(tmpDir, "session-input.md"), "utf8"), { code: "ENOENT" });
+
+  const legacyManifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  legacyManifest.pending_action.artifacts = [".author-toolkit/.tmp/foo.json"];
+  await writeFile(manifestPath, `${JSON.stringify(legacyManifest, null, 2)}\n`, "utf8");
+  const legacyFiles = await validateProjectFiles(legacyManifest, manifestPath);
+  assert.equal(legacyFiles.valid, true, JSON.stringify(legacyFiles.errors));
+  const legacyRead = run("read.mjs", ["--manifest", manifestPath]);
+  assert.equal(legacyRead.status, 0, legacyRead.stderr);
+  assert.deepEqual(JSON.parse(legacyRead.stdout).pending_action.artifacts, [".author-toolkit/.tmp/foo.json"]);
 });
