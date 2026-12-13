@@ -174,7 +174,7 @@ node <setup-skill-root>/scripts/coverage-index.mjs --manifest <project-root>/.au
 
 Registration updates `<paths.reports>/coverage-index.json` for only the supplied operation, requires a confirmed current scope and paths beneath `paths.reports`, and verifies unit `dependencies` against source report `inputs`. Reusable units keep their original `scope_id` while the index records the target scope. In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`. `--cleanup-inputs` removes `--entry` after success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs` in JSON).
 
-The semantic skill still decides reuse, subchecks, dependencies, and actual coverage. Run `check --full` for selected-evidence validation (skip a separate preceding `validate.mjs` call when running `check --full`) and refresh the navigation cache afterward.
+The semantic skill still decides reuse, subchecks, dependencies, and actual coverage. When refreshing the review brief in the same operation, run `review-brief.mjs` serially before `check --full` (never in parallel); `check --full` runs read-only selected-evidence validation (skip a separate preceding `validate.mjs` call when running `check --full`) and cannot be combined with `--digest`—refresh the navigation cache afterward (via `set-pending --digest` at a stopping point).
 
 ## Evidence retention
 
@@ -190,7 +190,7 @@ Regenerate the disposable decision summary via CLI after relevant tracker change
 node <setup-skill-root>/scripts/review-brief.mjs --project-root <project-root> [--tracker <project-relative-tracker-path>] [--out <project-relative-brief-path>] [--updated-at <UTC-timestamp>] [--json]
 ```
 
-Defaults: `paths.audit_tracker` and `<paths.reports>/review_brief.md`. Lists every `resolved` and `dismissed` finding with location, reason, and current report; grants no approval and alters no decisions or manuscript. The default `<paths.reports>/review_brief.md` is not a navigation-cache input: the cache's latest-report selection excludes that path, and its finding counts come from the tracker. Regenerating the brief at its default path therefore needs no additional Digest refresh; the single refresh after the logical shared-state operation that changed the tracker still applies.
+Defaults: `paths.audit_tracker` and `<paths.reports>/review_brief.md`. Lists every `resolved` and `dismissed` finding with location, reason, and current report; grants no approval and alters no decisions or manuscript. The default `<paths.reports>/review_brief.md` is not a navigation-cache input: the cache's latest-report selection excludes that path, and its finding counts come from the tracker. Regenerating the brief at its default path therefore needs no additional Digest refresh; the single refresh after the logical shared-state operation that changed the tracker still applies. Run `review-brief.mjs` serially before `check --full` (never in parallel, so `check --full` validates the refreshed brief rather than marking it `not_applicable`); `check --full` is read-only and cannot be combined with `--digest`—refresh the navigation cache afterward (via `set-pending --digest` at a stopping point).
 
 For explicit report validation, `node <setup-skill-root>/scripts/validate.mjs --report <path>...` checks duplicate/conflicting IDs; add `--tracker <path>` or `--manifest <path>` for tracker/project history (relative paths resolve against selected project root or cwd; never mix reports from separate projects).
 
@@ -237,6 +237,14 @@ Every `--artifact` must name a project input or evidence file that already exist
 ## Backup and creation commit
 
 Before a manuscript, baseline, or Story Bible edit, resolve `paths.backups` and verify a current approval: it must be an `edit` approval ID for the write's actual operation, scope ID, paths, and actions (plan, baseline, story-bible, scope, or override decisions are not write approvals).
+
+To stage a confirmed draft-baseline proposal before seeking its separate `edit` approval, run:
+
+```bash
+node <setup-skill-root>/scripts/writes.mjs stage-baseline --manifest <project-root>/.author-toolkit/project.json --proposal <path> --confirmation <text> [--target <path>] [--approval-id <ID>] [--updated-at <UTC-timestamp>] [--content-out <path>] [--batch-out <path>]
+```
+
+It writes the confirmed staged content and reusable batch JSON inside `.author-toolkit/.tmp/` and returns `approval_id`, `action`, `input_sha256`, and `output_sha256` without changing authoritative project state or bypassing the separate `edit` approval gate (`record-approval`, `record-backup`, and `complete-write --verify --cleanup-inputs`).
 
 Write a batch JSON containing only `files` (`path`, `action`, `input_sha256`, null for `create`, which is expected absent with no original backup). Entries may include optional publication fields (`content`, `content_file`, `output_sha256`) to reuse one batch JSON for `record-backup` and `complete-write`; `record-backup` ignores those publication fields during backup while still rejecting any unrecognized fields. Run:
 
