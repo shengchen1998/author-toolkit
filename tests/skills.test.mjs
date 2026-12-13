@@ -2868,6 +2868,28 @@ test("revise-draft prompts, stage-gates, decision mapping, setup rules, and oper
   );
 });
 
+test("architecture docs stay synchronized with M94-M96 contracts", async () => {
+  const architecture = await readFile(path.join(root, "docs/architecture.md"), "utf8");
+
+  for (const token of [
+    /canonical `Stated feelings and observed shifts` with `Current arc trends`(?: accepted as a)? legacy alias/,
+    /cell 5 has inline `path:line` \+ `「…」`/,
+    /non-citation prose follows a parsed citation and cell 5 also has parsed citation\(s\)/,
+    /rejecting duplicated trailing citations without `「…」`/,
+    /Observed bullet quotes verbatim text[^\n]*ASCII `"\.\.\."` or typographic `“\.\.\.”`/,
+    /`<=10 assertions per batch`/,
+    /colocates batch splitting in `### Source-fidelity review`/,
+    /accept for later `revision-plan` -> `open`, defer -> `deferred`, reject\/intentional\/inapplicable -> `dismissed`, fix applied and verified by current evidence -> `resolved`/,
+    /reuse a literal command prefix \(such as `\/<name>` or `\$<name>`\) only when that exact syntax appeared in the author's message/,
+    /Run dependent shared-state writes \(`record-scope` followed by `set-pending --session-note-stdin --digest`\) serially/,
+    /omitting `--target` defaults to `draft-baseline\.md`/,
+    /allocates the next unused `EDIT-NNN` ID when `--approval-id` is omitted/,
+    /recording `--confirmation` under `## Author confirmation and revision history`/,
+  ]) {
+    assert.match(architecture, token, `docs/architecture.md missing ${token}`);
+  }
+});
+
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
