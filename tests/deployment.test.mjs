@@ -407,6 +407,64 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.doesNotMatch(zhCrossClauseValidation.stdout, /  warning:/);
   assert.match(zhCrossClauseValidation.stdout, /6 checks, 0 failures/);
 
+  const zhM94M96DraftBaseline = path.join(temporaryRoot, "zh-m94-m96-draft-baseline.md");
+  await writeFile(zhM94M96DraftBaseline, `# Draft Baseline
+
+## Observed in the text
+
+### Premise and current conflict
+
+- [O-001] 硬盘对话框提示 \`manuscript/chapter-01.md:11\`「目录索引不可用。源介质可能已损坏。」
+- [O-002] 潮汐声音馆在“二十三点十分”弄丢了十二年的声音。（\`manuscript/chapter-01.md:3\`）
+
+### Principal characters and current choices
+
+### Stated feelings and observed shifts
+
+### World facts and timeline constraints
+
+### Chapter order and manuscript events
+
+## Inferred from the text
+
+| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |
+|---|---|---|---|---|
+
+## Unknown or unwritten
+
+| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |
+|---|---|---|---|
+
+## Source-fidelity review
+
+| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |
+|---|---|---|---|---|
+| O-001 | 硬盘提示文件已永久删除。 | \`manuscript/chapter-01.md:11\` 原文为「目录索引不可用。源介质可能已损坏。」。 | revise | 硬盘对话框提示 \`manuscript/chapter-01.md:11\`「目录索引不可用。源介质可能已损坏。」 |
+| O-002 | — | — | keep | — |
+`, "utf8");
+  const zhM94M96Validation = spawnSync(
+    process.execPath,
+    [
+      ...nodeArgs,
+      path.join(installedSetup, "scripts", "validate.mjs"),
+      "--project-root",
+      path.join(root, "examples", "fiction-revision-zh"),
+      "--draft-baseline",
+      zhM94M96DraftBaseline,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(zhM94M96Validation.status, 0, zhM94M96Validation.stderr);
+  assert.match(
+    zhM94M96Validation.stdout,
+    /  summary: observed=2, review_rows=2 \(keep=1, revise=1, move_inferred=0, move_unknown=0\)/,
+  );
+  assert.match(
+    zhM94M96Validation.stdout,
+    /  warning: \/Observed in the text\/\d+ baseline line \d+: Observed assertion quotes "二十三点十分" verbatim from cited manuscript line\(s\)/,
+  );
+  assert.match(zhM94M96Validation.stdout, /6 checks, 0 failures/);
+
   const projection = spawnSync(
     process.execPath,
     [

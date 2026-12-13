@@ -4,11 +4,11 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "641cb3292a43687960de235d892630ef1a3a9c2f074f38eee971e1e6412d7308"
+      "sha256": "7e4d16eeda90404d9fca278249fbcd4313ff41ab0eb7e389de1c5423ab3c3fb6"
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "b8dea3629ff150ad782fe954bc495699fdde694c09e21f03b56fed2ae20429f7"
+      "sha256": "565200ec43733e69610ee7c9d0e6a624b31011ee09dc7399abf0f88e3ca12f5a"
     },
     {
       "path": "assets/START_HERE.md",
@@ -176,7 +176,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "1c8d75cc7b1a456beb4d9a7a662d65001ab198e4c00bfc861ba5500fe7c007c0"
+      "sha256": "03128f177b2f1a28c87fcc860c03a33be9f899e2a0cbde8a933198a6edcf359c"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
