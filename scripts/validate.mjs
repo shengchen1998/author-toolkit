@@ -28,6 +28,7 @@ import {
   resolveProjectInput,
   validateTracker,
 } from "./lib/index.mjs";
+import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const examples = ["fiction-revision-en", "fiction-revision-zh"];
@@ -79,7 +80,8 @@ Manifest and project-root arguments always resolve against the current directory
 With exactly one --project-root, draft-baseline Markdown also receives
 current-scope citation checks; standalone and pure --manifest modes stay structural.
 Passing draft-baseline checks also print an indented disposition summary line
-and any non-blocking warning lines.`);
+and any non-blocking warning lines. Passing project checks also print any
+non-blocking state-drift warning lines.`);
 }
 
 async function readJson(file) {
@@ -221,6 +223,12 @@ async function main() {
         console.error(
           "  unsupported project detected; only v3.1 fiction manifests are supported",
         );
+      }
+    }
+    if (inspection.valid && inspection.manifest) {
+      const drift = await inspectProjectStateDrift(inspection.manifest, file);
+      for (const warning of drift.warnings) {
+        console.log(`  warning: ${warning.instancePath || "/"} ${warning.message}`);
       }
     }
   }
