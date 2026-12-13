@@ -18,6 +18,7 @@ import {
 } from "./lib/project-inspection.mjs";
 import { concise, failedCheck, manifestProjection } from "./lib/read-projection.mjs";
 import { inspectSetupPayload, requiredSiblingNames } from "./lib/setup-payload.mjs";
+import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
 
 const diagnosticLimit = 12;
 
@@ -190,6 +191,7 @@ async function preflight(selection) {
     evidence: null,
     digest: null,
     navigation_cache: null,
+    state_drift_warnings: [],
   };
   if (payload.payload_failures.length > 0) return result;
   result.setup.installation = payload.sibling_failures.length === 0 && payload.entry_failures.length === 0
@@ -285,6 +287,7 @@ async function preflight(selection) {
   const scopeId = selection.scopeId ?? validation.manifest.current_scope?.scope_id;
   const strictExecution = selection.requireExecution || selection.full;
   result.status = await inspectProjectStatus(validation.manifest, manifestPath, { scopeId });
+  result.state_drift_warnings = (await inspectProjectStateDrift(validation.manifest, manifestPath)).warnings;
   if (selection.json && !selection.details) {
     result.status.execution = summarizeExecution(result.status.execution);
   }
@@ -456,6 +459,12 @@ function outputText(result, selection) {
       `Blocked pending action: ${status.recorded_blockers.blocked_pending_action ? "recorded in selected scope" : "none recorded"}`,
     );
     console.log(result.evidence ? "Operation-specific evidence: applicable artifacts validated; currency and operation gates not evaluated" : "Operation-specific evidence: not evaluated");
+  }
+  if (result.state_drift_warnings?.length > 0) {
+    console.log(`Non-blocking state drift warnings: ${result.state_drift_warnings.length}`);
+    for (const warning of result.state_drift_warnings) {
+      console.log(`- ${warning.code} (${warning.instancePath || "/"}): ${concise(warning.message)}`);
+    }
   }
   if (result.execution_gate) {
     console.log(`Execution gate: ${result.execution_gate.valid ? "passed" : "failed"}`);

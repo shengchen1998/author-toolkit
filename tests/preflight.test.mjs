@@ -74,6 +74,7 @@ test("preflight defaults to current scope and refreshes the navigation cache onl
   assert.equal(parsed.digest, null);
   assert.equal(parsed.projection, null);
   assert.equal(parsed.navigation_cache.state, "absent");
+  assert.deepEqual(parsed.state_drift_warnings, []);
   await assert.rejects(readFile(path.join(projectRoot, "PROJECT_STATE.md"), "utf8"), { code: "ENOENT" });
 
   const digest = run(["--project-root", projectRoot, "--digest"]);
@@ -855,4 +856,68 @@ test("preflight diagnose reports leftover .author-toolkit/.tmp files without fai
     count: 1,
     paths: [".author-toolkit/.tmp/leftover.tmp"],
   });
+});
+
+test("preflight surfaces non-blocking state drift warnings and tracker-stale navigation caches without failing exit 0", async (t) => {
+  const { projectRoot, manifestPath } = await fixture(t);
+
+  const cleanText = run(["--project-root", projectRoot]);
+  assert.equal(cleanText.status, 0, cleanText.stderr);
+  assert.doesNotMatch(cleanText.stdout, /Non-blocking state drift warnings/);
+
+  const initialDigest = run(["--project-root", projectRoot, "--digest", "--json"]);
+  assert.equal(initialDigest.status, 0, initialDigest.stderr);
+  const digestPath = path.join(projectRoot, "PROJECT_STATE.md");
+  const baseDigest = await readFile(digestPath, "utf8");
+  await writeFile(
+    digestPath,
+    baseDigest.replace(/^- Generated at: `[^`]+`$/m, "- Generated at: `2026-01-18T10:00:00.000Z`"),
+    "utf8",
+  );
+  const newerIso = "2026-01-19T10:00:00Z";
+
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const trackerPath = path.join(projectRoot, manifest.paths.audit_tracker);
+  const tracker = await readFile(trackerPath, "utf8");
+  const updatedTracker = tracker
+    .replace(
+      "\n\n## Audit runs",
+      `\n| DIAG-001 | diagnostics | diagnostics | \`manuscript/chapter-01.md\`, chapter 1 | open | \`reports/structure/2026-01-17_structure.md\` | ${newerIso} | No author decision recorded. |\n\n## Audit runs`,
+    )
+    .replace(
+      "\n\n## Approvals",
+      `\n| diagnostics | ${scopeId} | \`reports/diagnostics/2026-12-13_diag.md\` | \`conversational\`, version \`unknown\`, degraded: false | full | ${newerIso} | operation_coverage=full; findings=1 |\n\n## Approvals`,
+    );
+  await writeFile(trackerPath, updatedTracker, "utf8");
+
+  const jsonResult = run(["--project-root", projectRoot, "--json"]);
+  assert.equal(jsonResult.status, 0, jsonResult.stderr);
+  const parsed = JSON.parse(jsonResult.stdout);
+  assert.equal(parsed.valid, true);
+  assert.deepEqual(parsed.state_drift_warnings.map((warning) => warning.code), [
+    "pending_action_drift",
+    "coverage_index_drift",
+  ]);
+  assert.equal(parsed.navigation_cache.state, "stale");
+  assert.equal(parsed.navigation_cache.reusable, false);
+  assert.equal(parsed.navigation_cache.next_action, "withheld");
+  assert.ok(parsed.navigation_cache.issues.includes("cache generated before latest tracker finding update"));
+  assert.ok(parsed.navigation_cache.issues.includes("cache generated before latest tracker audit run"));
+  assert.ok(parsed.navigation_cache.issues.includes("cache findings counts differ from current tracker"));
+
+  const textResult = run(["--project-root", projectRoot]);
+  assert.equal(textResult.status, 0, textResult.stderr);
+  assert.match(textResult.stdout, /Non-blocking state drift warnings: 2/);
+  assert.match(textResult.stdout, /- pending_action_drift \(\/pending_action\):/);
+  assert.match(textResult.stdout, /- coverage_index_drift \(\/reports\/coverage-index\.json\):/);
+  assert.match(textResult.stdout, /Navigation cache: stale \(.*cache findings counts differ from current tracker\); recorded next action withheld/);
+  assert.match(textResult.stdout, /Preflight: passed/);
+
+  const refreshed = run(["--project-root", projectRoot, "--digest", "--json"]);
+  assert.equal(refreshed.status, 0, refreshed.stderr);
+  const refreshedParsed = JSON.parse(refreshed.stdout);
+  assert.equal(refreshedParsed.valid, true);
+  assert.equal(refreshedParsed.digest.refreshed, true);
+  assert.equal(refreshedParsed.navigation_cache.reusable, true);
+  assert.equal(refreshedParsed.state_drift_warnings.length, 2);
 });
