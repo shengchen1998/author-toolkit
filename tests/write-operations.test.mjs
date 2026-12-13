@@ -1522,3 +1522,159 @@ test("complete-write --verify exits 1 while printing complete JSON on strict exe
     ["EDIT-002"],
   );
 });
+
+test("stage-baseline -> set-pending -> record-approval -> record-backup -> complete-write --cleanup-inputs --verify succeeds end-to-end", async (t) => {
+  const project = await fixture(t, { approvals: false });
+  const proposalRel = "reports/draft-baseline/proposal.md";
+  const proposalPath = path.join(project.projectRoot, proposalRel);
+  await mkdir(path.dirname(proposalPath), { recursive: true });
+  const inputVersions = project.manifest.current_scope.files
+    .map((file) => `${file.path} sha256:${file.sha256}`)
+    .join("; ");
+  const proposalMarkdown = [
+    "# Draft Baseline",
+    "",
+    "- Status: proposed",
+    `- Scope ID: ${scopeId}`,
+    `- Input versions: ${inputVersions}`,
+    "- Updated at: 2026-12-12T16:00:00Z",
+    "",
+    "## Observed in the text",
+    "",
+    "### Premise and current conflict",
+    "",
+    "- [O-001] The log records 23:10. (`manuscript/chapter-01.md:3`，「At 23:10」)",
+    "",
+    "### Principal characters and current choices",
+    "",
+    "### Current arc trends",
+    "",
+    "### World facts and timeline constraints",
+    "",
+    "### Chapter order and manuscript events",
+    "",
+    "## Inferred from the text",
+    "",
+    "| Moved assertion ID | Interpretation | Evidence paths | Alternative or uncertainty | Author decision |",
+    "|---|---|---|---|---|",
+    "",
+    "## Unknown or unwritten",
+    "",
+    "| Moved assertion ID | Topic | Current status | Effect on current-text diagnosis |",
+    "|---|---|---|---|",
+    "",
+    "## Source-fidelity review",
+    "",
+    "| Assertion ID | Drafted observed assertion | Manuscript path and line or short passage, or no direct support | Disposition | Resulting statement or destination |",
+    "|---|---|---|---|---|",
+    "| O-001 | — | — | keep | — |",
+    "",
+    "## Open questions and scope notes",
+    "",
+    "- Single baseline for the confirmed example scope.",
+    "",
+    "## Author confirmation and revision history",
+    "",
+  ].join("\n");
+  await writeFile(proposalPath, proposalMarkdown, "utf8");
+
+  const stagedRes = run([
+    "stage-baseline",
+    "--manifest", project.manifestPath,
+    "--proposal", proposalRel,
+    "--confirmation", "Author confirmed draft baseline end-to-end.",
+    "--updated-at", "2026-12-12T17:00:00Z",
+  ]);
+  assert.equal(stagedRes.status, 0, stagedRes.stderr);
+  const staged = JSON.parse(stagedRes.stdout);
+  assert.equal(staged.operation, "draft-baseline");
+  assert.equal(staged.scope_id, scopeId);
+  assert.equal(staged.target, "draft-baseline.md");
+  assert.ok(staged.content_file.startsWith(".author-toolkit/.tmp/"));
+  assert.ok(staged.batch_file.startsWith(".author-toolkit/.tmp/"));
+
+  const tmpSessionNoteRel = ".author-toolkit/.tmp/draft-baseline-session.md";
+  await writeFile(
+    path.join(project.projectRoot, tmpSessionNoteRel),
+    "# Draft Baseline Session\n\n- Next action: Approve and publish the confirmed baseline.\n",
+    "utf8",
+  );
+
+  const pendingRes = spawnSync(
+    process.execPath,
+    [
+      path.join(root, "scripts", "set-pending.mjs"),
+      "--project-root", project.projectRoot,
+      "--operation", "draft-baseline",
+      "--status", "awaiting_author",
+      "--scope-id", scopeId,
+      "--reason", `Staged confirmed baseline at ${staged.content_file} and batch at ${staged.batch_file}; awaiting approval ${staged.approval_id}.`,
+      "--artifact", proposalRel,
+      "--session-note-file", tmpSessionNoteRel,
+      "--cleanup-inputs",
+      "--updated-at", "2026-12-12T17:01:00Z",
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+  assert.equal(pendingRes.status, 0, pendingRes.stderr);
+  const pendingOut = JSON.parse(pendingRes.stdout);
+  assert.equal(pendingOut.valid, true);
+  assert.deepEqual(pendingOut.pending_action.artifacts, [
+    proposalRel,
+    "sessions/2026-12-12T170100Z_draft-baseline.md",
+  ]);
+  assert.deepEqual(pendingOut.cleaned_inputs, [tmpSessionNoteRel]);
+  await assert.rejects(readFile(path.join(project.projectRoot, tmpSessionNoteRel), "utf8"), { code: "ENOENT" });
+
+  const approvalRes = run([
+    "record-approval",
+    "--manifest", project.manifestPath,
+    "--approval-id", staged.approval_id,
+    "--type", "edit",
+    "--operation", "draft-baseline",
+    "--scope-id", scopeId,
+    "--path", staged.target,
+    "--reason", "Author confirmed draft baseline end-to-end.",
+    "--updated-at", "2026-12-12T17:02:00Z",
+  ]);
+  assert.equal(approvalRes.status, 0, approvalRes.stderr);
+
+  const backupRes = run([
+    "record-backup",
+    "--manifest", project.manifestPath,
+    "--operation", "draft-baseline",
+    "--scope-id", scopeId,
+    "--approval-id", staged.approval_id,
+    "--batch", staged.batch_file,
+    "--recorded-at", "2026-12-12T17:03:00Z",
+  ]);
+  assert.equal(backupRes.status, 0, backupRes.stderr);
+
+  const completeRes = run([
+    "complete-write",
+    "--manifest", project.manifestPath,
+    "--operation", "draft-baseline",
+    "--scope-id", scopeId,
+    "--approval-id", staged.approval_id,
+    "--batch", staged.batch_file,
+    "--recorded-at", "2026-12-12T17:04:00Z",
+    "--cleanup-inputs",
+    "--verify",
+  ]);
+  assert.equal(completeRes.status, 0, `${completeRes.stderr}\n${completeRes.stdout}`);
+  const completeOut = JSON.parse(completeRes.stdout);
+  assert.equal(completeOut.already_recorded, false);
+  assert.equal(completeOut.unverified_count, 0);
+  assert.deepEqual(completeOut.cleaned_inputs, [staged.batch_file, staged.content_file]);
+  await assert.rejects(readFile(path.join(project.projectRoot, staged.batch_file), "utf8"), { code: "ENOENT" });
+  await assert.rejects(readFile(path.join(project.projectRoot, staged.content_file), "utf8"), { code: "ENOENT" });
+  assert.equal(completeOut.verification.valid, true);
+  assert.equal(completeOut.verification.validation.valid, true);
+  assert.ok(completeOut.verification.validation.checks.every((check) => check.valid));
+  assert.equal(completeOut.verification.execution_gate.valid, true);
+  assert.equal(completeOut.verification.execution_gate.unverified_count, 0);
+
+  const publishedBaseline = await readFile(path.join(project.projectRoot, staged.target), "utf8");
+  assert.match(publishedBaseline, /^- Status: confirmed$/m);
+  assert.match(publishedBaseline, new RegExp(`2026-12-12T17:00:00Z \\(${staged.approval_id}\\): Author confirmed draft baseline end-to-end\\.`));
+});
