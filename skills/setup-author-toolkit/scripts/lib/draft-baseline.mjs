@@ -389,6 +389,7 @@ export function validateDraftBaseline(markdown) {
 
 const CITATION_TEXT = /^(.+):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)$/;
 const BARE_CITATION = /(?:^|(?<=[\s()（）\[\]|，。；、]))([^\s`()（）\[\]|，。；、]+?):(\d+(?:-\d+)?(?:(?:,|，)\d+(?:-\d+)?)*)(?!(?:,|，)[\p{L}\p{N}_,，-])(?=$|[\s`()（）\[\]|，。；、「」.,;!?])/gu;
+const CLAUSE_BOUNDARY = /[;；。]/;
 
 function blankRange(text, start, end) {
   return `${text.slice(0, start)}${" ".repeat(end - start)}${text.slice(end)}`;
@@ -404,7 +405,7 @@ function lineCitations(line) {
   const quotations = [];
   let withoutQuotations = line;
   for (const match of line.matchAll(/「([^」]*)」/g)) {
-    quotations.push({ text: match[1], start: match.index });
+    quotations.push({ text: match[1], start: match.index, end: match.index + match[0].length });
     withoutQuotations = blankRange(withoutQuotations, match.index, match.index + match[0].length);
   }
 
@@ -425,10 +426,19 @@ function lineCitations(line) {
   }
   citations.sort((left, right) => left.start - right.start);
   for (const [index, citation] of citations.entries()) {
-    const nextStart = citations[index + 1]?.start ?? line.length + 1;
-    citation.quotations = quotations.filter((quotation) => (
-      quotation.start >= citation.end && quotation.start < nextStart
-    ));
+    const nextCitation = citations[index + 1];
+    const nextStart = nextCitation?.start ?? line.length + 1;
+    citation.quotations = quotations.filter((quotation) => {
+      if (quotation.start < citation.end || quotation.start >= nextStart) return false;
+      if (
+        nextCitation &&
+        CLAUSE_BOUNDARY.test(withoutQuotations.slice(citation.end, quotation.start)) &&
+        !CLAUSE_BOUNDARY.test(withoutQuotations.slice(quotation.end, nextCitation.start))
+      ) {
+        return false;
+      }
+      return true;
+    });
   }
   return citations;
 }
@@ -476,8 +486,7 @@ function hasOnlyCitationSupport(text, citations) {
   for (const citation of citations) {
     suffix = blankRange(suffix, citation.start - offset, citation.end - offset);
     for (const quotation of citation.quotations) {
-      const start = quotation.start - offset;
-      suffix = blankRange(suffix, start, start + quotation.text.length + 2);
+      suffix = blankRange(suffix, quotation.start - offset, quotation.end - offset);
     }
   }
   return CITATION_SUPPORT_ONLY.test(suffix);

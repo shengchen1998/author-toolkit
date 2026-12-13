@@ -2723,8 +2723,8 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "revise-draft:first-scope-before": 22000,
     "revise-draft:first-scope-after-cont": 37000,
     "revise-draft:first-scope-after-new": 59000,
-    "revise-draft:baseline-pub-cont": 19500,
-    "revise-draft:baseline-pub-new": 41500,
+    "revise-draft:baseline-pub-cont": 18700,
+    "revise-draft:baseline-pub-new": 39500,
     "revise-draft:diagnostics-cont": 28500,
     "revise-draft:diagnostics-new": 67000,
   };

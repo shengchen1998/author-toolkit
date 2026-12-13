@@ -172,7 +172,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "409d77de7dbf8b1f28486618ab1ad6bafc13bf616f2de01d0077954016f16d4b"
+      "sha256": "8d7697df24acdb2d156026b4781e6fab3d575a099e097f4adf3ba03210fe7a90"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
@@ -244,7 +244,7 @@
     },
     {
       "path": "scripts/lib/pending-artifacts.mjs",
-      "sha256": "f1b4c4b1dcd25bfcca08edd61c10f639898a85e839cc90f1818b9da1bd1cc82d"
+      "sha256": "624dbf9f9545e7cf86307ce4ff19774e5e25d2db44e8acb2a27c8e4092e269a0"
     },
     {
       "path": "scripts/lib/project-files.mjs",
@@ -396,7 +396,7 @@
     },
     {
       "path": "scripts/set-pending.mjs",
-      "sha256": "c37ddd493e245f52efcfd97785ecf72f23f24da7799f1ffc6a92510f5521b185"
+      "sha256": "139a5935955d559cb123dd4e6d13f8c368f3930512ae99ad25b6acd479df37dc"
     },
     {
       "path": "scripts/setup-report.mjs",
