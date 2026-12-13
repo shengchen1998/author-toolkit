@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
   projectRootFromManifest,
   REPORT_STAGES,
@@ -143,7 +144,7 @@ function options(args) {
 
 try {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
   } else {
     const selection = options(args);

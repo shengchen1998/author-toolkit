@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { outputUnverifiedOperationGroups } from "./lib/execution-summary.mjs";
 import { inspectProjectStatus } from "./lib/index.mjs";
 import { validateManifest } from "./lib/manifest.mjs";
@@ -83,7 +84,7 @@ function validationMessage(result) {
 
 async function main() {
   const args = process.argv.slice(2);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0])) {
+  if (hasHelpFlag(args)) {
     usage();
     return;
   }
