@@ -343,7 +343,9 @@ export function validateDraftBaseline(markdown) {
     const disposition = cleanTrackerCell(cells[3]);
     const result = cleanTrackerCell(cells[4]);
     const normalizedResult = normalizedAssertionText(cells[4]);
-    const resultHasCitations = lineCitations(cells[4]).length > 0;
+    const resultCitations = lineCitations(cells[4]);
+    const resultHasCitations = resultCitations.length > 0;
+    const resultHasQuotedCitations = resultCitations.some((citation) => citation.quotations.length > 0);
     const assertion = cleanTrackerCell(cells[1]);
     const support = cleanTrackerCell(cells[2]);
     const compactKeep = disposition === "keep" && assertion === "—" && support === "—";
@@ -365,7 +367,14 @@ export function validateDraftBaseline(markdown) {
         `revise row for ${id} cites only bare path-and-line citation(s) without explanatory rationale or verbatim quotation`,
       ));
     }
-    reviewed.set(id, { disposition, result, normalizedResult, resultHasCitations, index });
+    reviewed.set(id, {
+      disposition,
+      result,
+      normalizedResult,
+      resultHasCitations,
+      resultHasQuotedCitations,
+      index,
+    });
   }
 
   for (const id of locations.keys()) {
@@ -396,9 +405,11 @@ export function validateDraftBaseline(markdown) {
       review.result &&
       review.result !== "—"
     ) {
-      const expectedAssertion = typeof location.assertion === "string"
-        ? location.assertion
-        : (location.hasCitations && review.resultHasCitations ? location.normalizedText : null);
+      const useFullInlineMatch = location.hasCitations && (
+        review.resultHasQuotedCitations ||
+        (location.assertion === null && review.resultHasCitations)
+      );
+      const expectedAssertion = useFullInlineMatch ? location.normalizedText : location.assertion;
       if (typeof expectedAssertion === "string" && review.normalizedResult !== expectedAssertion) {
         errors.push(baselineError(
           `/${REVIEW}/${review.index}/result`,
