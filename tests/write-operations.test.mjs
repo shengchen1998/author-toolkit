@@ -975,6 +975,10 @@ test("writes CLI rejects --cleanup-inputs on every subcommand except complete-wr
       "--path", "manuscript/chapter-01.md", "--reason", "Test.", "--cleanup-inputs",
     ],
     [
+      "stage-baseline", "--manifest", project.manifestPath,
+      "--proposal", "reports/proposal.md", "--confirmation", "Confirmed.", "--cleanup-inputs",
+    ],
+    [
       "record-backup", "--manifest", project.manifestPath, "--operation", "chapter-revision",
       "--scope-id", scopeId, "--approval-id", "EDIT-001", "--batch", tmpBatch,
       "--recorded-at", timestamp, "--cleanup-inputs",
@@ -1290,6 +1294,10 @@ test("writes CLI rejects --verify on every subcommand except complete-write with
       "record-approval", "--manifest", project.manifestPath, "--approval-id", "EDIT-009",
       "--type", "edit", "--operation", "draft-baseline", "--scope-id", scopeId,
       "--path", "draft-baseline.md", "--reason", "Test.", "--verify",
+    ],
+    [
+      "stage-baseline", "--manifest", project.manifestPath,
+      "--proposal", "reports/proposal.md", "--confirmation", "Confirmed.", "--verify",
     ],
     [
       "record-backup", "--manifest", project.manifestPath, "--operation", "draft-baseline",
