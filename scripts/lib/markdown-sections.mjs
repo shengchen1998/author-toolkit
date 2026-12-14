@@ -392,6 +392,182 @@ function unknownRouteError(route) {
   return error;
 }
 
+const URI_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+function findClosingBackticks(line, openStart, tickCount) {
+  let index = openStart + tickCount;
+  while (index < line.length) {
+    if (line[index] === "`") {
+      let end = index;
+      while (end < line.length && line[end] === "`") end += 1;
+      if (end - index === tickCount) return index;
+      index = end;
+    } else {
+      index += 1;
+    }
+  }
+  return -1;
+}
+
+function findLinkLabelEnd(line, openBracket) {
+  let depth = 1;
+  let index = openBracket + 1;
+  while (index < line.length) {
+    const ch = line[index];
+    if (ch === "\\" && index + 1 < line.length) {
+      index += 2;
+      continue;
+    }
+    if (ch === "`") {
+      let end = index;
+      while (end < line.length && line[end] === "`") end += 1;
+      const tickCount = end - index;
+      const close = findClosingBackticks(line, index, tickCount);
+      index = close === -1 ? end : close + tickCount;
+      continue;
+    }
+    if (ch === "[") depth += 1;
+    else if (ch === "]") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+    index += 1;
+  }
+  return -1;
+}
+
+function findLinkTargetEnd(line, openParen) {
+  let depth = 1;
+  let index = openParen + 1;
+  let inAngle = false;
+  let quote = null;
+  while (index < line.length) {
+    const ch = line[index];
+    if (ch === "\\" && index + 1 < line.length) {
+      index += 2;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = null;
+      index += 1;
+      continue;
+    }
+    if (inAngle) {
+      if (ch === ">") inAngle = false;
+      index += 1;
+      continue;
+    }
+    if (ch === "<" && line.slice(openParen + 1, index).trim() === "") {
+      inAngle = true;
+    } else if (ch === "\"" || ch === "'") {
+      quote = ch;
+    } else if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+    index += 1;
+  }
+  return -1;
+}
+
+function resolveRelativeLinkDestination(destination, baseDir) {
+  if (!destination || destination.startsWith("#") || URI_SCHEME.test(destination)) {
+    return destination;
+  }
+  const hashIndex = destination.indexOf("#");
+  const filePart = hashIndex === -1 ? destination : destination.slice(0, hashIndex);
+  const fragment = hashIndex === -1 ? "" : destination.slice(hashIndex);
+  if (!filePart || filePart.startsWith("/") || path.isAbsolute(filePart)) {
+    return destination;
+  }
+  return `${path.resolve(baseDir, filePart)}${fragment}`;
+}
+
+function rewriteLinkTarget(rawTarget, baseDir) {
+  const angleMatch = rawTarget.match(/^([ \t]*)<([^>\r\n]+)>([\s\S]*)$/);
+  if (angleMatch) {
+    const [, prefix, destination, suffix] = angleMatch;
+    const resolved = resolveRelativeLinkDestination(destination, baseDir);
+    return resolved === destination ? rawTarget : `${prefix}<${resolved}>${suffix}`;
+  }
+  const plainMatch = rawTarget.match(/^([ \t]*)(\S+)([\s\S]*)$/);
+  if (!plainMatch) return rawTarget;
+  const [, prefix, destination, suffix] = plainMatch;
+  const resolved = resolveRelativeLinkDestination(destination, baseDir);
+  return resolved === destination ? rawTarget : `${prefix}${resolved}${suffix}`;
+}
+
+function rewriteLineRelativeMarkdownLinks(line, baseDir) {
+  let output = "";
+  let index = 0;
+  while (index < line.length) {
+    const ch = line[index];
+    if (ch === "\\" && index + 1 < line.length) {
+      output += line.slice(index, index + 2);
+      index += 2;
+      continue;
+    }
+    if (ch === "`") {
+      let end = index;
+      while (end < line.length && line[end] === "`") end += 1;
+      const tickCount = end - index;
+      const close = findClosingBackticks(line, index, tickCount);
+      const next = close === -1 ? end : close + tickCount;
+      output += line.slice(index, next);
+      index = next;
+      continue;
+    }
+    if (ch === "[") {
+      const labelEnd = findLinkLabelEnd(line, index);
+      if (labelEnd !== -1 && line[labelEnd + 1] === "(") {
+        const targetEnd = findLinkTargetEnd(line, labelEnd + 1);
+        if (targetEnd !== -1) {
+          const label = line.slice(index, labelEnd + 1);
+          const rawTarget = line.slice(labelEnd + 2, targetEnd);
+          output += `${label}(${rewriteLinkTarget(rawTarget, baseDir)})`;
+          index = targetEnd + 1;
+          continue;
+        }
+      }
+    }
+    output += ch;
+    index += 1;
+  }
+  return output;
+}
+
+function rewriteRelativeMarkdownLinks(text, baseDir) {
+  let output = "";
+  let fence = null;
+  let start = 0;
+
+  while (start < text.length) {
+    const newline = text.indexOf("\n", start);
+    const end = newline === -1 ? text.length : newline + 1;
+    const line = text.slice(start, newline === -1 ? text.length : newline);
+    const suffix = newline === -1 ? "" : "\n";
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
+
+    if (fence) {
+      output += line + suffix;
+      const closing = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*\r?$/);
+      if (closing && closing[1][0] === fence.character && closing[1].length >= fence.length) {
+        fence = null;
+      }
+    } else if (fenceMatch && !(fenceMatch[1][0] === "`" && line.slice(fenceMatch[0].length).includes("`"))) {
+      fence = { character: fenceMatch[1][0], length: fenceMatch[1].length };
+      output += line + suffix;
+    } else {
+      output += rewriteLineRelativeMarkdownLinks(line, baseDir) + suffix;
+    }
+    start = end;
+  }
+
+  return output;
+}
+
 export async function readMarkdownRoute({ route, setupRoot }) {
   if (typeof route !== "string" || !Object.hasOwn(READING_ROUTES, route)) {
     throw unknownRouteError(route);
@@ -401,13 +577,16 @@ export async function readMarkdownRoute({ route, setupRoot }) {
   }
   const blocks = [];
   for (const entry of READING_ROUTES[route]) {
-    const filePath = path.join(setupRoot, "..", entry.path);
-    const content = await readMarkdownSections({
-      filePath,
-      sections: entry.sections,
-      preamble: Boolean(entry.preamble),
-    });
-    blocks.push(`<!-- source: ${entry.path} -->\n\n${content}`);
+    const filePath = path.resolve(setupRoot, "..", entry.path);
+    const content = rewriteRelativeMarkdownLinks(
+      await readMarkdownSections({
+        filePath,
+        sections: entry.sections,
+        preamble: Boolean(entry.preamble),
+      }),
+      path.dirname(filePath),
+    );
+    blocks.push(`<!-- source: ${filePath} -->\n\n${content}`);
   }
   return blocks.join("\n\n");
 }

@@ -35,7 +35,8 @@ Headings inside fenced code blocks are ignored. At least one --section or
 --preamble is required with --file.
 
 --route NAME expands a named multi-file reading route from the sibling skills
-directory, mutually exclusive with --file, --preamble, and --section.
+directory, resolving source headers and relative Markdown file links to
+installed paths. Mutually exclusive with --file, --preamble, and --section.
 Available routes:
 ${routeList}
 

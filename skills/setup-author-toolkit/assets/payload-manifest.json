@@ -232,7 +232,7 @@
     },
     {
       "path": "scripts/lib/markdown-sections.mjs",
-      "sha256": "4bea2b33400b3c04313da70b91d924a8afc2fb6361f5a94288df65a0dbcaa65c"
+      "sha256": "9e47bdc1ccf9006f718cc33bfd7fb7100fbde43945a9e0dea7d3abdbed31a4e4"
     },
     {
       "path": "scripts/lib/markdown.mjs",
@@ -368,7 +368,7 @@
     },
     {
       "path": "scripts/markdown-sections.mjs",
-      "sha256": "42e94e85889e2edac409790f10a7f68399bf7ca4f254f79a3f94420392ab113c"
+      "sha256": "168c4f7fef2fc5d192c28ae0321eaefc224a63263667be8360cfe68015e9d545"
     },
     {
       "path": "scripts/preflight.mjs",
