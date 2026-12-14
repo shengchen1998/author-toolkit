@@ -129,7 +129,7 @@ Key relationship: Tension with Handler (wants to trust, can't fully)
 
 3. **Check context fit:** Load `references/context-fit.md` and complete it before presenting candidates for every concrete edit, including scene rewrites and cross-persona changes.
 
-4. **Propose Changes:** Specific, surgical edits with brief "why" and the checked local context
+4. **Propose Changes:** Present specific, surgical edit proposals one active item at a time by default (unless the author requests batch review) with a brief "why" and the checked local context. Offer explicit choices to accept, revise with feedback (rechecking context fit on each rewrite), or reject/defer, and support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits.
 
 5. **Implement:** Use targeted text edits. Link to file after changes.
 

@@ -90,13 +90,13 @@ For each audit:
 
 2. **Run the pass:** Read the prose looking for the specific patterns named in the relevant reference file. Do **not** look for other classes of issue—keep the lens narrow.
 
-3. **Produce a flagged-issues report:** Before presenting fixes for author review, read `references/context-fit.md` in standalone mode or `<setup-skill-root>/assets/references/context-fit.md` in workflow mode and complete the context-fit check. This does not add diagnostic categories to the selected audit. For each flagged passage, output:
+3. **Produce a flagged-issues report:** Before presenting fixes for author review, read `references/context-fit.md` in standalone mode or `<setup-skill-root>/assets/references/context-fit.md` in workflow mode and complete the context-fit check per proposal (and on feedback-driven rewrites). This does not add diagnostic categories to the selected audit. For each flagged passage, output:
    - File and approximate location
    - The flagged text (short excerpt)
    - Why it was flagged (which detection pattern matched)
    - A suggested fix or two—not a mandate, just options
 
-4. **Review the result.** Do not apply fixes automatically. When the report contains findings, stop for author review; the author decides which flags are real and which are stylistic choices. In workflow mode, apply the clean-audit continuation rule below instead of requesting an empty confirmation.
+4. **Review the result.** Do not apply fixes automatically. When the report contains findings, stop for author review; the author decides which flags are real and which are stylistic choices. Present concrete fix proposals one active item at a time by default (unless the author requests batch review), with explicit accept, revise-with-feedback, or reject/defer choices and partial acceptance rather than bundled all-or-nothing approval; approve only the accepted fixes. In workflow mode, apply the clean-audit continuation rule below instead of requesting an empty confirmation.
 
 5. **Apply approved fixes:** In workflow mode, return the approved file list to `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request` and wait for its backup confirmation before editing. The orchestrator records every backup through `author-project`. Use targeted text edits only on confirmed flags and record the resulting backup IDs in the session note.
 

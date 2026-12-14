@@ -8,7 +8,7 @@
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "565200ec43733e69610ee7c9d0e6a624b31011ee09dc7399abf0f88e3ca12f5a"
+      "sha256": "726e44b381057e9fb536815360a2f4cb51f1b6f92e883b0ca00e746d2f2b885c"
     },
     {
       "path": "assets/START_HERE.md",
@@ -16,7 +16,7 @@
     },
     {
       "path": "assets/references/avoid-ai-writing-adapter.md",
-      "sha256": "9c5ae0b1b205fd216ea8eefe4734456843a26ab75c5ffca840017c564e214858"
+      "sha256": "1e5b4df0ce37f72cba740909d6fa5113b9a638392466c5560c3699a9224c8f4f"
     },
     {
       "path": "assets/references/avoid-ai-writing-zh-CN.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/references/context-fit.md",
-      "sha256": "106afab4b87ea7b12b83bb6951c1d97b999835d43fc35a53a98597b850789b02"
+      "sha256": "0d7cd731e8a05acd466bac79ac74d7eb8b564163bb0bee02660ba4719ff4644f"
     },
     {
       "path": "assets/references/coverage-index-schema.json",
