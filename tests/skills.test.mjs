@@ -1205,15 +1205,16 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --route <route-name>/);
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(draftGatesPreamble, /Named routes omit `read-operations\.md#Digest` because stopping points create the session note, update `pending_action`, and refresh `PROJECT_STATE\.md` in one invocation via `set-pending\.mjs --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
-  assert.match(draftGatesPreamble, /Within one invocation, a preamble or named section already read completely and known to be unchanged satisfies the same selection in a later bounded reading route/);
-  assert.match(draftGatesPreamble, /Restarting `\/revise-draft` or resuming in a new session is a new invocation/);
+  assert.match(draftGatesPreamble, /Within one `\/revise-draft` activation \(including same-chat author replies to `awaiting_author` gates\), a preamble or named section already read completely and still unchanged in context satisfies the same selection in a later bounded reading route/);
+  assert.match(draftGatesPreamble, /an already-loaded branch route stays reusable across an in-branch approval reply without rerunning it/);
+  assert.match(draftGatesPreamble, /Restarting `\/revise-draft`, resuming in a new session, or lacking those complete earlier reads in context is a new invocation and uses the branch's `-new` route/);
   assert.match(draftGatesPreamble, /This reuse does not cross invocations/);
   assert.match(draftGatesPreamble, /does not replace the startup `check`, current project-state inspection or `PROJECT_STATE\.md` navigation, proposal, scope, or input-hash verification, or runtime CLI validation/);
   assert.match(draft, /Defer callee loading until the startup check and branch selection below identify the applicable procedure\./);
   assert.match(draft, /Then read each needed callee's installed `SKILL\.md` and applicable references unless the selected procedure explicitly excludes an entry file\./);
   assert.match(draft, /Each first-scope route is the complete callee contract for its branch and excludes callee entry `SKILL\.md` files/);
   assert.ok(afterScopeConfirmationPointer);
-  assert.match(afterScopeConfirmationPointer, /After explicit scope confirmation, when the same `\/revise-draft` activation completed the before-confirmation route/);
+  assert.match(afterScopeConfirmationPointer, /After explicit scope confirmation, in the same `\/revise-draft` activation \(including a same-chat author reply to the scope gate\) when the before-confirmation route remains complete and unchanged in context/);
   assert.match(afterScopeConfirmationPointer, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:first-scope-after-cont`/);
   assert.match(afterScopeConfirmationPointer, /\[First scope same-invocation continuation\]\(references\/stage-gates\.md#first-scope-same-invocation-continuation\)/);
   assert.match(afterScopeConfirmationPointer, /That single-hop route command is this step's completion condition/);
@@ -1241,7 +1242,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(resumedScopeGate, /operation `intake`, status `awaiting_author`, and the same `scope_id`/);
   assert.match(resumedScopeGate, /With no new author decision and no known missing session note, present the exact recorded scope for confirmation and stop after the successful startup check/);
   assert.match(resumedScopeGate, /do not rerun `intake-inventory`, `record-scope`, the session-note write, `set-pending`, or another navigation-cache refresh/);
-  assert.match(resumedScopeGate, /When the author has just confirmed that exact record in this new invocation, including after restarting `\/revise-draft` or resuming in a new session/);
+  assert.match(resumedScopeGate, /When the author has just confirmed that exact record after restarting `\/revise-draft`, resuming in a new session, or otherwise lacking the complete before-confirmation route in context/);
   assert.match(resumedScopeGate, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:first-scope-after-new`/);
   assert.match(resumedScopeGate, /\[First scope new invocation\]\(references\/stage-gates\.md#first-scope-new-invocation\)/);
   assert.match(resumedScopeGate, /Recover an interrupted proposal from its recorded state/);
@@ -1356,7 +1357,7 @@ test("revise-draft baseline publication uses bounded existing approval and write
   assert.ok(sameInvocationContinuation);
   assert.ok(newInvocation);
   assert.ok(bothPublicationRoutes);
-  assert.match(draft, /Use a branch's `-cont` route only within the same `\/revise-draft` activation when its preceding reading routes are complete and unchanged; otherwise \(a new session, a restarted `\/revise-draft`, or a resumed gate without those complete reads\) use `-new`:/);
+  assert.match(draft, /An author reply to a gate in the same chat stays in the same `\/revise-draft` activation: use a branch's `-cont` route when its preceding reading routes remain complete and unchanged in context \(and reuse an already-loaded branch route across an in-branch approval reply without rerunning it\); otherwise—a new session, a restarted `\/revise-draft`, or missing\/compacted earlier reads—use `-new`:/);
   assert.match(draft, /When continuing after baseline content confirmation, run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:baseline-pub-cont` \(see \[Baseline publication same-invocation continuation\]\(references\/stage-gates\.md#baseline-publication-same-invocation-continuation\)\)/);
   assert.match(draft, /or `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:baseline-pub-new` \(see \[Baseline publication new invocation\]\(references\/stage-gates\.md#baseline-publication-new-invocation\)\)/);
   assert.doesNotMatch(draft, /references\/stage-gates\.md#baseline-publication-after-confirmation/);
