@@ -21,4 +21,4 @@ One manifest per book (`paths`). Follow the active strategy's startup check, bou
 
 ## Keep author decisions explicit
 
-Manuscript edits require explicit approval of the exact operation, scope, paths, actions, and input versions; discussing or accepting a finding is not approval. Restores require separate approval; Story Bible creative changes require confirmation. Follow the active strategy and `author-project` for complete write procedures, reports, evidence reuse, and handoffs.
+Present concrete edit proposals one item at a time by default (accept, revise with feedback, or reject/defer) with partial acceptance, not bundled all-or-nothing. Manuscript edits require explicit approval of the exact operation, scope, paths, actions, and input versions; accepting a finding is not approval. Restores require separate approval; Story Bible changes need confirmation. Follow the active strategy and `author-project` for complete write procedures, reports, and handoffs.

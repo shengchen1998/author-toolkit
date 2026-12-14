@@ -369,15 +369,21 @@ A quick run looks like this:
    is needed.
 4. Review evidence and proposals at the author gates. The agent presents one
    active decision at a time so you can discuss evidence and alternatives before
-   deciding. Before presenting a concrete revision, the agent completes a
-   context-fit check against the whole local scene and necessary history: references
-   and continuity, character and object familiarity, repeated wording and actions,
-   voice and collocation, request intent and setup/reveal dependencies, and the exact
-   replacement in context. This is editorial judgment, not lint or permission to
+   deciding. Concrete edit proposals also default to one active item at a time
+   (unless you explicitly ask to batch them), with explicit three-way choices—accept,
+   revise with feedback, or reject/defer—plus partial acceptance and batch splitting
+   rather than bundled all-or-nothing approval. Before presenting each concrete
+   proposal or feedback-driven rewrite, the agent completes a context-fit check
+   against the whole local scene and necessary history: references and continuity,
+   character and object familiarity, repeated wording and actions, voice and
+   collocation, request intent and setup/reveal dependencies, and the exact
+   replacement in context (plus a combined replacement read when multiple accepted
+   edits share one write batch). This is editorial judgment, not lint or permission to
    expand the edit or review scope. Planning, manuscript writes, creation acceptance,
    and restores have distinct approvals. A plan approval selects intended batches;
    every manuscript, published draft-baseline, or Story Bible write needs its own
-   `edit` approval for the actual operation, exact paths, actions, and input versions.
+   exact `edit` approval covering only the accepted edits for the actual operation,
+   exact paths, actions, and input versions.
 
 ### `write-fiction`: incremental creation
 
