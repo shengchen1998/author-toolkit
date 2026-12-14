@@ -2956,6 +2956,95 @@ test("architecture docs stay synchronized with M98-M100 contracts", async () => 
   }
 });
 
+test("per-item concrete edit proposals enforce three-way choices, partial acceptance, and combined edit approval (M102)", async () => {
+  const [state, fictionGates, draftGates, planTemplate, fiction, draft, increment, request] = await Promise.all([
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/assets/revision-plan-template.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-increment/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-request/SKILL.md"), "utf8"),
+  ]);
+
+  const decisionLoop = state.split("## Author decision loop\n")[1]?.split("\n## ")[0];
+  const concreteProposals = decisionLoop?.split("### Concrete edit proposals\n")[1];
+  const authorApprovals = state.split("## Author approvals\n")[1]?.split("\n## ")[0];
+  assert.ok(decisionLoop);
+  assert.ok(concreteProposals);
+  assert.ok(authorApprovals);
+
+  assert.doesNotMatch(decisionLoop, /A coherent scope or edit batch is one decision/);
+  assert.match(decisionLoop, /A coherent scope or single-item proposal is one decision/);
+  assert.match(decisionLoop, /A findings table or planned edit queue supplies context while only the selected item is active/);
+  assert.match(concreteProposals, /do not dump every rewrite at once or frame approval as a binary all-or-nothing choice/);
+  assert.match(concreteProposals, /One active edit item by default:/);
+  assert.match(concreteProposals, /List the remaining planned or queued items briefly as context without drafting all rewrites up front/);
+  assert.match(concreteProposals, /Explicit three-way choices:/);
+  assert.match(concreteProposals, /\*\*accept\*\* this candidate, \*\*revise \/ rewrite with feedback\*\*.*repeat the context-fit check.*or \*\*reject \/ defer\*\*/);
+  assert.match(concreteProposals, /`dismissed` or `deferred` through `author-project` with `decide` or splitting it into a deferred sub-batch/);
+  assert.match(concreteProposals, /Partial acceptance, rejection, and batch splitting:/);
+  assert.match(concreteProposals, /Update the candidate content to include only accepted items, record rejected or deferred finding decisions or split sub-batches, and surface any cross-item dependency conflict/);
+  assert.match(concreteProposals, /Separate content selection from final exact edit approval:/);
+  assert.match(concreteProposals, /combine only the accepted edits into the exact file candidate, complete the combined context-fit replacement read, and then request one explicit `edit` approval for the exact resulting operation, scope, paths, actions, and input versions/);
+
+  assert.match(authorApprovals, /per-item content selection chooses accepted candidates within a batch; neither authorizes a write/);
+  assert.match(authorApprovals, /combine only the accepted edits, complete the combined context-fit replacement read, and obtain a separate `edit` approval for its actual operation, exact paths, actions, and input versions/);
+  assert.match(authorApprovals, /When partial acceptance, rejection, or batch splitting reduces or divides a planned batch, bind the `edit` approval only to the accepted sub-batch/);
+
+  for (const [label, gates] of [
+    ["revise-fiction/references/stage-gates.md", fictionGates],
+    ["revise-draft/references/stage-gates.md", draftGates],
+  ]) {
+    const plan = gates.split("## 5. Revision plan\n")[1]?.split("\n## ")[0];
+    const chapter = gates.split("## 6. Chapter revision\n")[1]?.split("\n## ")[0];
+    const prose = gates.split("## 7. Prose\n")[1]?.split("\n## ")[0];
+    const aiCleanup = gates.split("## 8. AI cleanup\n")[1]?.split("\n## ")[0];
+    assert.ok(plan, `${label}: 5. Revision plan`);
+    assert.ok(chapter, `${label}: 6. Chapter revision`);
+    assert.ok(prose, `${label}: 7. Prose`);
+    assert.ok(aiCleanup, `${label}: 8. AI cleanup`);
+
+    assert.match(plan, /cross-item dependencies so `chapter-revision` can review concrete rewrites one item at a time and split or partially accept a batch cleanly/, label);
+    assert.match(plan, /leaves individual concrete rewrites open to per-item acceptance, rewrite with feedback, rejection, deferral, or batch splitting during `chapter-revision`/, label);
+
+    assert.match(chapter, /without dumping all rewrites at once, review one active edit item at a time, and present explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) rather than a binary all-or-nothing prompt unless the author explicitly requests batch handling/, label);
+    assert.match(chapter, /Support partial acceptance, partial rejection, and batch splitting—recording rejected or deferred finding decisions or split sub-batches, surfacing dependency conflicts, and rewriting feedback items with a repeated context-fit check/, label);
+    assert.match(chapter, /Separate per-item content selection from the final write gate: combine only the accepted edits.*combined context-fit replacement read.*explicit `edit` approval only for those accepted edits/, label);
+    assert.match(chapter, /Every planned batch \(or split sub-batch\) is completed for its accepted edits, split with rejected or deferred items explicitly recorded, or explicitly deferred/, label);
+
+    assert.match(prose, /when an audit produces multiple concrete fixes, review one active edit item at a time by default \(queuing remaining items as context\) with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) and partial acceptance or batch splitting, then combine only the accepted fixes for a combined context-fit replacement read before requesting exact `edit` approval/, label);
+    assert.match(prose, /accepted fixes have exact `edit` approvals, backups, and execution receipts/, label);
+
+    assert.match(aiCleanup, /When multiple concrete rewrites are proposed, review one active edit item at a time by default \(queuing remaining items as context\) with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) and partial acceptance or batch splitting, then combine only the accepted rewrites for a combined context-fit replacement read before requesting exact `edit` approval/, label);
+    assert.match(aiCleanup, /accepted rewrite(?:s)? (?:has|have) exact `edit` approval/, label);
+  }
+
+  assert.match(planTemplate, /not as a single binary all-or-nothing edit approval/);
+  assert.match(planTemplate, /concrete edit proposals default to one active item at a time with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) unless the author explicitly requests batch handling/);
+  assert.match(planTemplate, /split deferred items into explicit sub-batches \(for example `B1a` \/ `B1b`\).*surface dependency conflicts, and combine only the accepted edits for the combined context-fit replacement read/);
+  assert.match(planTemplate, /batch splits or partial rejections\/deferrals during `chapter-revision`/);
+
+  for (const [label, skill] of [
+    ["revise-fiction", fiction],
+    ["revise-draft", draft],
+    ["revise-increment", increment],
+    ["revise-request", request],
+  ]) {
+    assert.match(
+      skill,
+      /For multi-item concrete edit proposals, review one active item at a time by default \(queuing remaining items as context\) with three-way choices—accept, revise\/rewrite with feedback, or reject\/defer—supporting partial acceptance and batch splitting unless the author explicitly requests batch handling\./,
+      label,
+    );
+    assert.match(
+      skill,
+      /Separate per-item content selection from the final write gate: combine only the author-accepted edits.*complete the combined context-fit replacement read.*to obtain explicit (?:author )?`edit` approval\./,
+      label,
+    );
+  }
+});
+
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const markdownSections = path.join(setupRoot, "scripts", "markdown-sections.mjs");
@@ -2969,7 +3058,7 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "skills/fiction-workshop/SKILL.md": 19200,
     "skills/narrative-nonfiction/SKILL.md": 17200,
     "skills/prose-mechanics/SKILL.md": 19300,
-    "skills/revise-draft/SKILL.md": 15700,
+    "skills/revise-draft/SKILL.md": 16100,
     "skills/revise-fiction/SKILL.md": 12000,
     "skills/revise-increment/SKILL.md": 13800,
     "skills/revise-request/SKILL.md": 16700,
@@ -2978,7 +3067,7 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "skills/write-fiction/SKILL.md": 10500,
     "skills/setup-author-toolkit/assets/AGENTS.md": 3100,
     "skills/author-project/references/operations.md": 35300,
-    "skills/revise-draft/references/stage-gates.md": 54300,
+    "skills/revise-draft/references/stage-gates.md": 56700,
   };
   for (const skill of expectedSkills.filter((name) => name !== "avoid-ai-writing")) {
     assert.ok(
@@ -3000,13 +3089,13 @@ test("revise-draft reading routes and core skill/instruction files stay within d
 
   const skillsRoot = path.resolve(setupRoot, "..");
   const routeBudgets = {
-    "revise-draft:first-scope-before": 22300,
+    "revise-draft:first-scope-before": 24600,
     "revise-draft:first-scope-after-cont": 32000,
-    "revise-draft:first-scope-after-new": 53700,
-    "revise-draft:baseline-pub-cont": 19300,
-    "revise-draft:baseline-pub-new": 41000,
+    "revise-draft:first-scope-after-new": 55900,
+    "revise-draft:baseline-pub-cont": 19600,
+    "revise-draft:baseline-pub-new": 43600,
     "revise-draft:diagnostics-cont": 28700,
-    "revise-draft:diagnostics-new": 66000,
+    "revise-draft:diagnostics-new": 68200,
   };
   for (const [route, budget] of Object.entries(routeBudgets)) {
     const result = spawnSync(process.execPath, [markdownSections, "--route", route], {

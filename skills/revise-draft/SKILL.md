@@ -33,7 +33,7 @@ The current-draft sequence is `intake`, `draft-baseline`, `diagnostics`, `charac
 
 ## Author interaction
 
-At every author gate, follow the [Author decision loop](../revise-fiction/references/state-and-findings.md#author-decision-loop) before presenting questions or approval requests. This applies within an operation as well as at its final gate.
+At every author gate, follow the [Author decision loop](../revise-fiction/references/state-and-findings.md#author-decision-loop) before presenting questions or approval requests. This applies within an operation as well as at its final gate. For multi-item concrete edit proposals, review one active item at a time by default (queuing remaining items as context) with three-way choices—accept, revise/rewrite with feedback, or reject/defer—supporting partial acceptance and batch splitting unless the author explicitly requests batch handling.
 
 ## Operation routing
 
@@ -49,7 +49,7 @@ Read only the rule applicable to the selected branch:
 
 ## Approval and backup gate
 
-For manuscript changes, first diagnose without editing. Read `<setup-skill-root>/assets/references/context-fit.md` and complete its check before presenting an edit proposal. Then show affected paths, exact intended changes, and checked local context. Record explicit author approval in the shared tracker, then run `author-project` with `record-backup` for every affected file and the approval ID. Run `complete-write` with the exact approved content to publish it, preserve evidence, and record the execution receipt in one invocation; an interrupted batch has no execution receipt until reconciliation and remains unverified. Restore requires separate explicit approval and a safety backup.
+For manuscript changes, first diagnose without editing. Read `<setup-skill-root>/assets/references/context-fit.md` and complete its check before presenting an edit proposal. Separate per-item content selection from the final write gate: combine only the author-accepted edits, complete the combined context-fit replacement read, and then show affected paths, exact accepted changes, and checked local context to obtain explicit author `edit` approval. Record explicit author approval in the shared tracker, then run `author-project` with `record-backup` for every affected file and the approval ID. Run `complete-write` with the exact approved content to publish it, preserve evidence, and record the execution receipt in one invocation; an interrupted batch has no execution receipt until reconciliation and remains unverified. Restore requires separate explicit approval and a safety backup.
 
 Baseline writes distinguish text-established facts, interpretations, and unknowns. Interpretations remain labeled until the author turns them into creative decisions. Only affected baseline differences are presented after an edit; unknowns never become automatic blockers.
 

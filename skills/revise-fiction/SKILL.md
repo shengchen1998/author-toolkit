@@ -23,7 +23,7 @@ The full-book sequence is `intake`, `story-bible`, `structure`, `characters`, `r
 
 ## Author interaction
 
-At every author gate, follow the [Author decision loop](references/state-and-findings.md#author-decision-loop) before presenting questions or approval requests. This applies within an operation as well as at its final gate.
+At every author gate, follow the [Author decision loop](references/state-and-findings.md#author-decision-loop) before presenting questions or approval requests. This applies within an operation as well as at its final gate. For multi-item concrete edit proposals, review one active item at a time by default (queuing remaining items as context) with three-way choices—accept, revise/rewrite with feedback, or reject/defer—supporting partial acceptance and batch splitting unless the author explicitly requests batch handling.
 
 ## Operation routing
 
@@ -45,7 +45,7 @@ Honor each callee's stopping point. A pause for an author decision within an ope
 
 ## Approval and backup gate
 
-For manuscript changes, first obtain a diagnosis without editing. Read `<setup-skill-root>/assets/references/context-fit.md` and complete its check before presenting an edit proposal. Show the affected paths, exact intended change batch, and checked local context, then obtain explicit author approval. Record the approval in the shared tracker with its `approval_id`, operation, `scope_id`, paths, and reason. After approval and before the first write, run `author-project` with `record-backup` for every affected file and that `approval_id`. Then run `complete-write` with the exact approved content to publish it, preserve evidence, and record the execution receipt in one invocation; an interrupted batch has no execution receipt until reconciliation and remains unverified.
+For manuscript changes, first obtain a diagnosis without editing. Read `<setup-skill-root>/assets/references/context-fit.md` and complete its check before presenting an edit proposal. Separate per-item content selection from the final write gate: combine only the author-accepted edits into the exact file candidate, complete the combined context-fit replacement read, and then show the affected paths, exact accepted change batch, and checked local context to obtain explicit author `edit` approval. Record the approval in the shared tracker with its `approval_id`, operation, `scope_id`, paths, and reason. After approval and before the first write, run `author-project` with `record-backup` for every affected file and that `approval_id`. Then run `complete-write` with the exact approved content to publish it, preserve evidence, and record the execution receipt in one invocation; an interrupted batch has no execution receipt until reconciliation and remains unverified.
 
 A restore requires separate explicit approval naming the backup ID and files. Run `author-project` with `record-restore`, which preserves the current text in a safety backup before restoring. Never treat an earlier edit approval as restore approval.
 
