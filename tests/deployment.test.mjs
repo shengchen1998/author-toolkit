@@ -1438,14 +1438,26 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(diagnosticsContRoute.status, 0, diagnosticsContRoute.stderr);
-  assert.match(diagnosticsContRoute.stdout, /<!-- source: author-project\/references\/operations\.md -->/);
+  assert.ok(
+    diagnosticsContRoute.stdout.includes(
+      `<!-- source: ${path.resolve(installedSetup, "..", "author-project/references/operations.md")} -->`,
+    ),
+  );
   assert.match(diagnosticsContRoute.stdout, /^## Coverage index$/m);
   assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Recording finding decisions$/m);
-  assert.match(diagnosticsContRoute.stdout, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+  assert.ok(
+    diagnosticsContRoute.stdout.includes(
+      `<!-- source: ${path.resolve(installedSetup, "..", "fiction-workshop/SKILL.md")} -->`,
+    ),
+  );
   assert.match(diagnosticsContRoute.stdout, /^## Editorial Personas$/m);
   assert.match(diagnosticsContRoute.stdout, /^## Finding Format$/m);
   assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Session Continuity$|^## Stopping Points$/m);
-  assert.match(diagnosticsContRoute.stdout, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
+  assert.ok(
+    diagnosticsContRoute.stdout.includes(
+      `<!-- source: ${path.resolve(installedSetup, "..", "setup-author-toolkit/assets/references/workflow-reporting.md")} -->`,
+    ),
+  );
   assert.match(diagnosticsContRoute.stdout, /## Diagnostic boundary/);
 
   const baselinePubContRoute = spawnSync(
@@ -1459,7 +1471,11 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(baselinePubContRoute.status, 0, baselinePubContRoute.stderr);
-  assert.match(baselinePubContRoute.stdout, /<!-- source: author-project\/references\/operations\.md -->/);
+  assert.ok(
+    baselinePubContRoute.stdout.includes(
+      `<!-- source: ${path.resolve(installedSetup, "..", "author-project/references/operations.md")} -->`,
+    ),
+  );
   assert.match(baselinePubContRoute.stdout, /^## Complete write$/m);
   assert.doesNotMatch(baselinePubContRoute.stdout, /^## Execution recovery and reconciliation$/m);
   assert.doesNotMatch(baselinePubContRoute.stdout, /writes\.mjs record-execution|writes\.mjs reconcile-executions/);

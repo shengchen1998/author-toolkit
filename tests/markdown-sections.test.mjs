@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -190,7 +190,125 @@ Final body.
   assert.match(noHeadings.stderr, /^unknown Markdown section: Overview \(available sections: none\)/);
 });
 
-test("expands all 7 canonical --route presets with source headers and matches single-file reads", async () => {
+function extractMarkdownLinksOutsideCode(text) {
+  const links = [];
+  let fence = null;
+  let start = 0;
+
+  while (start < text.length) {
+    const newline = text.indexOf("\n", start);
+    const end = newline === -1 ? text.length : newline + 1;
+    const line = text.slice(start, newline === -1 ? text.length : newline);
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
+
+    if (fence) {
+      const closing = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*\r?$/);
+      if (closing && closing[1][0] === fence.character && closing[1].length >= fence.length) {
+        fence = null;
+      }
+    } else if (fenceMatch && !(fenceMatch[1][0] === "`" && line.slice(fenceMatch[0].length).includes("`"))) {
+      fence = { character: fenceMatch[1][0], length: fenceMatch[1].length };
+    } else {
+      let index = 0;
+      while (index < line.length) {
+        if (line[index] === "\\" && index + 1 < line.length) {
+          index += 2;
+          continue;
+        }
+        if (line[index] === "`") {
+          let tickEnd = index;
+          while (tickEnd < line.length && line[tickEnd] === "`") tickEnd += 1;
+          const tickCount = tickEnd - index;
+          let search = tickEnd;
+          let close = -1;
+          while (search < line.length) {
+            if (line[search] === "`") {
+              let runEnd = search;
+              while (runEnd < line.length && line[runEnd] === "`") runEnd += 1;
+              if (runEnd - search === tickCount) {
+                close = search;
+                break;
+              }
+              search = runEnd;
+            } else {
+              search += 1;
+            }
+          }
+          index = close === -1 ? tickEnd : close + tickCount;
+          continue;
+        }
+        if (line[index] === "[") {
+          let depth = 1;
+          let j = index + 1;
+          while (j < line.length) {
+            if (line[j] === "\\" && j + 1 < line.length) {
+              j += 2;
+              continue;
+            }
+            if (line[j] === "`") {
+              let tickEnd = j;
+              while (tickEnd < line.length && line[tickEnd] === "`") tickEnd += 1;
+              const tickCount = tickEnd - j;
+              let search = tickEnd;
+              let close = -1;
+              while (search < line.length) {
+                if (line[search] === "`") {
+                  let runEnd = search;
+                  while (runEnd < line.length && line[runEnd] === "`") runEnd += 1;
+                  if (runEnd - search === tickCount) {
+                    close = search;
+                    break;
+                  }
+                  search = runEnd;
+                } else {
+                  search += 1;
+                }
+              }
+              j = close === -1 ? tickEnd : close + tickCount;
+              continue;
+            }
+            if (line[j] === "[") depth += 1;
+            else if (line[j] === "]") {
+              depth -= 1;
+              if (depth === 0) break;
+            }
+            j += 1;
+          }
+          if (depth === 0 && line[j + 1] === "(") {
+            let parenDepth = 1;
+            let k = j + 2;
+            while (k < line.length) {
+              if (line[k] === "\\" && k + 1 < line.length) {
+                k += 2;
+                continue;
+              }
+              if (line[k] === "(") parenDepth += 1;
+              else if (line[k] === ")") {
+                parenDepth -= 1;
+                if (parenDepth === 0) break;
+              }
+              k += 1;
+            }
+            if (parenDepth === 0) {
+              const rawTarget = line.slice(j + 2, k).trim();
+              const angle = rawTarget.match(/^<([^>\r\n]+)>/);
+              const destination = angle ? angle[1] : rawTarget.split(/\s+/)[0];
+              links.push(destination);
+              index = k + 1;
+              continue;
+            }
+          }
+        }
+        index += 1;
+      }
+    }
+    start = end;
+  }
+
+  return links;
+}
+
+test("expands all 7 canonical --route presets with resolved source headers and links", async () => {
   const expectedRoutes = [
     "revise-draft:first-scope-before",
     "revise-draft:first-scope-after-cont",
@@ -203,33 +321,60 @@ test("expands all 7 canonical --route presets with source headers and matches si
   assert.deepEqual(Object.keys(READING_ROUTES), expectedRoutes);
 
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
+  const skillsRoot = path.resolve(setupRoot, "..");
   for (const route of expectedRoutes) {
     const cliResult = run(["--route", route]);
     assert.equal(cliResult.status, 0, `${route}: ${cliResult.stderr}`);
-    const expectedBlocks = [];
+    const apiOutput = await readMarkdownRoute({ route, setupRoot });
+    assert.equal(cliResult.stdout, `${apiOutput}\n`, route);
+
+    let cursor = 0;
     for (const entry of READING_ROUTES[route]) {
-      const content = await readMarkdownSections({
-        filePath: path.join(setupRoot, "..", entry.path),
-        sections: entry.sections,
-        preamble: Boolean(entry.preamble),
-      });
-      expectedBlocks.push(`<!-- source: ${entry.path} -->\n\n${content}`);
+      const resolvedPath = path.resolve(setupRoot, "..", entry.path);
+      const header = `<!-- source: ${resolvedPath} -->\n\n`;
+      const headerIndex = apiOutput.indexOf(header, cursor);
+      assert.ok(headerIndex >= cursor, `${route}: missing resolved header ${header}`);
+      cursor = headerIndex + header.length;
     }
-    const expectedOutput = expectedBlocks.join("\n\n");
-    assert.equal(cliResult.stdout, `${expectedOutput}\n`, route);
-    assert.equal(await readMarkdownRoute({ route, setupRoot }), expectedOutput, route);
-    assert.doesNotMatch(cliResult.stdout, /<!-- source: author-project\/references\/read-operations\.md -->/);
+    assert.doesNotMatch(cliResult.stdout, /<!-- source: .*author-project\/references\/read-operations\.md -->/);
   }
+
+  const singleFilePreamble = await readMarkdownSections({
+    filePath: path.join(skillsRoot, "revise-draft/references/stage-gates.md"),
+    preamble: true,
+    sections: [],
+  });
+  assert.ok(
+    singleFilePreamble.includes(
+      "[Author decision loop](../../revise-fiction/references/state-and-findings.md#author-decision-loop)",
+    ),
+  );
+  assert.doesNotMatch(singleFilePreamble, /^<!-- source:/m);
 
   const firstScopeBefore = await readMarkdownRoute({ route: "revise-draft:first-scope-before", setupRoot });
   const firstScopeAfterCont = await readMarkdownRoute({ route: "revise-draft:first-scope-after-cont", setupRoot });
   const firstScopeAfterNew = await readMarkdownRoute({ route: "revise-draft:first-scope-after-new", setupRoot });
   assert.doesNotMatch(firstScopeBefore, /^## Author approvals$/m);
   assert.doesNotMatch(firstScopeAfterNew, /^## Author approvals$/m);
+  assert.ok(
+    firstScopeBefore.includes(
+      `[Digest](${path.join(skillsRoot, "author-project/references/read-operations.md")}#digest)`,
+    ),
+  );
+  assert.ok(
+    firstScopeBefore.includes(
+      `[\`author-project\`'s \`assets/session-note-template.md\`](${path.join(skillsRoot, "author-project/assets/session-note-template.md")})`,
+    ),
+  );
   for (const output of [firstScopeAfterCont, firstScopeAfterNew]) {
     assert.match(output, /^## Finding allocation and ingestion$/m);
     assert.doesNotMatch(output, /^## Recording finding decisions$/m);
     assert.doesNotMatch(output, /^## Finding records and audit runs$/m);
+    assert.ok(
+      output.includes(
+        `[intake report template](${path.join(skillsRoot, "revise-draft/assets/intake-report-template.md")})`,
+      ),
+    );
   }
 
   const baselinePubCont = await readMarkdownRoute({ route: "revise-draft:baseline-pub-cont", setupRoot });
@@ -260,15 +405,50 @@ test("expands all 7 canonical --route presets with source headers and matches si
     assert.match(output, /^## Review brief$/m);
     assert.match(output, /^## Review brief and decision reuse$/m);
     assert.match(output, /^## Living tracker$/m);
-    assert.match(output, /<!-- source: fiction-workshop\/SKILL\.md -->/);
+    assert.ok(output.includes(`<!-- source: ${path.join(skillsRoot, "fiction-workshop/SKILL.md")} -->`));
     assert.match(output, /^## Editorial Personas$/m);
     assert.match(output, /^## Finding Format$/m);
-    assert.match(output, /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->/);
+    assert.ok(
+      output.includes(
+        `<!-- source: ${path.join(skillsRoot, "setup-author-toolkit/assets/references/workflow-reporting.md")} -->`,
+      ),
+    );
+    assert.ok(
+      output.includes(
+        `[controlled workflow terminology](${path.join(skillsRoot, "setup-author-toolkit/assets/references/terminology.md")})`,
+      ),
+    );
     assert.match(output, /^## Diagnostic boundary$/m);
   }
 });
 
-test("resolves --route relative to setupRoot in an installed skills layout", async (t) => {
+test("resolves every file link across all 7 READING_ROUTES outputs to an existing file on disk", async () => {
+  const setupRoot = path.join(root, "skills", "setup-author-toolkit");
+  const uriScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+  for (const route of Object.keys(READING_ROUTES)) {
+    const output = await readMarkdownRoute({ route, setupRoot });
+    const links = extractMarkdownLinksOutsideCode(output);
+    let fileLinks = 0;
+
+    for (const target of links) {
+      if (!target || target.startsWith("#") || uriScheme.test(target)) continue;
+      fileLinks += 1;
+      const hashIndex = target.indexOf("#");
+      const filePart = hashIndex === -1 ? target : target.slice(0, hashIndex);
+      assert.ok(
+        path.isAbsolute(filePart),
+        `${route}: expected absolute resolved path for link target ${target}`,
+      );
+      const info = await stat(filePart);
+      assert.ok(info.isFile(), `${route}: expected existing file for link target ${target}`);
+    }
+
+    assert.ok(fileLinks > 0, `${route}: expected at least one resolved file link`);
+  }
+});
+
+test("resolves --route relative to setupRoot in an installed skills layout and preserves code and non-relative links", async (t) => {
   await mkdir(path.join(root, ".test-output"), { recursive: true });
   const temporary = await mkdtemp(path.join(root, ".test-output", "markdown-sections-installed-"));
   t.after(() => rm(temporary, { recursive: true, force: true }));
@@ -288,11 +468,20 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
     "revise-draft/references/stage-gates.md": [
       "# Installed Stage Gates",
       "",
-      "Preamble text.",
+      "Preamble text with [template](../assets/tpl.md), [anchor](#1-intake), [external](https://example.com/guide#top), [mail](mailto:author@example.com), and [abs](/abs/manual.md#sec).",
+      "Inline code `[not a link](../assets/tpl.md)` and ``[double](sibling.md#x)``, plus [`code label`](../assets/tpl.md#frag).",
+      "",
+      "```md",
+      "[fenced backtick](../assets/tpl.md#keep)",
+      "```",
+      "",
+      "~~~md",
+      "[fenced tilde](../../author-project/references/operations.md#keep)",
+      "~~~",
       "",
       "## 1. Intake",
       "",
-      "Installed intake body.",
+      "Installed intake body referencing [ops](../../author-project/references/operations.md#record-scope).",
       "",
       "## 3. Diagnostics",
       "",
@@ -306,7 +495,7 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
     "author-project/references/operations.md": [
       "# Installed Operations",
       "",
-      "Ops preamble.",
+      "Ops preamble referencing [read ops](read-operations.md#digest).",
       "",
       "## Paths and manifest identity",
       "A",
@@ -365,7 +554,7 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
     "setup-author-toolkit/assets/references/workflow-reporting.md": [
       "# Installed Workflow Reporting",
       "",
-      "Reporting preamble.",
+      "Reporting preamble with [terms](terminology.md).",
       "",
       "## Diagnostic boundary",
       "",
@@ -386,11 +575,42 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
     { cwd: temporary, encoding: "utf8" },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /<!-- source: revise-draft\/references\/stage-gates\.md -->\n\n# Installed Stage Gates/);
-  assert.match(result.stdout, /Installed intake body\./);
-  assert.match(result.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n# Installed Operations/);
-  assert.match(result.stdout, /<!-- source: revise-fiction\/references\/state-and-findings\.md -->\n\n# Installed State/);
+  const stageGatesPath = path.resolve(temporary, "revise-draft/references/stage-gates.md");
+  const operationsPath = path.resolve(temporary, "author-project/references/operations.md");
+  const statePath = path.resolve(temporary, "revise-fiction/references/state-and-findings.md");
+  const reportingPath = path.resolve(temporary, "setup-author-toolkit/assets/references/workflow-reporting.md");
+
+  assert.ok(result.stdout.includes(`<!-- source: ${stageGatesPath} -->\n\n# Installed Stage Gates`));
+  assert.ok(result.stdout.includes(`[template](${path.resolve(temporary, "revise-draft/assets/tpl.md")})`));
+  assert.ok(result.stdout.includes("[anchor](#1-intake)"));
+  assert.ok(result.stdout.includes("[external](https://example.com/guide#top)"));
+  assert.ok(result.stdout.includes("[mail](mailto:author@example.com)"));
+  assert.ok(result.stdout.includes("[abs](/abs/manual.md#sec)"));
+  assert.ok(result.stdout.includes("`[not a link](../assets/tpl.md)`"));
+  assert.ok(result.stdout.includes("``[double](sibling.md#x)``"));
+  assert.ok(result.stdout.includes(`[\`code label\`](${path.resolve(temporary, "revise-draft/assets/tpl.md")}#frag)`));
+  assert.ok(result.stdout.includes("```md\n[fenced backtick](../assets/tpl.md#keep)\n```"));
+  assert.ok(
+    result.stdout.includes("~~~md\n[fenced tilde](../../author-project/references/operations.md#keep)\n~~~"),
+  );
+  assert.ok(result.stdout.includes(`[ops](${operationsPath}#record-scope)`));
+  assert.ok(result.stdout.includes(`<!-- source: ${operationsPath} -->\n\n# Installed Operations`));
+  assert.ok(
+    result.stdout.includes(
+      `[read ops](${path.resolve(temporary, "author-project/references/read-operations.md")}#digest)`,
+    ),
+  );
+  assert.ok(result.stdout.includes(`<!-- source: ${statePath} -->\n\n# Installed State`));
   assert.doesNotMatch(result.stdout, /^## Author approvals$/m);
+
+  const fileModeResult = spawnSync(
+    process.execPath,
+    [installedTool, "--file", stageGatesPath, "--preamble"],
+    { cwd: temporary, encoding: "utf8" },
+  );
+  assert.equal(fileModeResult.status, 0, fileModeResult.stderr);
+  assert.ok(fileModeResult.stdout.includes("[template](../assets/tpl.md)"));
+  assert.doesNotMatch(fileModeResult.stdout, /<!-- source:/);
 
   const diagResult = spawnSync(
     process.execPath,
@@ -398,14 +618,16 @@ test("resolves --route relative to setupRoot in an installed skills layout", asy
     { cwd: temporary, encoding: "utf8" },
   );
   assert.equal(diagResult.status, 0, diagResult.stderr);
-  assert.match(diagResult.stdout, /<!-- source: author-project\/references\/operations\.md -->\n\n## Coverage index/);
+  assert.ok(diagResult.stdout.includes(`<!-- source: ${operationsPath} -->\n\n## Coverage index`));
   assert.doesNotMatch(diagResult.stdout, /^## Recording finding decisions$/m);
   assert.match(diagResult.stdout, /^## Editorial Personas$/m);
   assert.match(diagResult.stdout, /^## Finding Format$/m);
   assert.doesNotMatch(diagResult.stdout, /^## Session Continuity$|^## Stopping Points$/m);
-  assert.match(
-    diagResult.stdout,
-    /<!-- source: setup-author-toolkit\/assets\/references\/workflow-reporting\.md -->\n\n# Installed Workflow Reporting/,
+  assert.ok(diagResult.stdout.includes(`<!-- source: ${reportingPath} -->\n\n# Installed Workflow Reporting`));
+  assert.ok(
+    diagResult.stdout.includes(
+      `[terms](${path.resolve(temporary, "setup-author-toolkit/assets/references/terminology.md")})`,
+    ),
   );
   assert.match(diagResult.stdout, /Installed boundary body\./);
 });

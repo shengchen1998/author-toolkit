@@ -1198,7 +1198,10 @@ test("revision strategies share one project and keep distinct evidence gates", a
   const afterScopeConfirmationPointer = draft.match(/^   - After explicit scope confirmation,.+$/m)?.[0];
   assert.ok(draftGatesPreamble);
   assert.match(draftGatesPreamble, /Bounded multi-section reading routes in this file replace the general whole-reference rule for noncontiguous ranges/);
-  assert.match(draftGatesPreamble, /Resolve every relative reference and template path in a route from the installed `revise-draft\/references` directory containing this `stage-gates\.md`/);
+  assert.match(
+    draftGatesPreamble,
+    /`markdown-sections\.mjs --route` resolves source headers and relative cross-file Markdown links to installed paths; resolve any unlinked relative path from its block's `<!-- source: \.\.\. -->` directory\./,
+  );
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --route <route-name>/);
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(draftGatesPreamble, /Named routes omit `read-operations\.md#Digest` because stopping points create the session note, update `pending_action`, and refresh `PROJECT_STATE\.md` in one invocation via `set-pending\.mjs --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
@@ -2746,6 +2749,10 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
   }
   assert.match(
     bothDiagnosticsRoutes,
+    /Once `scaffold-report --record-findings` returns the report path, you may chain the subsequent branchless deterministic steps \(`coverage-index`, `review-brief`, and `check\.mjs --full`\) serially in one shell command with `&&` \(keeping `review-brief\.mjs` strictly before `check\.mjs --full`\) rather than splitting them across separate tool turns\./,
+  );
+  assert.match(
+    bothDiagnosticsRoutes,
     /Present the first `open` finding \(when open findings remain\) and finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\), and then stop for the author's explicit next operation\./,
   );
 });
@@ -2990,14 +2997,15 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     );
   }
 
+  const skillsRoot = path.resolve(setupRoot, "..");
   const routeBudgets = {
-    "revise-draft:first-scope-before": 22000,
+    "revise-draft:first-scope-before": 22300,
     "revise-draft:first-scope-after-cont": 32000,
-    "revise-draft:first-scope-after-new": 53600,
+    "revise-draft:first-scope-after-new": 53700,
     "revise-draft:baseline-pub-cont": 19300,
-    "revise-draft:baseline-pub-new": 40900,
-    "revise-draft:diagnostics-cont": 28200,
-    "revise-draft:diagnostics-new": 65400,
+    "revise-draft:baseline-pub-new": 41000,
+    "revise-draft:diagnostics-cont": 28700,
+    "revise-draft:diagnostics-new": 66000,
   };
   for (const [route, budget] of Object.entries(routeBudgets)) {
     const result = spawnSync(process.execPath, [markdownSections, "--route", route], {
@@ -3006,7 +3014,8 @@ test("revise-draft reading routes and core skill/instruction files stay within d
       shell: false,
     });
     assert.equal(result.status, 0, `${route}: ${result.stderr}`);
-    const actual = result.stdout.length;
+    const normalized = result.stdout.replaceAll(skillsRoot, "<skills-root>");
+    const actual = normalized.length;
     assert.ok(
       actual > 0 && actual <= budget,
       `route ${route} exceeded context budget: actual ${actual} chars > budget ${budget} chars`,
