@@ -1,3 +1,4 @@
+import { compareReports } from "./artifact-time.mjs";
 import { findingIdentity } from "./finding-identity.mjs";
 import { cleanTrackerCell, splitTrackerRow } from "./tracker.mjs";
 
@@ -102,7 +103,7 @@ export function syncTrackerFindingHistory(markdown, reports, retiredPaths = []) 
       }
       if (previous && previous.report !== entry.report) {
         const current = reports.find((candidate) => candidate.path === previous.report);
-        if (current && current.envelope.created_at > report.envelope.created_at) continue;
+        if (current && compareReports(current, report) > 0) continue;
       }
       entries.set(entry.id, entry);
     }

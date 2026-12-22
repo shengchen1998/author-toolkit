@@ -2,6 +2,7 @@
 
 import path from "node:path";
 
+import { timestampWarnings } from "./lib/artifact-time.mjs";
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { generateProjectDigest } from "./lib/digest.mjs";
 import { setPendingAction } from "./lib/pending-artifacts.mjs";
@@ -36,7 +37,9 @@ UTC timestamp as pending_action.updated_at and manifest.updated_at, and adds
 the derived path to the deduplicated pending artifacts list. --session-note-stdin
 (mutually exclusive with --session-note-file and incompatible with
 --cleanup-inputs) reads strict non-empty UTF-8 content from standard input and
-creates the same timestamped create-only session note. If updating the manifest
+creates the same timestamped create-only session note. Omit --updated-at to
+add -002, -003, ... after Z for same-second notes. Explicit timestamps keep
+exact names and warn if over 5 minutes in the future. If updating the manifest
 or pending artifact index fails, the newly created session note is removed.
 --digest also refreshes PROJECT_STATE.md after updating pending_action.
 --cleanup-inputs requires --session-note-file and removes it only after
@@ -110,13 +113,14 @@ try {
     usage();
   } else {
     const selection = options(args);
-    const resolvedUpdatedAt = selection.updatedAt ?? new Date().toISOString();
     const pendingValues = selection.sessionNoteStdin
       ? { ...selection, sessionNoteContent: await readStdinBytes() }
       : selection;
-    const result = await setPendingAction(selection.projectRoot, pendingValues, resolvedUpdatedAt);
+    const result = await setPendingAction(selection.projectRoot, pendingValues, selection.updatedAt);
+    const warnings = timestampWarnings(result.manifest.updated_at, "updated_at");
     const output = {
       valid: true,
+      ...(warnings.length ? { warnings } : {}),
       pending_action: result.manifest.pending_action,
       artifact_count: result.index?.artifacts.length ?? result.manifest.pending_action.artifacts.length,
     };

@@ -3,6 +3,7 @@ import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
+import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validatePendingArtifactIndex, validateProjectFiles } from "./project-files.mjs";
 import { validateRelativePath } from "./schemas.mjs";
@@ -10,14 +11,6 @@ import { isInsideRoot } from "./tmp-cleanup.mjs";
 
 export const PENDING_ARTIFACT_INDEX = ".author-toolkit/pending-artifacts.json";
 export const MAX_INLINE_PENDING_ARTIFACTS = 8;
-
-function formatCompactUtcTimestamp(isoTimestamp) {
-  const date = new Date(isoTimestamp);
-  if (!Number.isFinite(date.getTime())) {
-    throw new Error(`invalid updated_at timestamp: ${isoTimestamp}`);
-  }
-  return date.toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
-}
 
 function decodeSessionNoteContent(raw, label) {
   let content;
@@ -56,26 +49,27 @@ async function readSessionNoteInput(projectRoot, sessionNoteFile) {
   return { resolvedPath, content };
 }
 
-function resolveSessionNoteDestination(projectRoot, manifest, operation, updatedAt) {
+async function resolveSessionNoteDestination(projectRoot, manifest, operation, updatedAt, automatic) {
   if (typeof operation !== "string" || !operation || operation.includes("/") || operation.includes("\\")) {
     throw new Error(`invalid operation for session note filename: ${operation}`);
   }
   const normalizedSessions = manifest.paths.sessions.replace(/\/+$/, "");
-  const filename = `${formatCompactUtcTimestamp(updatedAt)}_${operation}.md`;
-  const relativePath = path.posix.join(normalizedSessions, filename);
+  const sessionsRoot = path.resolve(projectRoot, manifest.paths.sessions);
+  const [projectReal, sessionsReal] = await Promise.all([realpath(projectRoot), realpath(sessionsRoot)]);
+  if (!isInsideRoot(projectRoot, sessionsRoot) || !isInsideRoot(projectReal, sessionsReal)) {
+    throw new Error("registered sessions path must stay inside the project root");
+  }
+  const stamp = compactUtcTimestamp(updatedAt, "updated_at");
+  const suffix = automatic ? await nextArtifactSuffix({ directory: sessionsRoot, stamp }) : "";
+  const relativePath = path.posix.join(normalizedSessions, `${stamp}${suffix}_${operation}.md`);
   if (!validateRelativePath(relativePath).valid) {
     throw new Error(`derived session note path is not portable: ${relativePath}`);
   }
-  const sessionsRoot = path.resolve(projectRoot, manifest.paths.sessions);
   const target = path.resolve(projectRoot, relativePath);
-  const relSessions = path.relative(projectRoot, sessionsRoot);
-  if (!relSessions || relSessions === ".." || relSessions.startsWith(`..${path.sep}`) || path.isAbsolute(relSessions)) {
-    throw new Error("registered sessions path must stay inside the project root");
-  }
   if (path.dirname(target) !== sessionsRoot) {
     throw new Error(`derived session note path must stay directly inside registered sessions path: ${relativePath}`);
   }
-  return { relativePath, sessionsRoot, target };
+  return { relativePath, target };
 }
 
 async function assertAbsent(target, relativePath) {
@@ -180,7 +174,8 @@ async function writeAtomic(file, value) {
   }
 }
 
-export async function setPendingAction(projectRoot, values, updatedAt = new Date().toISOString()) {
+export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
+  const updatedAt = explicitUpdatedAt ?? new Date().toISOString();
   const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const baseManifestValidation = validateManifest(manifest);
@@ -193,17 +188,17 @@ export async function setPendingAction(projectRoot, values, updatedAt = new Date
   }
 
   let sessionNoteInput = null;
-  let sessionNoteTarget = null;
   if (hasSessionNoteFile) {
     sessionNoteInput = await readSessionNoteInput(projectRoot, values.sessionNoteFile);
-    sessionNoteTarget = resolveSessionNoteDestination(projectRoot, manifest, values.operation, updatedAt);
   } else if (hasSessionNoteContent) {
     sessionNoteInput = {
       resolvedPath: null,
       content: decodeSessionNoteContent(values.sessionNoteContent, "session note stdin"),
     };
-    sessionNoteTarget = resolveSessionNoteDestination(projectRoot, manifest, values.operation, updatedAt);
   }
+  const sessionNoteTarget = sessionNoteInput
+    ? await resolveSessionNoteDestination(projectRoot, manifest, values.operation, updatedAt, explicitUpdatedAt === undefined)
+    : null;
 
   const combinedArtifacts = sessionNoteTarget
     ? [...(values.artifacts ?? []), sessionNoteTarget.relativePath]
@@ -214,13 +209,6 @@ export async function setPendingAction(projectRoot, values, updatedAt = new Date
     const projectFiles = await validateProjectFiles(prepared.manifest, manifestPath, { skipPendingArtifacts: true });
     if (!projectFiles.valid) {
       throw new Error(projectFiles.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-    }
-    const [projectReal, sessionsReal] = await Promise.all([
-      realpath(projectRoot),
-      realpath(sessionNoteTarget.sessionsRoot),
-    ]);
-    if (!isInsideRoot(projectReal, sessionsReal)) {
-      throw new Error("registered sessions path must stay inside the project root");
     }
     await assertAbsent(sessionNoteTarget.target, sessionNoteTarget.relativePath);
     const allArtifacts = prepared.index?.artifacts ?? prepared.manifest.pending_action.artifacts ?? [];

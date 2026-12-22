@@ -61,6 +61,7 @@ test("bounded cleanup preserves reused reports, other operations, recovery and u
   const source = await readFile(path.join(projectRoot, "reports/current-scope-review/intent-r2.md"), "utf8");
   const envelope = extractReportEnvelope(source);
   envelope.report_id = "PROSE-REPLACED";
+  envelope.created_at = "2026-11-15T01:59:59Z";
   envelope.stage = "prose";
   envelope.audit = "prose-replaced";
   envelope.findings = [];
