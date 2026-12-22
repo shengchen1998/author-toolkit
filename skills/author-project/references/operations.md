@@ -4,7 +4,7 @@ Resolve the installed `setup-author-toolkit` skill root as `<setup-skill-root>` 
 
 After each logical shared-state operation, refresh the navigation cache per [Digest](read-operations.md#digest). For backup-index inconsistencies, use read-only `check-index --explain` in [Validation](read-operations.md#validation); it does not refresh the cache.
 
-Use bounded reads (projection, scope, tracker sections, named artifacts) for routine inspection; reserve full manifest reads for diagnosing inconsistencies. Unless noted as read-only, state-writing CLIs acquire the shared write lock, reread the manifest, validate before atomic writes, and leave state unchanged on failure. Argument errors exit 2; state, validation, and filesystem failures exit 1. Run `node <setup-skill-root>/scripts/<cli>.mjs --help` for full option lists.
+Use bounded reads (projection, scope, tracker sections, named artifacts) for routine inspection; reserve full manifest reads for diagnosing inconsistencies. State-writing CLIs use the shared write lock. Check exit codes and results: a failed verification can follow a completed write. Argument errors exit 2; state, validation, and filesystem failures exit 1. Run `node <setup-skill-root>/scripts/<cli>.mjs --help` for full option lists.
 
 ## Paths and manifest identity
 
@@ -270,10 +270,12 @@ For `creation-commit`, follow [`../../write-fiction/references/creation-state.md
 After `record-backup`, supply the approved publication batch JSON (`files` with `path`, `action`, `input_sha256`, plus either inline UTF-8 `content` with `output_sha256` or, for non-delete actions, `content_file` instead of `content` with an optional `output_sha256`—a distinct regular UTF-8 file inside the project root, auto-hashed when omitted; `delete` requires null `content`/`output_sha256` and rejects `content_file`):
 
 ```bash
-node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>] [--cleanup-inputs] [--verify]
+node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>] [--cleanup-inputs] [--verify] [--propose-scope]
 ```
 
-Relative `--batch` and `--commit` resolve against project root. Rechecks inputs and pending backups, publishes non-delete files atomically, verifies outputs, preserves immutable `execution-evidence-schema.json` under `<paths.backups>/executions/`, and appends one linked receipt to `executions` in `<paths.backups>/index.json` (moving `pending_backups` to `backups` and clearing create-only absence evidence). One receipt per approval records `schema_version: "1.0.0"`, `approval_id`, operation, scope ID, `backup_id` list (empty for create-only), per-file actions and verified hashes (null input for create, null output for delete), and `recorded_at`.
+For `chapter-revision`, `prose` or `ai-cleanup` batches that only `modify` manuscript files in the matching confirmed scope, use `--verify --propose-scope` and follow [Revision scope after edits](#revision-scope-after-edits). Otherwise omit `--propose-scope`.
+
+Relative `--batch` and `--commit` resolve against project root. The CLI rechecks inputs and pending backups, publishes files atomically, verifies outputs, preserves immutable evidence under `<paths.backups>/executions/`, and records one linked receipt per approval in `<paths.backups>/index.json`. Require exit 0 and, with `--verify`, `verification.valid: true`.
 
 `--cleanup-inputs` removes `--batch` and referenced `content_file` inputs on success only if regular non-symlink files strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`; rejected on `record-backup` and all other `writes.mjs` subcommands). The writing skill supplies decided content but performs no manuscript-write counterpart. Per-file writes are atomic, but multi-file publication is not one filesystem transaction; preserve interrupted batches for reconciliation. With `--commit`, the journal records written/verified transitions and stays `in_progress` while story state/scope publish.
 
@@ -285,6 +287,12 @@ node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-too
 ```
 
 The approval remains `approved`, while the receipt supplies execution evidence. `complete-write` already verifies each published file's output SHA-256 on write, so no separate post-write `shasum` probe is needed. For interruption recovery, historical execution receipts, or legacy reconciliation, see [Execution recovery and reconciliation](#execution-recovery-and-reconciliation).
+
+## Revision scope after edits
+
+Require `scope_proposal.valid: true`. Present the exact `scope_proposal.current_scope` with its verified hashes. For `proposed`, stop for explicit author confirmation before [record-scope --confirm](#record-scope). Apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation) to affected evidence.
+
+On failure with a receipt, keep inputs, inspect discrepancies and use [Record scope](#record-scope) for a missing proposal. Retries only check the scope.
 
 ## Execution recovery and reconciliation
 

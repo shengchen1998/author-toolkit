@@ -424,7 +424,10 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   备份本身不能证明执行; 其他批准未核对时, `record-backup` 阻止新编辑批次, 包括纯创建批次.
   `complete-write` 发布获批的准确内容（支持内联 UTF-8 `content` 与 `output_sha256`,
   或对非删除操作互斥提供项目根内的相对 `content_file` 与可选 `output_sha256`,
-  严格按 UTF-8 解码并保留 BOM）, 验证每个输出, 并在同一次调用中生成已保存写入后证据和关联回执;
+  严格按 UTF-8 解码并保留 BOM）, 验证每个输出, 并在同一次调用中生成已保存写入后证据和关联回执.
+  `chapter-revision`、`prose` 或 `ai-cleanup` 批次仅对匹配的已确认范围内的正文稿件执行 `modify` 时,
+  可用 `complete-write --verify --propose-scope` 在项目校验前将核验后的哈希记录为 `proposed` 范围.
+  检查退出码和 `verification.valid`, 仅在作者显式确认后运行 `record-scope.mjs --confirm`.
   `record-execution` 仅用于中断或历史证据恢复.
   `reconcile-executions` 只根据已保存写入后证据补录回执, 无法证明的批准保持未核对.
   `preflight --diagnose` 先审计可恢复性, 在没有可用证据时明确需要作者决定的终局, 不反复暗示重跑即可修复.

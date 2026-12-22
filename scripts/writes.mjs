@@ -75,7 +75,7 @@ function usage() {
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs complete-write --manifest FILE --operation ID
     --scope-id ID --approval-id ID --batch FILE [--commit FILE]
-    [--recorded-at TIMESTAMP] [--cleanup-inputs] [--verify]
+    [--recorded-at TIMESTAMP] [--cleanup-inputs] [--verify] [--propose-scope]
   node scripts/writes.mjs record-execution --manifest FILE --evidence FILE
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs check-index --manifest FILE --explain
@@ -123,6 +123,11 @@ recording, and only when each is a regular non-symlink file inside
 recording, it runs post-write project validation and the strict scoped
 execution-gate check, attaches a structured verification object to JSON output,
 and exits 1 when verification fails while still printing the complete JSON.
+--propose-scope requires complete-write --verify without --commit. For modify-only
+chapter-revision, prose or ai-cleanup batches in the matching confirmed scope,
+it records a proposed scope from verified receipt hashes. Inspect scope_proposal;
+run record-scope.mjs --confirm only after explicit author confirmation. Retries
+only check the scope. Failed proposals retain temporary inputs and exit 1.
 Relative --batch and --commit paths resolve against the manifest's project
 root; absolute paths are preserved.`);
 }
@@ -135,6 +140,7 @@ function options(args) {
     else if (argument === "--explain") result.explain = true;
     else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (argument === "--verify") result.verify = true;
+    else if (argument === "--propose-scope") result.proposeScope = true;
     else if (["--evidence", "--path", "--supersede"].includes(argument) && index + 1 < args.length) {
       const value = args[++index];
       const key = { "--evidence": "evidence", "--path": "paths", "--supersede": "supersede" }[argument];
@@ -177,6 +183,9 @@ function validateArguments(operation, selection) {
   }
   if (selection.cleanupInputs && operation !== "complete-write") {
     throw argumentError(`${operation} does not accept --cleanup-inputs`);
+  }
+  if (selection.proposeScope && (operation !== "complete-write" || !selection.verify || selection.commit !== undefined)) {
+    throw argumentError("--propose-scope requires complete-write --verify without --commit");
   }
   if (selection.verify && operation !== "complete-write") {
     throw argumentError(`${operation} does not accept --verify`);
@@ -362,7 +371,7 @@ async function execute(operation, selection) {
       files: batch.files,
       cleanupInputs: Boolean(selection.cleanupInputs),
       verify: Boolean(selection.verify),
-    });
+    }, { locked: true });
   }
   if (operation === "record-execution") {
     return recordExecution(selection.manifest, { ...selection, evidence: selection.evidence[0] });

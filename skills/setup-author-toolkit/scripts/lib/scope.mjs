@@ -40,6 +40,7 @@ async function assertNonManuscriptExclusions(projectRoot, manifest, excludedFile
       throw new Error(`scope exclusion is not a non-manuscript inventory exclusion: ${file}`);
     }
   }
+  return inventory;
 }
 
 async function scopeWithCurrentHashes(projectRoot, files) {
@@ -56,6 +57,14 @@ async function scopeWithCurrentHashes(projectRoot, files) {
   return result;
 }
 
+function withProposedScope(manifest, scope, timestamp) {
+  return {
+    ...manifest,
+    current_scope: { ...scope, status: "proposed", created_at: timestamp },
+    updated_at: timestamp,
+  };
+}
+
 async function proposedManifest(manifest, projectRoot, selection, timestamp) {
   const files = selection.files;
   const excludedFiles = selection.excludedFiles ?? [];
@@ -70,15 +79,12 @@ async function proposedManifest(manifest, projectRoot, selection, timestamp) {
     throw new Error("membership, reading order, or exclusion changes require a new scope ID");
   }
   await assertNonManuscriptExclusions(projectRoot, manifest, excludedFiles);
-  const currentScope = {
+  return withProposedScope(manifest, {
     scope_id: selection.scopeId,
     description: selection.description,
-    status: "proposed",
     files: await scopeWithCurrentHashes(projectRoot, files),
     excluded_files: excludedFiles,
-    created_at: timestamp,
-  };
-  return { ...manifest, current_scope: currentScope, updated_at: timestamp };
+  }, timestamp);
 }
 
 async function confirmedManifest(manifest, projectRoot, selection, timestamp) {
@@ -105,6 +111,62 @@ async function confirmedManifest(manifest, projectRoot, selection, timestamp) {
   };
 }
 
+async function assertSameManifest(manifestPath, manifest) {
+  const recorded = JSON.parse(await readFile(manifestPath, "utf8"));
+  if (!validateManifest(recorded).valid || JSON.stringify(recorded) !== JSON.stringify(manifest)) {
+    throw new Error("project manifest changed before scope recording; reread it before retrying");
+  }
+}
+
+async function validateScopeCandidate(manifestPath, next) {
+  const candidate = await inspectManifestValue(next, manifestPath);
+  if (!candidate.valid) {
+    throw new Error(`scope candidate failed project validation: ${validationDetails(candidate)}`);
+  }
+}
+
+async function publishScope(manifestPath, manifest, next) {
+  await validateScopeCandidate(manifestPath, next);
+  await assertSameManifest(manifestPath, manifest);
+  await writeJsonAtomic(manifestPath, next);
+  const published = await inspectProjectManifest(manifestPath);
+  if (!published.valid || JSON.stringify(published.manifest) !== JSON.stringify(next)) {
+    throw new Error(`published scope failed verification: ${validationDetails(published)}`);
+  }
+  return { manifest: published.manifest, current_scope: published.manifest.current_scope };
+}
+
+export async function revisionScope(manifestPath, manifest, { scopeId, files, recordedAt }, phase) {
+  const current = manifest.current_scope;
+  if (current?.scope_id !== scopeId || (phase !== "retry" && current.status !== "confirmed")) {
+    throw new Error("--propose-scope requires the matching confirmed current scope for a new write");
+  }
+  const paths = current.files.map((file) => file.path);
+  assertUniquePortablePaths(paths, "scope file");
+  assertUniquePortablePaths(current.excluded_files, "scope exclusion");
+  const inventory = await assertNonManuscriptExclusions(projectRootFromManifest(manifestPath), manifest, current.excluded_files);
+  const manuscript = new Set(inventory.files.map((file) => file.path));
+  for (const file of paths) {
+    if (!manuscript.has(file)) throw new Error(`scope file is outside manuscript inventory: ${file}`);
+  }
+  const hashes = new Map(current.files.map((file) => [file.path, file.sha256]));
+  for (const file of files) {
+    const expected = phase === "retry" ? file.output_sha256 : file.input_sha256;
+    if (hashes.get(file.path) !== expected) {
+      throw new Error(`${phase === "retry" ? "receipt output" : "batch input"} does not match the current scope: ${file.path}`);
+    }
+    if (phase === "propose") hashes.set(file.path, file.output_sha256);
+  }
+  const next = phase === "retry" ? manifest : withProposedScope(manifest, {
+    ...current,
+    files: paths.map((file) => ({ path: file, sha256: hashes.get(file) })),
+  }, recordedAt);
+  if (phase === "propose") return publishScope(manifestPath, manifest, next);
+  await validateScopeCandidate(manifestPath, next);
+  await assertSameManifest(manifestPath, manifest);
+  return { manifest: next, current_scope: next.current_scope };
+}
+
 export async function recordScope({
   manifestPath,
   manifest,
@@ -118,23 +180,11 @@ export async function recordScope({
 }) {
   const projectRoot = projectRootFromManifest(manifestPath);
   return withProjectWriteLock(manifestPath, manifest, async () => {
-    const recorded = JSON.parse(await readFile(manifestPath, "utf8"));
-    if (!validateManifest(recorded).valid || JSON.stringify(recorded) !== JSON.stringify(manifest)) {
-      throw new Error("project manifest changed before scope recording; reread it before retrying");
-    }
+    await assertSameManifest(manifestPath, manifest);
     const timestamp = (confirm ? updatedAt : createdAt) ?? new Date().toISOString();
     const next = confirm
-      ? await confirmedManifest(recorded, projectRoot, { scopeId }, timestamp)
-      : await proposedManifest(recorded, projectRoot, { scopeId, description, files, excludedFiles }, timestamp);
-    const candidate = await inspectManifestValue(next, manifestPath);
-    if (!candidate.valid) {
-      throw new Error(`scope candidate failed project validation: ${validationDetails(candidate)}`);
-    }
-    await writeJsonAtomic(manifestPath, next);
-    const published = await inspectProjectManifest(manifestPath);
-    if (!published.valid || JSON.stringify(published.manifest) !== JSON.stringify(next)) {
-      throw new Error(`published scope failed verification: ${validationDetails(published)}`);
-    }
-    return { manifest: published.manifest, current_scope: published.manifest.current_scope };
+      ? await confirmedManifest(manifest, projectRoot, { scopeId }, timestamp)
+      : await proposedManifest(manifest, projectRoot, { scopeId, description, files, excludedFiles }, timestamp);
+    return publishScope(manifestPath, manifest, next);
   });
 }

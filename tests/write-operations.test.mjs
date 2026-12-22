@@ -280,11 +280,11 @@ function complete(project, args = []) {
   ]);
 }
 
-function completeWithFailure(project, failure) {
+function completeWithFailure(project, failure, args = []) {
   return spawnSync(process.execPath, [
     path.join(root, "scripts", "writes.mjs"), "complete-write", "--manifest", project.manifestPath,
     "--operation", project.operation, "--scope-id", scopeId, "--approval-id", project.approvalId,
-    "--batch", project.batchPath, ...(project.commitPath ? ["--commit", project.commitPath] : []), "--recorded-at", timestamp,
+    "--batch", project.batchPath, ...(project.commitPath ? ["--commit", project.commitPath] : []), "--recorded-at", timestamp, ...args,
   ], { cwd: root, encoding: "utf8", env: { ...process.env, AUTHOR_TOOLKIT_TEST_FAILURE: failure } });
 }
 
@@ -1418,6 +1418,220 @@ test("complete-write --verify passes on valid post-write state and preserves def
   assert.equal(direct.already_recorded, true);
   assert.equal(direct.verification.valid, true);
   assert.equal(direct.verification.execution_gate.valid, true);
+});
+
+const proposeScope = ["--verify", "--propose-scope"];
+
+async function revisionFixture(t, operation = "chapter-revision") {
+  const project = await fixture(t, { approvals: false });
+  const { projectRoot, manifest, manifestPath } = project;
+  const [first, , last] = manifest.current_scope.files;
+  manifest.current_scope.files.reverse();
+  manifest.current_scope.excluded_files.push("manuscript/cover.png");
+  await writeFile(path.join(projectRoot, "manuscript/cover.png"), "cover");
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const approvalId = "EDIT-001";
+  const identity = ["--manifest", manifestPath, "--operation", operation, "--scope-id", scopeId, "--approval-id", approvalId];
+  const approved = run(["record-approval", ...identity, "--type", "edit", "--path", first.path, "--path", last.path,
+    "--reason", "Approved text-only revisions.", "--updated-at", timestamp]);
+  assert.equal(approved.status, 0, approved.stderr);
+  const batchPath = path.join(projectRoot, ".author-toolkit/.tmp/batch.json");
+  const contentFile = ".author-toolkit/.tmp/text.md";
+  await mkdir(path.dirname(batchPath), { recursive: true });
+  await writeFile(path.join(projectRoot, contentFile), project.output);
+  const files = [
+    { path: first.path, action: "modify", input_sha256: first.sha256, content_file: contentFile },
+    { path: last.path, action: "modify", input_sha256: last.sha256, content: project.output, output_sha256: project.outputHash },
+  ];
+  await writeFile(batchPath, JSON.stringify({ files }));
+  const backed = run(["record-backup", ...identity, "--batch", batchPath, "--recorded-at", timestamp]);
+  assert.equal(backed.status, 0, backed.stderr);
+  return { ...project, operation, approvalId, batchPath, files, contentFile, indexPath: path.join(projectRoot, manifest.paths.backups, "index.json") };
+}
+
+function scopeCommand(project, args) {
+  return spawnSync(process.execPath, [path.join(root, "scripts/record-scope.mjs"), "--manifest", project.manifestPath,
+    "--scope-id", scopeId, ...args], { encoding: "utf8" });
+}
+
+test("complete-write --propose-scope preserves reading order and exclusions; confirmation is separate and retries are read-only", async (t) => {
+  const project = await revisionFixture(t);
+  const { manifest, manifestPath, indexPath } = project;
+  const result = complete(project, proposeScope);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const out = JSON.parse(result.stdout);
+  assert.equal(out.verification.valid, true);
+  assert.equal(out.verification.execution_gate.executed, 1);
+  assert.equal(out.scope_proposal.valid, true);
+  const expected = structuredClone(manifest);
+  expected.updated_at = timestamp;
+  expected.current_scope.created_at = timestamp;
+  expected.current_scope.status = "proposed";
+  for (const file of out.receipt.files) {
+    assert.equal(file.output_sha256, project.outputHash);
+    expected.current_scope.files.find((entry) => entry.path === file.path).sha256 = file.output_sha256;
+  }
+  assert.deepEqual(out.scope_proposal.current_scope, expected.current_scope);
+  assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), expected);
+  const index = await readFile(indexPath, "utf8");
+  for (const status of ["proposed", "confirmed"]) {
+    if (status === "confirmed") {
+      const confirmed = scopeCommand(project, ["--confirm"]);
+      assert.equal(confirmed.status, 0, confirmed.stderr);
+    }
+    const before = await readFile(manifestPath, "utf8");
+    const retry = complete(project, proposeScope);
+    assert.equal(retry.status, 0, retry.stderr + retry.stdout);
+    const repeated = JSON.parse(retry.stdout);
+    assert.equal(repeated.already_recorded, true);
+    assert.equal(repeated.scope_proposal.current_scope.status, status);
+    assert.equal(await readFile(manifestPath, "utf8"), before);
+    assert.equal(await readFile(indexPath, "utf8"), index);
+  }
+  const later = JSON.parse(await readFile(manifestPath, "utf8"));
+  later.current_scope.scope_id = "scope-later";
+  await writeFile(manifestPath, JSON.stringify(later));
+  const rejected = complete(project, [...proposeScope, "--cleanup-inputs"]);
+  assert.equal(rejected.status, 1);
+  const failure = JSON.parse(rejected.stdout);
+  assert.equal(failure.verification.validation.valid, true);
+  assert.equal(failure.verification.valid, false);
+  assert.equal(failure.scope_proposal.valid, false);
+  assert.deepEqual(failure.cleaned_inputs, []);
+  assert.equal(await readFile(manifestPath, "utf8"), JSON.stringify(later));
+
+  later.current_scope.scope_id = scopeId;
+  const edited = later.current_scope.files[0];
+  const newer = "Later revision in the same scope\n";
+  const { createHash } = await import("node:crypto");
+  edited.sha256 = createHash("sha256").update(newer).digest("hex");
+  await writeFile(path.join(project.projectRoot, edited.path), newer);
+  await writeFile(manifestPath, JSON.stringify(later));
+  const oldBatch = complete(project, [...proposeScope, "--cleanup-inputs"]);
+  assert.equal(oldBatch.status, 1);
+  const old = JSON.parse(oldBatch.stdout);
+  assert.equal(old.verification.validation.valid, true);
+  assert.match(old.scope_proposal.error, /receipt output does not match/);
+  assert.equal(await readFile(manifestPath, "utf8"), JSON.stringify(later));
+  assert.equal(await readFile(path.join(project.projectRoot, edited.path), "utf8"), newer);
+  assert.equal(await readFile(indexPath, "utf8"), index);
+});
+
+test("complete-write --propose-scope also supports prose and ai-cleanup with post-verification cleanup", async (t) => {
+  for (const operation of ["prose", "ai-cleanup"]) {
+    const project = await revisionFixture(t, operation);
+    const result = complete(project, [...proposeScope, "--cleanup-inputs"]);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    const out = JSON.parse(result.stdout);
+    assert.equal(out.scope_proposal.current_scope.status, "proposed");
+    assert.deepEqual(out.cleaned_inputs, [".author-toolkit/.tmp/batch.json", project.contentFile]);
+    await assert.rejects(readFile(project.batchPath), { code: "ENOENT" });
+  }
+});
+
+test("complete-write --propose-scope rejects incompatible commands, operations and mixed actions before publication", async (t) => {
+  const project = await publicationFixture(t);
+  const before = await readFile(path.join(project.projectRoot, project.manifest.paths.backups, "index.json"), "utf8");
+  for (const result of [
+    run(["record-backup", "--manifest", project.manifestPath, "--propose-scope"]),
+    complete(project, ["--propose-scope"]),
+    complete(project, [...proposeScope, "--commit", "journal.json"]),
+    complete({ ...project, operation: "creation-commit" }, proposeScope),
+    complete({ ...project, operation: "draft-baseline" }, proposeScope),
+  ]) {
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /--propose-scope/);
+  }
+  const mixed = complete(project, proposeScope);
+  assert.equal(mixed.status, 1);
+  assert.match(mixed.stderr, /modify-only/);
+  assert.equal(await readFile(path.join(project.projectRoot, project.manifest.paths.backups, "index.json"), "utf8"), before);
+  await assert.rejects(readFile(path.join(project.projectRoot, "manuscript/new.md")), { code: "ENOENT" });
+});
+
+test("complete-write --propose-scope refuses scope, input, inventory and external drift before touching any targets", async (t) => {
+  const project = await revisionFixture(t);
+  const { projectRoot, manifest, manifestPath, indexPath } = project;
+  const index = await readFile(indexPath, "utf8");
+  const inputs = await Promise.all(project.files.map((file) => readFile(path.join(projectRoot, file.path))));
+  async function reject(candidate, reason) {
+    const before = JSON.stringify(candidate);
+    await writeFile(manifestPath, before);
+    const result = complete(project, [...proposeScope, "--cleanup-inputs"]);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, reason);
+    assert.equal(await readFile(manifestPath, "utf8"), before);
+    assert.equal(await readFile(indexPath, "utf8"), index);
+    for (const [i, file] of project.files.entries()) assert.deepEqual(await readFile(path.join(projectRoot, file.path)), inputs[i]);
+    assert.ok(await readFile(project.batchPath));
+  }
+  const scope = manifest.current_scope;
+  for (const current of [undefined, { ...scope, status: "proposed" }, { ...scope, scope_id: "other" }]) {
+    await reject({ ...manifest, current_scope: current }, /matching confirmed current scope/);
+  }
+  for (const changes of [
+    { files: scope.files.slice(1) },
+    { files: [{ ...scope.files[0], sha256: "0".repeat(64) }, ...scope.files.slice(1)] },
+  ]) await reject({ ...manifest, current_scope: { ...scope, ...changes } }, /input does not match/);
+  await reject({ ...manifest, current_scope: { ...scope, files: [...scope.files, { ...scope.files[0], path: "story-bible.md" }] } }, /outside manuscript inventory/);
+  await reject({ ...manifest, current_scope: { ...scope, excluded_files: ["missing.png"] } }, /non-manuscript inventory exclusion/);
+  await writeFile(path.join(projectRoot, "manuscript/new.md"), "External addition");
+  await reject(manifest, /not registered in the current scope/);
+  await rm(path.join(projectRoot, "manuscript/new.md"));
+  await writeFile(path.join(projectRoot, scope.files[1].path), "External edit");
+  await reject(manifest, /changed since the scope was recorded/);
+});
+
+test("complete-write --propose-scope keeps evidence and inputs after interruption; recovery requires explicit record-scope", async (t) => {
+  for (const failure of ["complete-write-scope", "complete-write-index"]) {
+    const project = await revisionFixture(t);
+    const { manifestPath, projectRoot, manifest, indexPath } = project;
+    const before = await readFile(manifestPath, "utf8");
+    const args = [...proposeScope, "--cleanup-inputs"];
+    const interrupted = completeWithFailure(project, failure, args);
+    assert.equal(interrupted.status, 1);
+    if (failure === "complete-write-scope") {
+      const out = JSON.parse(interrupted.stdout);
+      assert.equal(out.verification.valid, false);
+      assert.equal(out.verification.execution_gate.valid, true);
+      assert.equal(out.receipt.approval_id, project.approvalId);
+      assert.match(out.scope_proposal.error, /injected failure.*record-scope/);
+      assert.deepEqual(out.cleaned_inputs, []);
+    } else assert.match(interrupted.stderr, /injected failure.*preserved evidence/);
+    const retry = complete(project, args);
+    assert.equal(retry.status, 1, retry.stdout);
+    const out = JSON.parse(retry.stdout);
+    assert.match(out.scope_proposal.error, /receipt output.*record-scope/);
+    assert.deepEqual(out.cleaned_inputs, []);
+    assert.equal(await readFile(manifestPath, "utf8"), before);
+    assert.equal(await readFile(path.join(projectRoot, project.contentFile), "utf8"), project.output);
+    assert.equal(await readFile(path.join(projectRoot, project.files[0].path), "utf8"), project.output);
+    const scope = manifest.current_scope;
+    const recovery = scopeCommand(project, ["--status", "proposed", "--description", scope.description,
+      ...scope.files.flatMap((file) => ["--file", file.path]), "--exclude", scope.excluded_files[0]]);
+    assert.equal(recovery.status, 0, recovery.stderr);
+    const recovered = complete(project, args);
+    assert.equal(recovered.status, 0, recovered.stderr + recovered.stdout);
+    assert.equal(JSON.parse(recovered.stdout).already_recorded, true);
+    assert.deepEqual(JSON.parse(await readFile(indexPath, "utf8")).executions, [out.receipt]);
+  }
+});
+
+test("complete-write --verify alone reports stale hashes even on an eligible revision; retry cannot retrofit a proposal", async (t) => {
+  const project = await revisionFixture(t);
+  const before = await readFile(project.manifestPath, "utf8");
+  const first = complete(project, ["--verify"]);
+  assert.equal(first.status, 1, first.stdout);
+  const out = JSON.parse(first.stdout);
+  assert.equal(out.verification.validation.valid, false);
+  assert.equal(out.verification.execution_gate.valid, true);
+  assert.equal(Object.hasOwn(out, "scope_proposal"), false);
+  const retry = complete(project, proposeScope);
+  assert.equal(retry.status, 1, retry.stdout);
+  const repeated = JSON.parse(retry.stdout);
+  assert.equal(repeated.scope_proposal.valid, false);
+  assert.deepEqual(repeated.receipt, out.receipt);
+  assert.equal(await readFile(project.manifestPath, "utf8"), before);
 });
 
 test("complete-write --verify exits 1 while printing complete JSON on post-write validation failure", async (t) => {

@@ -718,7 +718,11 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   project-relative `content_file` inside the project root with optional
   `output_sha256` and strict UTF-8 decoding preserving BOM), verifies each
   output, and generates preserved post-write evidence and its linked receipt in
-  one invocation;
+  one invocation. For `chapter-revision`, `prose` or `ai-cleanup` batches that
+  only `modify` manuscript files in the matching confirmed scope, opt into
+  `complete-write --verify --propose-scope` to record the verified hashes as
+  `proposed` before validation. Check the exit status and `verification.valid`;
+  run `record-scope.mjs --confirm` only after explicit author confirmation.
   `record-execution` is reserved for interrupted or historical evidence recovery.
   `preflight --diagnose` audits their recoverability before reconciliation and
   exposes the author decision required when no usable evidence remains.

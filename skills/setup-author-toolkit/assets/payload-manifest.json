@@ -288,7 +288,7 @@
     },
     {
       "path": "scripts/lib/scope.mjs",
-      "sha256": "89e1812205cca056b208eabcf83a804426fb5e5016310efec099a56f3114b281"
+      "sha256": "092c2535dd94d40d875df2df412e924c996a7251cd34c70dbd8b7cd2293c7803"
     },
     {
       "path": "scripts/lib/setup-entry-files.mjs",
@@ -340,7 +340,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "31d5808c599898d3b6e354caf6d2af29ea397d03670a73309bf5a73fb084a2cd"
+      "sha256": "00c8da7eae02d7f030ccf8eb5f417026d139f9bd37a722226bb2c9c0e15a796e"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",
@@ -424,7 +424,7 @@
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "c03735eae4399e7fb4aef1b68e234f99709dcb07c860f7c117c26d4e4a64b4a2"
+      "sha256": "97b37a0156f3fe1680ec1c762cc63eb6e1eafc460d125a012416fc2a5c4d473e"
     }
   ]
 }
