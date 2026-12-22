@@ -231,7 +231,10 @@ reports by stage and audit, reports linked by the index and latest review jobs,
 the latest review job per mode and perspective, and the fresh reader-state.
 It reports one exit status for project, evidence, and execution failures. Review
 jobs are discovered under `.author-toolkit/reviews/` and the registered sessions
-path; their reader-state paths remain authoritative. `--full` writes nothing,
+path; their reader-state paths remain authoritative. For the current scope,
+`--full` also lists operations whose selected reports or indexed coverage units
+record a different manuscript SHA-256 (`evidence.input_mismatches` in JSON).
+These notices are non-blocking. `--full` writes nothing,
 does not refresh the cache, and cannot be combined with `--digest`. It validates
 artifacts and their references, not evidence currency, semantic evidence reuse,
 operation completion, or current-draft revision convergence; the active strategy
