@@ -184,7 +184,7 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "f5034844a532d15b87b0fd184855d2b60fef7610662bf3c6cb7adbc56724bb7f"
+      "sha256": "84e66f647ef311ec059a8042b29806a8c7d43409ee4445c68deaa198b37dfbbb"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",

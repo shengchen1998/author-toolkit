@@ -121,6 +121,32 @@ test("active synthesis and indexed unit paths remain comparable when source repo
   assert.ok(summary.items.every((item) => item.input_path === chapter));
 });
 
+test("source-only reports compare the union of indexed unit paths even when unit hashes match", async (t) => {
+  const { file, report, register, manifest, check, args } = await fixture(t);
+  const source = "reports/local.md";
+  const files = manifest.current_scope.files;
+  await report(source, {
+    report_id: "local",
+    created_at: "2026-11-15T01:00:00Z",
+    inputs: files.map(({ path }) => ({ ...mismatch, path })),
+  });
+  register([source]);
+  const index = JSON.parse(await readFile(file(indexPath), "utf8"));
+  for (const [i, ref] of index.entries[0].units.slice(0, 2).entries()) {
+    const unit = JSON.parse(await readFile(file(ref.path), "utf8"));
+    unit.source_report = source;
+    unit.paths = [files[i]];
+    await writeFile(file(ref.path), JSON.stringify(unit));
+  }
+  const summary = check().evidence.input_mismatches;
+  assert.deepEqual(summary.items.map((item) => [item.path, item.input_path]), [
+    [source, chapter],
+    [source, "manuscript/chapter-02.md"],
+  ]);
+  const installed = JSON.parse(run(path.join(setup, "scripts/check.mjs"), [...args, "--json"]));
+  assert.deepEqual(installed.evidence.input_mismatches, summary);
+});
+
 test("bounded mismatch details preserve every affected operation including those past the limit", async (t) => {
   const { report, register, args, check } = await fixture(t);
   const names = [];

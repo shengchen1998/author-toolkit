@@ -137,9 +137,19 @@ function inputMismatches(scope, selectedScopeId, reports, selectedReports, units
       if (items.length < 12) items.push({ ...artifact, input_path: path, reason: "current_scope_sha256_mismatch" });
     }
   };
+  const sourcePaths = new Map();
+  for (const unit of units.values()) {
+    const source = unit.source_report;
+    if (selectedReports.has(source) || reports.get(source)?.stage !== unit.operation) continue;
+    if (!sourcePaths.has(source)) sourcePaths.set(source, new Set());
+    const paths = sourcePaths.get(source);
+    for (const input of unit.paths) paths.add(input.path);
+  }
   for (const [path, envelope] of reports) {
-    if (!selectedReports.has(path) || reportScopeId(envelope) !== selectedScopeId) continue;
-    const inputs = envelope.inputs.filter((input) => input.version_type === "sha256")
+    if (reportScopeId(envelope) !== selectedScopeId) continue;
+    const paths = sourcePaths.get(path);
+    if (!selectedReports.has(path) && !paths) continue;
+    const inputs = envelope.inputs.filter((input) => input.version_type === "sha256" && (!paths || paths.has(input.path)))
       .map((input) => ({ path: input.path, sha256: input.version }));
     compare({ path, operation: envelope.stage }, inputs);
   }
