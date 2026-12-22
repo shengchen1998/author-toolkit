@@ -1187,7 +1187,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(state, /explicitly request batch handling/);
   assert.match(state, /mention once that the author can reply by ID with several decisions/);
   assert.match(state, /stable operation gate, mention a pause, `author-handoff` or an explicitly narrowed requested pass with named gaps/);
-  assert.match(draftGates, /independent drafts before publishing and ingesting findings[\s\S]*new issues, repeats, decisions reused and material changes by ID/);
+  assert.match(draftGates, /independent drafts before publishing and ingesting findings/);
   assert.match(state, /Keep nonblocking unknowns labeled as unknown/);
   assert.match(state, /`pending_action\.reason`/);
   const draftGatesPreamble = draftGates.split("\n## Operation routing\n")[0];
@@ -2116,7 +2116,12 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.doesNotMatch(handoff, /scaffold-report|Write the assigned immutable/);
   assert.match(review, /every chunk and synthesis[\s\S]*caller reconciles IDs and decisions[\s\S]*scaffold-report --record-findings/);
   assert.match(protocol, /isolated reviewer returns draft[\s\S]*caller applies \[Review brief and decision reuse\][\s\S]*Replace provisional IDs[\s\S]*caller publishes immutable[\s\S]*hash published children/);
-  assert.match(state, /preserving `stage`, finding `audit`, `technique` and `issue`/);
+  const identity = state.split("## Finding identity across reruns\n")[1].split("\n## ")[0];
+  assert.match(identity, /complete planned batch per prefix via `author-project next-finding-id`[\s\S]*disjoint provisional ranges[\s\S]*Recheck unused IDs/);
+  assert.match(identity, /Within the same `stage` and finding `audit`[\s\S]*stable ID[\s\S]*original `technique` and `issue`/);
+  assert.match(identity, /If `stage` or finding `audit` differs, use a new ID and link the prior ID and decision/);
+  const completion = review.split("## Findings and completion\n")[1];
+  assert.match(completion, /reruns in every review mode[\s\S]*new issues, repeats, decisions reused and material changes by ID/);
   assert.match(state, /before `scaffold-report` or ingestion[\s\S]*overlapping location or quotation[\s\S]*prior decision reason/);
   assert.match(state, /distinct issues new IDs even at the same location/);
   assert.match(state, /only for a material change[\s\S]*prior decision and concrete change[\s\S]*explicit reopening/);

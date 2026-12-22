@@ -568,8 +568,10 @@ can additionally use `story-structure` Audit without adopting the
 6. As in all shared reviews, the caller generates `reports/review_brief.md` through
    `author-project review-brief` after independent observations return. Before
    publishing each chunk or synthesis, compare the passage, issue and prior reason.
-   Repeats keep their IDs and decisions; reconsider only material changes. Distinct
-   issues get separate IDs even on the same line. Reviewers never see the brief.
+   Repeats within the same `stage` and finding `audit` keep their IDs and decisions;
+   reconsider only material changes. Across operations or audits, link the prior ID
+   and decision under a new ID. Distinct issues get separate IDs even on the same
+   line. Reviewers never see the brief.
    Rerun summaries distinguish new issues, repeats and changed evidence by ID.
 7. Report request completion separately from current-draft revision convergence.
    Request review never satisfies the full-target current-scope review requirement; after only

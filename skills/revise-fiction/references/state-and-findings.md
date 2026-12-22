@@ -95,7 +95,9 @@ Reports are immutable while retained. Author decisions, stale marks, later locat
 
 ## Finding identity across reruns
 
-Supply provisional IDs via `author-project next-finding-id` before dispatch. Before publication the caller checks prior reports and tracker rows by stable ID or matching audit, file, passage and issue. Reuse the ID for the same issue, preserving `stage`, finding `audit`, `technique` and `issue` (only whitespace normalizes in the last two). Give distinct issues new IDs even at the same location. For reviews apply [Review brief and decision reuse](#review-brief-and-decision-reuse).
+Before dispatch, allocate the complete planned batch per prefix via `author-project next-finding-id`. Supply disjoint provisional ranges; never restart numbering or use fixed blocks. Recheck unused IDs before publication.
+
+Within the same `stage` and finding `audit`, check tracker and prior reports by stable ID, then technique, file, quotation or overlapping passage and issue. Reuse the same issue's ID and original `technique` and `issue` (whitespace-normalized). If `stage` or finding `audit` differs, use a new ID and link the prior ID and decision in the report body. Give distinct issues new IDs even at the same location. For reviews apply [Review brief and decision reuse](#review-brief-and-decision-reuse).
 
 A finding absent from an equivalent complete rerun becomes `stale`, not `resolved`, unless the author confirmed and the new text verifies the fix; record that status through `author-project` with `decide`. New findings enter as `open`.
 
