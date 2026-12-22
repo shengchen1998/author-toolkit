@@ -372,7 +372,10 @@ A quick run looks like this:
    is needed.
 4. Review evidence and proposals at the author gates. The agent presents one
    active decision at a time so you can discuss evidence and alternatives before
-   deciding. Concrete edit proposals also default to one active item at a time
+   deciding. With multiple findings, you can give several decisions by ID in one
+   reply. At a stable operation gate you can pause, request a handoff or narrow
+   the requested pass with the remaining gaps recorded.
+   Concrete edit proposals also default to one active item at a time
    (unless you explicitly ask to batch them), with explicit three-way choices—accept,
    revise with feedback, or reject/defer—plus partial acceptance and batch splitting
    rather than bundled all-or-nothing approval. Before presenting each concrete
@@ -500,8 +503,9 @@ be skipped with the reason recorded. A direct entry or narrowed requested pass
 does not by itself establish current-draft revision convergence.
 
 Within a shared `prose` operation, selected audits 1-18 still run one at a time.
-After a validated fully covered clean report is persisted with its local evidence
-and run index, the next selected audit starts without an empty confirmation.
+For each fully covered clean audit, the caller publishes and indexes the report,
+builds full local coverage units from its returned path and saves progress before
+drafting the next selected audit. No empty confirmation is needed.
 Findings, incomplete or degraded applicable coverage, input changes, and approval
 needs retain their gates. The final selected audit still stops at the `prose` gate.
 
@@ -561,11 +565,12 @@ can additionally use `story-structure` Audit without adopting the
    silently expand them to full chapters or the full manuscript. If full-scope
    review was explicitly selected, instead run a full-target current-scope review
    with a sequential fresh reader.
-6. Generate `reports/review_brief.md` through `author-project review-brief` from resolved and dismissed tracker findings.
-   Reconcile repeated observations after independent review: preserve their finding
-   IDs and decisions unless the relevant passage, factual basis, dependency, or
-   underlying issue materially changed. Reviewers, including the fresh reader, do
-   not receive this brief.
+6. As in all shared reviews, the caller generates `reports/review_brief.md` through
+   `author-project review-brief` after independent observations return. Before
+   publishing each chunk or synthesis, compare the passage, issue and prior reason.
+   Repeats keep their IDs and decisions; reconsider only material changes. Distinct
+   issues get separate IDs even on the same line. Reviewers never see the brief.
+   Rerun summaries distinguish new issues, repeats and changed evidence by ID.
 7. Report request completion separately from current-draft revision convergence.
    Request review never satisfies the full-target current-scope review requirement; after only
    request review, state that full-manuscript current-draft revision convergence has not been reverified.

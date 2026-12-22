@@ -1185,6 +1185,9 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(state, /Otherwise, each assistant turn has one active decision/);
   assert.match(state, /discussion alone does not advance the queue or approve work/);
   assert.match(state, /explicitly request batch handling/);
+  assert.match(state, /mention once that the author can reply by ID with several decisions/);
+  assert.match(state, /stable operation gate, mention a pause, `author-handoff` or an explicitly narrowed requested pass with named gaps/);
+  assert.match(draftGates, /independent drafts before publishing and ingesting findings[\s\S]*new issues, repeats, decisions reused and material changes by ID/);
   assert.match(state, /Keep nonblocking unknowns labeled as unknown/);
   assert.match(state, /`pending_action\.reason`/);
   const draftGatesPreamble = draftGates.split("\n## Operation routing\n")[0];
@@ -1818,12 +1821,14 @@ test("shared prose advances clean audits without weakening author gates", async 
   assert.match(continuation, /selected audits 1-18/);
   assert.match(continuation, /does not apply to standalone audits, audit 19, or `ai-cleanup`/);
   assert.match(continuation, /every unit of the agreed scope/);
+  assert.match(continuation, /before starting or drafting another audit/);
   assert.match(continuation, /`findings: \[\]`/);
   assert.match(continuation, /`operation_coverage=full`/);
   assert.match(continuation, /`engine\.degraded=false`/);
   assert.match(continuation, /language-inapplicable subchecks/);
   assert.match(continuation, /requested applicable coverage that is partial or skipped is not clean/);
-  assert.match(continuation, /Validate and publish the report/);
+  assert.match(continuation, /scaffold-report\.mjs --record-findings --cleanup-inputs --json[\s\S]*returned immutable report `path`, never the cleaned body or envelope[\s\S]*--scaffold-unit --source-report <path>/);
+  assert.match(continuation, /--entry[\s\S]*Before drafting the next audit[\s\S]*set-pending --session-note-stdin --digest/);
   assert.match(continuation, /index the run in the tracker before continuing/);
   assert.match(continuation, /without presenting an empty report template or asking whether to continue/);
   assert.match(continuation, /Continue automatically only within the author-selected audit queue/);
@@ -2078,7 +2083,8 @@ test("creation handoffs and workshop output remain pointer based", async () => {
 });
 
 test("review layers require real text, fresh isolation, and complete synthesis", async () => {
-  const [review, protocol, handoff] = await Promise.all([
+  const [state, review, protocol, handoff] = await Promise.all([
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
     readFile(path.join(root, "skills/author-review/SKILL.md"), "utf8"),
     readFile(path.join(root, "skills/author-review/references/chunked-review.md"), "utf8"),
     readFile(
@@ -2106,6 +2112,14 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(review, /collect` validates the review job and coverage/i);
   assert.match(handoff, /Review job path:/);
   assert.match(handoff, /Reader-state path:/);
+  assert.match(handoff, /provisional ID[\s\S]*Stage only draft body and envelope inputs[\s\S]*Return draft paths/);
+  assert.doesNotMatch(handoff, /scaffold-report|Write the assigned immutable/);
+  assert.match(review, /every chunk and synthesis[\s\S]*caller reconciles IDs and decisions[\s\S]*scaffold-report --record-findings/);
+  assert.match(protocol, /isolated reviewer returns draft[\s\S]*caller applies \[Review brief and decision reuse\][\s\S]*Replace provisional IDs[\s\S]*caller publishes immutable[\s\S]*hash published children/);
+  assert.match(state, /preserving `stage`, finding `audit`, `technique` and `issue`/);
+  assert.match(state, /before `scaffold-report` or ingestion[\s\S]*overlapping location or quotation[\s\S]*prior decision reason/);
+  assert.match(state, /distinct issues new IDs even at the same location/);
+  assert.match(state, /only for a material change[\s\S]*prior decision and concrete change[\s\S]*explicit reopening/);
 });
 
 test("persisted artifact-prose language, baseline fidelity, publication history, and single-file coverage contracts stay synchronized", async () => {

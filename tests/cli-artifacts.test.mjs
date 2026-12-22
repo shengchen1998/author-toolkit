@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { root } from "./helpers.mjs";
+import { exampleRoot, readManifest, root } from "./helpers.mjs";
 
 const validator = path.join(root, "scripts", "validate.mjs");
 const timestamp = "2026-11-04T00:00:00Z";
@@ -231,6 +231,57 @@ test("validator resolves project artifacts from an outside cwd and preserves sta
 
   const standalone = runValidator(["--creation-batch", path.relative(root, files.batch)]);
   assert.equal(standalone.status, 0, standalone.stderr);
+});
+
+test("clean prose audits accumulate units from returned report paths after input cleanup", async (t) => {
+  const project = path.join(await temporaryDirectory(t), "project");
+  await cp(exampleRoot(), project, { recursive: true });
+  const tmp = path.join(project, ".author-toolkit/.tmp");
+  await mkdir(tmp, { recursive: true });
+  const { current_scope: scope } = await readManifest();
+  function run(script, args) {
+    const result = spawnSync(process.execPath, [
+      path.join(root, "scripts", script), "--manifest", ".author-toolkit/project.json", ...args, "--json",
+    ], { cwd: project, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+
+  const units = [];
+  for (const audit of ["active-passive", "parallel-structure"]) {
+    const body = path.join(tmp, "body.md");
+    await writeFile(body, `# ${audit}\n\n## Language coverage\n\nCoverage: full (en).\n`);
+    const envelope = await writeJson(tmp, "envelope.json", {
+      audit,
+      skill: { name: "prose-mechanics" },
+      engine: {
+        name: "conversational", version: "unknown", degraded: false,
+        notes: `operation_coverage=full; coverage=full; subchecks=${audit}`,
+      },
+    });
+    const report = run("scaffold-report.mjs", [
+      "--preset", "prose", "--scope-id", scope.scope_id, "--output-dir", "reports/prose",
+      "--body", body, "--envelope", envelope, "--created-at", `2026-11-04T00:00:0${units.length}Z`,
+      "--record-findings", "--cleanup-inputs",
+    ]);
+    assert.equal(report.finding_count, 0);
+    assert.deepEqual(report.record_findings.audit_runs.inserted, [report.path]);
+    for (const file of [body, envelope]) await assert.rejects(readFile(file), { code: "ENOENT" });
+
+    const unit = run("coverage-index.mjs", [
+      "--scaffold-unit", "--source-report", report.path, "--subcheck", audit,
+      "--unit-id", audit, "--unit-out", `reports/coverage/${audit}.json`,
+    ]);
+    const saved = JSON.parse(await readFile(path.join(project, unit.path), "utf8"));
+    assert.equal(saved.source_report, report.path);
+    assert.deepEqual(saved.paths, scope.files);
+    assert.deepEqual(saved.subchecks, [audit]);
+    units.push({ unit_id: unit.unit_id, path: unit.path });
+    const entry = { operation: "prose", units, synthesis_report: null, synthesis_coverage: null };
+    await writeJson(tmp, "entry.json", entry);
+    const index = run("coverage-index.mjs", ["--entry", ".author-toolkit/.tmp/entry.json", "--cleanup-inputs"]);
+    assert.deepEqual(JSON.parse(await readFile(path.join(project, index.path), "utf8")).entries, [entry]);
+  }
 });
 
 test("review brief CLI validates resolved and dismissed decisions against the tracker", async (t) => {

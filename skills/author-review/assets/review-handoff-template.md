@@ -11,11 +11,11 @@
 - Request-review units: request only; exact changed and affected line ranges with necessary local context
 - Review job path:
 - Next unfinished unit or synthesis:
-- Report destination:
+- Draft body and envelope paths for the caller:
 - Reader-state path: fresh only
+- Draft reader-state update path: fresh only
 - Finding ID prefix:
-- Allocated finding ID block:
-- Shared finding identity reference path:
+- Allocated finding ID block (provisional):
 
 Use the installed review-job and reader-state artifact contracts. This handoff records pointers and resume state, not their JSON fields or content.
 
@@ -34,11 +34,10 @@ Delete the two lines that do not apply. State the fresh target reader inline in 
 1. Start or resume a session with no earlier review or self-assessment context. For fresh, restore only the named reader-state so the same logical reviewer continues in strict manuscript order.
 2. Start the `author-review` procedure with the named perspective, review mode, scope ID, and this handoff path.
 3. Read `skills/author-review/references/chunked-review.md`, only the assigned checklist section, the Chinese standards reference when permitted, and the other permitted inputs. Validate the review job, source hashes, next unit, and applicable parent synthesis before reviewing.
-4. Review actual manuscript text within the context budget. Produce finding v2 with the narrowest truthful location, a recommendation, and judgment confidence. Use only IDs in the allocated block for different issues; read the report envelope and finding identity sections at the named shared reference path without reading prior reports. Link related cross-file findings without inventing one location.
-5. Write the assigned immutable chunk or synthesis report through `author-project scaffold-report` with human-readable scope, `Language coverage` and `Review coverage` sections, and exactly one report v2 JSON envelope at the report destination. Supply the actual body and envelope, omitting `findings` only for a clean report; use the handoff's report stage and disclose every `partial` or `skipped` unit and check. The CLI validates before its create-only publication; do not hand-assemble the envelope or modify an existing report.
+4. Review actual manuscript text within the context budget. Use finding v2 with a provisional ID from the allocated block, the narrowest truthful location, a recommendation and judgment confidence. Link related cross-file findings without inventing one location. Keep the tracker, review brief and prior reports out of this session.
+5. Stage only draft body and envelope inputs for the assigned chunk or synthesis at the supplied paths. Include human-readable scope, `Language coverage` and `Review coverage`; supply the handoff's report stage, provisional findings (empty for a clean report) and every `partial` or `skipped` unit and check.
 6. Use `engine.name: "conversational"` and record separate-session execution, version or `unknown`, and degradation. Include `scope_id=<actual-scope-id>`, `review_mode=<named mode>`, actual `operation_coverage=full|partial|skipped`, the single actual `subchecks=intent|standards|fresh` value, and a language coverage summary with the actual status, for example `Language coverage: full (zh-CN)` or `coverage=full`, in `engine.notes`.
-7. Update the review job with actual coverage and the next unfinished unit or synthesis. For fresh, persist only this reviewer's reader-state after the unit. Update this handoff's next action without copying manuscript, reports, findings, or reader-state content into it.
-8. Return the report path, actual coverage, and finding count. Make no manuscript or Story Bible edits.
+7. For fresh, stage only your own reader-state update separately. Return draft paths, actual coverage and finding count to the caller and stop. The caller reconciles provisional IDs before publication and ingestion, then updates the review job, reader-state links and next action. Keep manuscript, reports, findings and reader-state content out of the handoff.
 
 ## Resume command
 
