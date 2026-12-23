@@ -90,6 +90,15 @@ export async function validateProjectFiles(manifest, manifestPath, { skipPending
   return { valid: errors.length === 0, errors, projectRoot };
 }
 
+function indexTimeAtOrBeforeManifest(indexTime, manifestTime) {
+  const difference = Date.parse(indexTime) - Date.parse(manifestTime);
+  if (difference !== 0) return difference < 0;
+  const indexFraction = /\.(\d+)/.exec(indexTime)?.[1] ?? "";
+  const manifestFraction = /\.(\d+)/.exec(manifestTime)?.[1] ?? "";
+  const width = Math.max(indexFraction.length, manifestFraction.length);
+  return indexFraction.padEnd(width, "0") <= manifestFraction.padEnd(width, "0");
+}
+
 export async function validatePendingArtifactIndex(manifest, manifestPath, suppliedIndex) {
   const pending = manifest.pending_action;
   if (!pending?.artifact_index) return { valid: true, errors: [] };
@@ -120,7 +129,7 @@ export async function validatePendingArtifactIndex(manifest, manifestPath, suppl
   if (index.updated_at !== pending.updated_at) {
     errors.push(fileError("/pending_action/artifact_index/updated_at", "index timestamp must match pending action"));
   }
-  if (!(Date.parse(index.updated_at) <= Date.parse(manifest.updated_at))) {
+  if (!indexTimeAtOrBeforeManifest(index.updated_at, manifest.updated_at)) {
     errors.push(fileError("/pending_action/artifact_index/updated_at", "index timestamp must not be later than manifest update time"));
   }
   const inline = pending.artifacts ?? [];

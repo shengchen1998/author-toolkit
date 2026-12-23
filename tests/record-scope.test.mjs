@@ -28,7 +28,7 @@ async function fixture(t) {
   return { ...created, manifestPath: path.join(created.projectRoot, ".author-toolkit/project.json") };
 }
 
-async function indexedFixture(t) {
+async function indexedFixture(t, updatedAt = "2026-11-17T08:00:00+08:00") {
   const { projectRoot, manifestPath, manifest } = await fixture(t);
   const artifacts = Array.from({ length: 9 }, (_, index) => `reports/pending-${index}.md`);
   for (const artifact of artifacts) await writeFile(path.join(projectRoot, artifact), "Evidence\n");
@@ -36,7 +36,7 @@ async function indexedFixture(t) {
     path.join(root, "scripts/set-pending.mjs"), "--project-root", projectRoot,
     "--operation", "diagnostics", "--status", "awaiting_author",
     "--reason", "Await confirmation.", "--scope-id", manifest.current_scope.scope_id,
-    "--updated-at", "2026-11-17T08:00:00+08:00",
+    "--updated-at", updatedAt,
     ...artifacts.flatMap((artifact) => ["--artifact", artifact]),
   ], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
@@ -143,6 +143,19 @@ test("record-scope rejects indexed pending artifacts newer than the candidate or
     assert.match(result.stderr, /index timestamp must match pending action/);
     assert.equal(await readFile(manifestPath, "utf8"), before);
   }
+});
+
+test("record-scope compares indexed pending artifacts at submillisecond precision", async (t) => {
+  const { manifestPath, manifest } = await indexedFixture(t, "2026-11-17T08:00:00.123900+08:00");
+  const scopeId = manifest.current_scope.scope_id;
+  const before = await readFile(manifestPath, "utf8");
+  const earlier = run(proposalArgs(manifestPath, manifest, { scopeId, createdAt: "2026-11-17T00:00:00.123100Z" }));
+  assert.equal(earlier.status, 1);
+  assert.match(earlier.stderr, /index timestamp must not be later than manifest update time/);
+  assert.equal(await readFile(manifestPath, "utf8"), before);
+
+  const equal = run(proposalArgs(manifestPath, manifest, { scopeId, createdAt: "2026-11-17T00:00:00.1239Z" }));
+  assert.equal(equal.status, 0, equal.stderr);
 });
 
 test("record-scope confirmation rejects changed inputs instead of refreshing approved hashes", async (t) => {
