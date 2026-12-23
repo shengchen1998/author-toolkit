@@ -177,6 +177,9 @@ test("complete-write help separates scope proposals from author confirmation", (
   assert.match(result.stdout, /--propose-scope requires complete-write --verify without --commit/);
   assert.match(result.stdout, /modify-only\s+chapter-revision, prose or ai-cleanup/);
   assert.match(result.stdout, /record-scope\.mjs --confirm only after explicit author confirmation/);
+  assert.match(result.stdout, /--auto-confirm-scope requires --verify --propose-scope/);
+  assert.match(result.stdout, /Only after verification\s+passes.*same scope with new versions only/);
+  assert.match(result.stdout, /Retries only check the scope/);
 });
 
 test("set-pending.mjs distinguishes authorized transitions, decisions, blockers and terminal pauses", () => {

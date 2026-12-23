@@ -25,7 +25,7 @@ export async function inspectProjectManifest(manifestPath, { scopeId } = {}) {
   return inspectManifestValue(manifest, manifestPath, { scopeId });
 }
 
-export async function inspectManifestValue(manifest, manifestPath, { scopeId } = {}) {
+export async function inspectManifestValue(manifest, manifestPath, { scopeId, exactInventory = false, expectedReceipt } = {}) {
   const checks = [];
   const check = (name, result) => {
     checks.push({ path: name, ...result });
@@ -44,10 +44,10 @@ export async function inspectManifestValue(manifest, manifestPath, { scopeId } =
     check("pending-artifacts", await validatePendingArtifactIndex(manifest, manifestPath));
   }
   if (manifest.current_scope) {
-    check("scope", await validateScopeCurrency(manifest, manifestPath));
+    check("scope", await validateScopeCurrency(manifest, manifestPath, { exactInventory }));
   }
   if (check("tracker", await validateTracker(manifest, manifestPath))) {
-    check("executions", await inspectExecutionReceipts(manifest, manifestPath, { scopeId }));
+    check("executions", await inspectExecutionReceipts(manifest, manifestPath, { scopeId, expectedReceipt }));
   }
   return { valid: checks.every((result) => result.valid), manifest, checks };
 }

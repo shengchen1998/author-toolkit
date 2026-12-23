@@ -151,6 +151,8 @@ test("derived evidence and author-confirmed scopes have distinct statuses", asyn
   const rows = section(text, "## Contract values").split("\n");
   const statuses = (label) => codeValues(cells(rows.find((line) => line.startsWith(`| ${label} |`)))[1]);
   assert.deepEqual(statuses("Scope `status`"), ["proposed", "confirmed"]);
+  assert.match(text, /^\| Scope `status` \| .*verified revision carried that confirmation forward.*receipt-backed versions.*ordered membership and exclusions/m);
+  assert.match(text, /^\| `approval` \| .*explicit acceptance of exact candidates conditionally authorizes.*combined context-fit check/m);
   assert.deepEqual(statuses("Draft baseline `Status`"), ["proposed", "derived", "confirmed"]);
   assert.match(text, /^\| `draft-baseline` \| 草稿基线 \| .*automatically after source review and validation/m);
 });
