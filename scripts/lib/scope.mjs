@@ -118,15 +118,22 @@ async function assertSameManifest(manifestPath, manifest) {
   }
 }
 
-async function validateScopeCandidate(manifestPath, next) {
-  const candidate = await inspectManifestValue(next, manifestPath);
+async function validateScopeCandidate(manifestPath, next, { revision = false, receipt } = {}) {
+  const candidate = await inspectManifestValue(next, manifestPath, {
+    scopeId: receipt?.scope_id,
+    exactInventory: revision,
+    expectedReceipt: receipt,
+  });
   if (!candidate.valid) {
     throw new Error(`scope candidate failed project validation: ${validationDetails(candidate)}`);
   }
+  if (receipt && candidate.checks.find((check) => check.path === "executions")?.summary.unverified_count !== 0) {
+    throw new Error("execution gate failed before scope confirmation");
+  }
 }
 
-async function publishScope(manifestPath, manifest, next) {
-  await validateScopeCandidate(manifestPath, next);
+async function publishScope(manifestPath, manifest, next, options) {
+  await validateScopeCandidate(manifestPath, next, options);
   await assertSameManifest(manifestPath, manifest);
   await writeJsonAtomic(manifestPath, next);
   const published = await inspectProjectManifest(manifestPath);
@@ -136,7 +143,7 @@ async function publishScope(manifestPath, manifest, next) {
   return { manifest: published.manifest, current_scope: published.manifest.current_scope };
 }
 
-export async function revisionScope(manifestPath, manifest, { scopeId, files, recordedAt }, phase) {
+export async function revisionScope(manifestPath, manifest, { scopeId, files, recordedAt, expectedReceipt }, phase) {
   const current = manifest.current_scope;
   if (current?.scope_id !== scopeId || (phase !== "retry" && current.status !== "confirmed")) {
     throw new Error("--propose-scope requires the matching confirmed current scope for a new write");
@@ -161,10 +168,16 @@ export async function revisionScope(manifestPath, manifest, { scopeId, files, re
     ...current,
     files: paths.map((file) => ({ path: file, sha256: hashes.get(file) })),
   }, recordedAt);
-  if (phase === "propose") return publishScope(manifestPath, manifest, next);
-  await validateScopeCandidate(manifestPath, next);
+  if (phase === "propose") return publishScope(manifestPath, manifest, next, { revision: true });
+  await validateScopeCandidate(manifestPath, next, { revision: true, receipt: expectedReceipt });
   await assertSameManifest(manifestPath, manifest);
   return { manifest: next, current_scope: next.current_scope };
+}
+
+export async function confirmRevisionScope(manifestPath, proposal, receipt) {
+  const projectRoot = projectRootFromManifest(manifestPath);
+  const next = await confirmedManifest(proposal, projectRoot, { scopeId: receipt.scope_id }, receipt.recorded_at);
+  return publishScope(manifestPath, proposal, next, { revision: true, receipt });
 }
 
 export async function recordScope({

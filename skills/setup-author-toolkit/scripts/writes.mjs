@@ -68,7 +68,8 @@ function usage() {
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs complete-write --manifest FILE --operation ID
     --scope-id ID --approval-id ID --batch FILE [--commit FILE]
-    [--recorded-at TIMESTAMP] [--cleanup-inputs] [--verify] [--propose-scope]
+    [--recorded-at TIMESTAMP] [--cleanup-inputs]
+    [--verify [--propose-scope [--auto-confirm-scope]]]
   node scripts/writes.mjs record-execution --manifest FILE --evidence FILE
     [--recorded-at TIMESTAMP]
   node scripts/writes.mjs check-index --manifest FILE --explain
@@ -112,9 +113,13 @@ execution-gate check, attaches a structured verification object to JSON output,
 and exits 1 when verification fails while still printing the complete JSON.
 --propose-scope requires complete-write --verify without --commit. For modify-only
 chapter-revision, prose or ai-cleanup batches in the matching confirmed scope,
-it records a proposed scope from verified receipt hashes. Inspect scope_proposal;
-run record-scope.mjs --confirm only after explicit author confirmation. Retries
-only check the scope. Failed proposals retain temporary inputs and exit 1.
+it records a proposed scope from verified receipt hashes. By default run
+record-scope.mjs --confirm only after explicit author confirmation.
+--auto-confirm-scope requires --verify --propose-scope. Only after verification
+passes, carry confirmation forward for this same scope with new versions only.
+Require scope_proposal.valid and scope_proposal.current_scope.status=confirmed.
+Retries only check the scope. If still proposed, inspect and obtain explicit
+confirmation. Scope failures retain temporary inputs and exit 1.
 Relative --batch and --commit paths resolve against the manifest's project
 root; absolute paths are preserved.`);
 }
@@ -129,6 +134,7 @@ function options(args) {
     else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (argument === "--verify") result.verify = true;
     else if (argument === "--propose-scope") result.proposeScope = true;
+    else if (argument === "--auto-confirm-scope") result.autoConfirmScope = true;
     else if (["--evidence", "--path", "--supersede"].includes(argument) && index + 1 < args.length) {
       const value = args[++index];
       const key = { "--evidence": "evidence", "--path": "paths", "--supersede": "supersede" }[argument];
@@ -161,6 +167,9 @@ function validateArguments(operation, selection) {
   }
   if (selection.cleanupInputs && operation !== "complete-write") {
     throw argumentError(`${operation} does not accept --cleanup-inputs`);
+  }
+  if (selection.autoConfirmScope && !selection.proposeScope) {
+    throw argumentError("--auto-confirm-scope requires complete-write --verify --propose-scope without --commit");
   }
   if (selection.proposeScope && (operation !== "complete-write" || !selection.verify || selection.commit !== undefined)) {
     throw argumentError("--propose-scope requires complete-write --verify without --commit");

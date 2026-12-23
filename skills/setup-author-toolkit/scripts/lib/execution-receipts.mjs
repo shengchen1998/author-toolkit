@@ -123,7 +123,7 @@ function validateReceiptInputs(receipt, receiptIndex, backups, errors) {
   }
 }
 
-export async function inspectExecutionReceipts(manifest, manifestPath, { scopeId } = {}) {
+export async function inspectExecutionReceipts(manifest, manifestPath, { scopeId, expectedReceipt } = {}) {
   const projectRoot = projectRootFromManifest(manifestPath);
   const trackerPath = path.resolve(projectRoot, manifest.paths.audit_tracker);
   const indexPath = path.resolve(projectRoot, manifest.paths.backups, "index.json");
@@ -363,6 +363,16 @@ export async function inspectExecutionReceipts(manifest, manifestPath, { scopeId
       } catch (error) {
         errors.push(executionError(`${receiptPath}/evidence/path`, `cannot read preserved execution evidence: ${error.message}`));
       }
+    }
+  }
+
+  if (expectedReceipt) {
+    const id = expectedReceipt.approval_id;
+    if (approvals.get(id)?.status !== "approved") {
+      errors.push(executionError("/approvals", `edit approval is no longer approved: ${id}`));
+    }
+    if (JSON.stringify(executions.get(id)) !== JSON.stringify(expectedReceipt)) {
+      errors.push(executionError("/executions", `execution receipt changed: ${id}`));
     }
   }
 

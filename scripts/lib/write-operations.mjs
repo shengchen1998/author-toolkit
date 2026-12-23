@@ -8,7 +8,7 @@ import { validateManifest } from "./manifest.mjs";
 import { projectRootFromManifest, validateProjectFiles, validateScopeCurrency } from "./project-files.mjs";
 import { inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
 import { validateExecutionEvidenceSchema, validateRelativePath } from "./schemas.mjs";
-import { revisionScope } from "./scope.mjs";
+import { confirmRevisionScope, revisionScope } from "./scope.mjs";
 import { parseApprovalsMarkdown } from "./tracker.mjs";
 import { portablePath, readJson, resolveProjectInput, sha256, writeJsonAtomic } from "./state-files.mjs";
 import { injectTestFailure } from "./test-hooks.mjs";
@@ -621,6 +621,9 @@ async function verifyPostWrite(manifestPath, scopeId) {
 }
 
 export async function completeWrite(manifestPath, selection, { locked = false } = {}) {
+  if (selection.autoConfirmScope && !selection.proposeScope) {
+    throw writeError("--auto-confirm-scope requires --verify --propose-scope", "ERR_ARGUMENT");
+  }
   if (selection.proposeScope) {
     if (!selection.verify || selection.commit !== undefined || !["chapter-revision", "prose", "ai-cleanup"].includes(selection.operation)) {
       throw writeError("--propose-scope requires --verify and chapter-revision, prose or ai-cleanup without --commit", "ERR_ARGUMENT");
@@ -655,20 +658,31 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
     if (selection.proposeScope) {
       try {
         injectTestFailure("complete-write-scope");
-        const result = await revisionScope(manifestPath, project.manifest, {
+        if (retry) output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
+        let result = await revisionScope(manifestPath, project.manifest, {
           scopeId: output.receipt.scope_id,
           files: output.receipt.files,
           recordedAt: output.receipt.recorded_at,
+          expectedReceipt: retry && selection.autoConfirmScope ? output.receipt : undefined,
         }, retry ? "retry" : "propose");
+        output.verification ??= await verifyPostWrite(manifestPath, selection.scopeId);
+        if (selection.autoConfirmScope) {
+          if (!output.verification.valid) throw writeError("post-write verification failed before scope confirmation");
+          if (!retry) {
+            result = await confirmRevisionScope(manifestPath, result.manifest, output.receipt);
+          } else if (result.current_scope.status !== "confirmed") {
+            throw writeError("scope is still proposed; retries cannot confirm it");
+          }
+        }
         output.scope_proposal = { valid: true, current_scope: result.current_scope };
       } catch (error) {
         output.scope_proposal = {
           valid: false,
-          error: `${error.message}; receipt recorded; inspect the manuscript and use record-scope to recover`,
+          error: `${error.message}; receipt recorded; inspect the manuscript and scope before recovery with record-scope; confirm only after explicit author confirmation`,
         };
+        output.verification ??= await verifyPostWrite(manifestPath, selection.scopeId);
+        output.verification.valid = false;
       }
-      output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
-      if (!output.scope_proposal.valid) output.verification.valid = false;
       if (!output.verification.valid) return output;
     }
     if (selection.cleanupInputs) output.cleaned_inputs = await cleanupWriteInputs(project, cleanupTargets);

@@ -16,4 +16,8 @@ Follow the active strategy's startup check, bounded reading routes, and stable o
 
 ## Keep author decisions explicit
 
-Ask only for creative choices, edit candidates, scope confirmation or changes, and required authorizations. Present concrete edit proposals one item at a time by default (accept, revise with feedback, or reject/defer) with partial acceptance, not bundled all-or-nothing. A pending action or selection never authorizes a write. Manuscript edits require explicit approval of the exact operation, scope, paths, actions, and input versions. Story Bible changes require confirmation and exact edit approval. Restores require separate approval. Follow the active strategy and `author-project` for complete write procedures.
+Ask only for creative choices, edit candidates, scope confirmation or changes, and required authorizations. Present concrete edit proposals one item at a time by default (accept, revise with feedback, or reject/defer) with partial acceptance, not bundled all-or-nothing. Manuscript edits require explicit approval of the exact operation, scope, paths, actions, and input versions. A pending action grants no authorization.
+
+In the four revision strategies, explain before review that explicit acceptance of an exact candidate conditionally authorizes its write. After a conflict-free combined replacement read within authorization on unchanged inputs, record `edit` approval for only the accepted text without asking again. Honor pauses and final checks. Resolve conflicts and review changed wording or missing authorization first. Carry confirmation forward only for a verified version-only update of the same scope. Initial scope and changes to membership, reading order or exclusions require author confirmation.
+
+Story Bible changes require confirmation and exact edit approval. Restores require separate approval. Follow the active strategy and `author-project` for complete write procedures.

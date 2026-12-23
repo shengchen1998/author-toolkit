@@ -8,7 +8,7 @@
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "d626ddd2ec7124477c13cac24f65e20551fa0342246ebf100c9b858413675322"
+      "sha256": "574150a717f22e75d053ebd68601e8b5cb92239b9a2b5680960ce01958861026"
     },
     {
       "path": "assets/START_HERE.md",
@@ -16,7 +16,7 @@
     },
     {
       "path": "assets/references/avoid-ai-writing-adapter.md",
-      "sha256": "1e5b4df0ce37f72cba740909d6fa5113b9a638392466c5560c3699a9224c8f4f"
+      "sha256": "e9f0e605bdf895c5a197e7910cb29131e27fedd6ef01a3c87d5ace0d06e12fa5"
     },
     {
       "path": "assets/references/avoid-ai-writing-zh-CN.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/references/context-fit.md",
-      "sha256": "fcab9a096c185a721ac02b40daf83c891526f7cf797a61f6dc283957b138639e"
+      "sha256": "92145d46e1c2399dfc69316e1d8c4cf8f18753484a8d6e1f478c68b140d12378"
     },
     {
       "path": "assets/references/coverage-index-schema.json",
@@ -92,11 +92,11 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "265129dfd734823a1c4314642c84cf449038896f6c34e1c50fb3dafe7254189b"
+      "sha256": "68386e2027d5d59a6bedf90ba42d033e36e5dcbac0108edc351b01b00ca3740b"
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "77288f599449f1983e5fa5b54e8128cebc815474fd44efe3643ab856b7017ec3"
+      "sha256": "fbc5b325579d38c8f8bcda1beb91e5bc480c3a9b364e164ac288f3f0ca752b2e"
     },
     {
       "path": "assets/setup/existing-project.md",
@@ -192,7 +192,7 @@
     },
     {
       "path": "scripts/lib/execution-receipts.mjs",
-      "sha256": "9f3beed828ec540d04aeadc90bcc968ad08cce998433121bee14df7a7abfe850"
+      "sha256": "191c65742ba655751562071854759fccd4c45720f88fd3a42a5bda07e5edc217"
     },
     {
       "path": "scripts/lib/execution-recovery.mjs",
@@ -264,7 +264,7 @@
     },
     {
       "path": "scripts/lib/project-inspection.mjs",
-      "sha256": "d3c816177020680b1cced6229a8225548ff2464fe9c9390c026ce8df1f75a5a7"
+      "sha256": "eb72b89ec8743203b1ce7140015a14d79cdc437dc4c25cd67595a50da514b9ad"
     },
     {
       "path": "scripts/lib/project-scaffold.mjs",
@@ -296,7 +296,7 @@
     },
     {
       "path": "scripts/lib/scope.mjs",
-      "sha256": "092c2535dd94d40d875df2df412e924c996a7251cd34c70dbd8b7cd2293c7803"
+      "sha256": "11f1ca604098268eebdb5e542b5f4eaa5433cbc5af7c9f95afc900a6e11ba71d"
     },
     {
       "path": "scripts/lib/setup-entry-files.mjs",
@@ -344,7 +344,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "1edee14915337537cf0a7ad12eecc27ef0363999df96850649d614a54f0144d5"
+      "sha256": "7773086a9fa7f3595ddda454b3a7e122fd419a096542f0598604ba8bf1ef344f"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",
@@ -428,7 +428,7 @@
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "0b2629fe99afc684431e260a22c7944d8ff1cab6bf926a37782e3c280b3d4b99"
+      "sha256": "2b3ccb5c5acc51921f6dfa42b7383a576d12b3b842a96fe7ba5657be13d60f4a"
     }
   ]
 }
