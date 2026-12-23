@@ -12,7 +12,7 @@ unconsciously across a chapter.
   later `prose report` mode may roll multiple chapters' JSON together.
 - Words that are correctly repeated because they're the chapter's subject
   (a chapter about "the ledger" will legitimately say "ledger" often) —
-  the audit flags candidates; the author judges relevance.
+  assess relevance in context before recommending a change.
 
 ## Engine Hook
 If `command -v scriptorium` succeeds, run

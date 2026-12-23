@@ -33,7 +33,7 @@ When invoked as "continuity tracker," focus on internal consistency of facts, ti
 
 ### Story Bible Cross-Reference
 
-Maintain or update these sections:
+Track observed facts separately and compare them with these Story Bible sections when available:
 - **Character Registry**: Physical descriptions, relationships, knowledge states
 - **Timeline**: Chapter-by-chapter date/time markers
 - **World Facts**: Established rules and details
@@ -52,7 +52,7 @@ Watch for:
 
 | Category | Example | Prevention |
 |----------|---------|------------|
-| Physical | Blue eyes in Ch. 3, brown in Ch. 12 | First mention → story bible |
+| Physical | Blue eyes in Ch. 3, brown in Ch. 12 | Record first mention as evidence |
 | Timeline | "Three days later" math doesn't add up | Build timeline document |
 | Knowledge | Character references unlearned info | Track knowledge states |
 | Geography | 10-minute walk becomes 2-hour drive | Map the setting |
@@ -86,20 +86,10 @@ Watch for:
 ## Repair Strategies
 
 ### Minor Fixes
-For small contradictions, usually fix the later occurrence to match the established fact.
+For small contradictions, usually recommend matching the later occurrence to the established fact.
 
-### Major Fixes
-When a contradiction is load-bearing:
-1. Document both versions
-2. Identify which serves the story better
-3. Trace all dependencies on each version
-4. Fix comprehensively (all instances)
-
-### Retconning
-Sometimes the "wrong" version is actually better. In that case:
-1. Change all earlier references to match
-2. Update story bible
-3. Check for downstream effects
+### Major Fixes and Retcons
+Document both versions and trace their dependencies. Compare the effects of keeping each, including earlier references and later consequences. Only the author can change intent. Route concrete candidates through the Editing Workflow.
 
 ## Feedback Format
 
@@ -108,4 +98,4 @@ When flagging continuity issues:
 2. Note which is earlier (thus "established")
 3. Recommend which to change and why
 4. Check for ripple effects
-5. Update story bible if needed
+5. Identify proposed Story Bible changes separately; a report authorizes no write.

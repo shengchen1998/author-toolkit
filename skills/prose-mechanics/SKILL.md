@@ -6,19 +6,13 @@ version: 3.2.0
 
 # Prose Mechanics
 
-Diagnostic audits for sentence-level prose quality on near-final drafts. Each audit is a focused pass that produces a flagged-issues report; the author reviews and applies fixes before moving to the next audit. Shared revision workflows automatically advance past a fully covered clean audit under the workflow rule below. Works for fiction or nonfiction.
+Audit near-final fiction or nonfiction one sentence-level issue class at a time. Findings are evidence for recommendations. Continue selected checks automatically; changes to manuscript require author decisions.
 
 ## Session Continuity
 
-Audit work is iterative, and agent sessions do not reliably preserve context. The audit tracker indexes persistent reports and decisions; `.author-toolkit/project.json`, when present, supplies its path.
-
-- **At session start:** Read the registered tracker, or `audit-tracker.md` in a standalone project. Create it from `assets/audit-tracker-template.md` only when it is absent. Check current and stale runs and outstanding finding decisions.
-- **At session end:** Update the run index and finding statuses with report pointers. Record the stopping point and any backups in `sessions/`; keep finding details in reports.
-- **Surface unresolved questions:** If prior audits flagged issues the author hasn't addressed, list them at session start so the user can decide what to take on.
-
-## Core Concept
-
-Audits are diagnostics, not edits. Each pass scans for one specific class of failure, produces a list of flagged passages, and stops. The author—not the audit—decides whether each flag is a real problem and how to fix it.
+- **At start or resume:** Check the request, current sources, tracker and reports. Preserve prior decisions and distinguish current from stale runs. Resume the first unfinished authorized step, including after a decision. Honor explicit pauses and narrower limits.
+- **Standalone:** Use `audit-tracker.md` (create from `assets/audit-tracker-template.md` if absent), separate reports and brief `sessions/` notes with progress and backup references. Inside a shared project, keep standalone results separate from registered files and shared project state.
+- **Workflow:** The caller owns shared records and writes. Return findings, evidence and any concrete candidates to that caller.
 
 ## When to Use
 
@@ -84,45 +78,39 @@ For Chinese, apply `references/chinese-rules.md` through the conversational path
 
 ## Workflow
 
-For each audit:
+1. **Scope:** Use the selected audits, chapters or passages and current inputs. Ask only when the boundary is unclear or must change. Check structural stability or the caller's required explicit risk approval.
+2. **Run one pass:** Apply its reference to every requested unit, one chapter at a time. Assess matches in context and explain possible stylistic exceptions.
+3. **Report:** Give each finding's file, location, short excerpt, pattern, effect and recommended direction. Keep concrete rewrites out of diagnostic reports. Index each separate report, including clean runs. Preserve finding identity and prior decisions; leave new findings `open`.
+4. **Continue:** Report-only findings do not stop the selected queue. In standalone work, handle any requested fixes below, briefly report progress and run the next selected audit in the same turn; end diagnosis with results and coverage limits. In shared work follow Shared audit continuation below.
 
-1. **Scope:** Confirm which chapter(s) or passage(s) to audit. Audit one chapter at a time unless the user asks for broader scope.
+### Requested fixes
 
-2. **Run the pass:** Read the prose looking for the specific patterns named in the relevant reference file. Do **not** look for other classes of issue—keep the lens narrow.
+When the authorized work calls for fixes, prepare the active candidate without a preliminary vote on its finding. Before presenting fixes for author review, read `references/context-fit.md` in standalone mode or `<setup-skill-root>/assets/references/context-fit.md` in workflow mode and complete the context-fit check per proposal (and on feedback-driven rewrites).
 
-3. **Produce a flagged-issues report:** Before presenting fixes for author review, read `references/context-fit.md` in standalone mode or `<setup-skill-root>/assets/references/context-fit.md` in workflow mode and complete the context-fit check per proposal (and on feedback-driven rewrites). This does not add diagnostic categories to the selected audit. For each flagged passage, output:
-   - File and approximate location
-   - The flagged text (short excerpt)
-   - Why it was flagged (which detection pattern matched)
-   - A suggested fix or two—not a mandate, just options
+Present concrete fix proposals one active item at a time by default (unless the author requests batch review), with explicit accept, revise-with-feedback, or reject/defer choices. Support partial acceptance rather than bundled all-or-nothing approval; approve only the accepted fixes through a separate exact write decision. Rejecting wording alone leaves the finding undecided.
 
-4. **Review the result.** Do not apply fixes automatically. When the report contains findings, stop for author review; the author decides which flags are real and which are stylistic choices. Present concrete fix proposals one active item at a time by default (unless the author requests batch review), with explicit accept, revise-with-feedback, or reject/defer choices and partial acceptance rather than bundled all-or-nothing approval; approve only the accepted fixes. In workflow mode, apply the clean-audit continuation rule below instead of requesting an empty confirmation.
+Read accepted edits together in context. For standalone writes obtain explicit approval for the exact change, paths, actions and input versions, back up affected files, recheck inputs and stop on mismatch. Verify the result, update the tracker and rerun affected checks. In shared work return exact content and paths to the caller for the author decision loop and publication. Resume authorized work after decisions and verification.
 
-5. **Apply approved fixes:** In workflow mode, return the approved file list to `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request` and wait for its backup confirmation before editing. The orchestrator records every backup through `author-project`. Use targeted text edits only on confirmed flags and record the resulting backup IDs in the session note.
+### Shared audit continuation
 
-6. **Update the tracker:** Index the report and update each finding's review status. Keep full finding details in the report. In workflow mode, the calling strategy records the report through `author-project` with `record-findings` and each status change on an existing finding row through `decide`; standalone work updates its own tracker.
-
-7. **Finish or continue:** Standalone work waits for the author's next request. Shared revision work follows the clean-audit continuation rule and otherwise waits at the current audit's author gate.
-
-### Shared clean-audit continuation
-
-This rule applies only when `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request` supplies workflow context for selected audits 1-18. It does not apply to standalone audits, audit 19, or `ai-cleanup`.
+For selected audits 1-18 under `revise-fiction`, `revise-draft`, `revise-increment` or `revise-request`, the caller follows the [author decision loop](../revise-fiction/references/state-and-findings.md#author-decision-loop). This shared evidence procedure does not apply to standalone audits, audit 19, or `ai-cleanup`.
 
 1. Finish the current audit over every unit of the agreed scope. Complete its separate immutable report, tracker, coverage and pending writes before starting or drafting another audit. Never prewrite reports for later audits.
-2. A clean audit has `findings: []`, `operation_coverage=full`, full applicable language coverage, and `engine.degraded=false`. Documented language-inapplicable subchecks may remain explicitly `skipped` with their reasons; requested applicable coverage that is partial or skipped is not clean.
-3. The caller runs `scaffold-report.mjs --record-findings --cleanup-inputs --json` to publish the report and index the run in the tracker before continuing. Use the returned immutable report `path`, never the cleaned body or envelope. For each full local coverage unit run `coverage-index.mjs --scaffold-unit --source-report <path>` with a unique `--unit-id`, `--unit-out`, actual `--subcheck` and applicable path/dependency selections.
-4. Historical findings do not block a clean audit. Findings returned by the current audit stop the queue for the author decision loop. After approved fixes, complete decisions, approvals, backups, execution receipts and stale propagation before requesting confirmation to enter the next audit. Stop when the author pauses, applicable coverage is partial, skipped, degraded, or failed, or any write fails.
-5. Update `prose` via `coverage-index.mjs --entry` at each clean boundary: retain every current matching unit accumulated for the target scope, including earlier audits and reusable unchanged paths. Avoid single-unit `--register` when accumulating units: it replaces that entry. Keep synthesis coverage partial or unrecorded until all selected audits finish. Generate the complete full-target synthesis only after the selected queue finishes, register it with all current units and stop at the `prose` operation gate.
-6. Continue automatically only within the author-selected audit queue. Before drafting the next audit, save report and unit paths, selected queue, completed audit and exact next audit in the pending reason and session note via `set-pending --session-note-stdin --digest` with `pending_action.operation=prose` and `pending_action.status=in_progress`. Recheck confirmed scope, hashes, dependencies, structural stability or override, and write or commit interruptions; stop on any mismatch. Report `0 findings` and the next audit without presenting an empty report template or asking whether to continue.
-7. On interruption preserve the same operation and resume by validating reusable evidence before the first unfinished selected audit. Use `awaiting_author` for an author decision and `blocked` for a concrete blocker, not an ordinary context handoff.
+2. The caller runs `scaffold-report.mjs --record-findings --cleanup-inputs --json` to publish the report and index the run in the tracker before continuing. Use the returned immutable report `path`, never the cleaned body or envelope. For each full local coverage unit run `coverage-index.mjs --scaffold-unit --source-report <path>` with a unique `--unit-id`, `--unit-out`, actual `--subcheck` and applicable path/dependency selections.
+3. Update `prose` via `coverage-index.mjs --entry`: retain every current matching unit accumulated for the target scope, including earlier audits and reusable unchanged paths. Avoid single-unit `--register` when accumulating units: it replaces that entry. Keep synthesis coverage partial or unrecorded until all selected audits finish.
+4. Advance with or without findings when `operation_coverage=full`, applicable language coverage is full and `engine.degraded=false`. Only `findings: []` under these conditions is clean. Document language-inapplicable subchecks as `skipped` with reasons. Repair recoverable gaps automatically. Stop on failed writes or remaining partial, skipped, degraded or failed applicable coverage; report the blocker. Honor explicit pauses.
+5. When fixes are in scope and a concrete candidate is ready, stop for review under Requested fixes above. The caller records only explicit decisions or required stale changes through `decide` and handles separate exact `edit` approval, backups, hash checks, `complete-write`, execution receipts, scope confirmation and stale propagation. Rebuild affected evidence before relying on it. Carry current in-scope `open` findings into authorized planning automatically without implying acceptance.
+6. Before drafting the next audit, recheck confirmed scope, hashes, dependencies, structural stability or override, and write or commit interruptions. Stop on mismatch. The caller saves the selected queue, completed audit, exact next audit and report/unit paths via `set-pending --operation prose --status in_progress --reason ... --artifact ... --session-note-stdin --digest`. Briefly report the finding count and proceed in the same turn.
+7. On resume recheck these conditions and evidence, including legacy finding queues and waits for permission to continue. Resume the first unfinished step, preserving genuine decisions, author limits and pauses. Follow [pending actions and session writes](../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes); match the session note operation to `--operation` and reuse an existing recovery note via `--artifact`.
+8. Generate the complete full-target synthesis only after the selected queue finishes and full target coverage is verified. Register it with all current units. Return actual results and gaps to the caller, which records the next authorized operation `in_progress` and continues immediately, or records the requested endpoint. Use `awaiting_author` for real decisions or the explicit end/pause reason on the current operation, and `blocked` for a concrete blocker.
 
 ## Common Mistakes
 
 | Mistake | Why It Happens | Fix |
 |---------|---------------|-----|
 | **Running all audits simultaneously** | Wanting to be thorough in one pass | Each audit has a different lens. Stacked, they produce a noise-flood the author can't act on. One pass at a time. |
-| **Applying fixes mechanically** | Treating flags as instructions, not diagnostics | Every flag needs a judgment call. A flagged passive may be the right passive. Surface the flag; let the author choose. |
-| **Treating audits as line edits** | Conflating diagnostics with revision | Audits identify candidate issues; line editing is the craft of resolving them. Run the audit, then do the line edit—not both at once. |
+| **Applying fixes mechanically** | Treating flags as instructions | Check the effect in context. A flagged passive may be the right passive. |
+| **Treating audits as line edits** | Conflating diagnostics with revision | Report recommendations. Only propose exact changes when fixes are in scope. |
 | **Auditing unstable drafts** | "Polish as I go" instinct | If chapters are still being cut or reordered, audited prose is wasted work. Wait for stability or record the author's explicit scoped risk approval when `revise-draft`, `revise-increment`, or `revise-request` permits the pass. |
 | **Skipping the report step** | Wanting to be efficient by fixing in place | The report is the deliverable. It teaches the author to see the pattern themselves, which is the long-term value of the audit. |
 | **Running audits out of order** | Convenience or user request | Each audit changes what the next will flag. If the user insists on a different order, note that downstream audits may need a re-run. |
@@ -145,34 +133,15 @@ Use these checkpoints to verify you're running audits correctly.
 **After producing the report:**
 - [ ] Can the author act on each flag without re-reading the audit reference?
 - [ ] Did you include a short excerpt and a suggested fix for each flag?
-- [ ] For a report with findings, did you stop for review? For a clean shared-workflow audit, did you meet every continuation condition?
+- [ ] Are the report, tracker and actual coverage recorded before the next selected check?
 
 **After applying fixes:**
-- [ ] Did you use targeted text edits for surgical changes only?
-- [ ] Did you skip the flags the author didn't confirm, without re-raising them?
-- [ ] Did you update the tracker before ending the session?
-
-**Before moving to the next audit:**
-- [ ] Is the current audit clean and eligible for automatic continuation, or are its flags fully resolved with confirmation to proceed?
-- [ ] For standalone work or a completed audit with findings, have you confirmed the author wants to proceed?
-
-If you answered "no" to any checkpoint, stop and resolve it before continuing.
+- [ ] Was the exact accepted batch approved, backed up and verified?
+- [ ] Were affected evidence and finding statuses rechecked?
 
 ## Stopping Points
 
-Each audit has a defined end. In standalone work, stop at it and wait for the author. In shared revision work, follow the clean-audit continuation rule without expanding the audit's lens or applying fixes without explicit author confirmation.
-
-| Tool / Phase | Stop when... | Then |
-|--------------|--------------|------|
-| **Active/Passive audit** | Flagged-issues report for the requested scope is delivered | Findings wait for author review. A clean shared-workflow result follows the continuation rule. Do not apply fixes automatically. |
-| **Parallel Structure audit** | Flagged-issues report is delivered | Same as above; never merge the pass into variance. |
-| **Sentence Length Variance audit** | Flagged-issues report is delivered (with std-dev numbers and flagged runs) | Findings wait. Variance fixes ripple, so confirmation matters. |
-| **Readability audit** | Flagged-issues report is delivered (with FK grade, paragraph-length, jargon flags) | Findings wait. Don't pivot into developmental editing if structural concerns surface—surface them and stop. |
-| **Approved-fixes pass** | All author-confirmed flags resolved via targeted text edits | Update the tracker. Do not start the next audit without confirmation. |
-| **Audit sequence** | Author defers, OR a later audit reveals the manuscript needs structural work | Stop. Note in tracker. Recommend the author switch to `fiction-workshop` or `narrative-nonfiction` for the structural pass. |
-| **Session** | Stopping point reached or context window is filling | Update `audit-tracker.md`; write a `sessions/` note; stop. |
-
-If the author explicitly asks you to continue past a stopping point (e.g., "just apply the obvious fixes"), fine—but name which flags you're acting on and which you're skipping, so the scope shift is visible.
+Pause for a required creative choice, concrete candidate, scope change or authorization. Preserve progress on interruption. If the draft loses structural stability, stop dependent work and report the affected checks. A deferred item alone does not pause other authorized work.
 
 ## Quick Reference Commands
 

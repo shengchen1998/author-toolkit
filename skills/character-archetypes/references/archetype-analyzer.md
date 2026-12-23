@@ -16,7 +16,7 @@ Use when the author asks "what archetype is this character?" for a character who
 
 Use when the author wants a starting pairing for a character who isn't fully built yet.
 
-1. **Get the stated story role:** what does this character need to *do* in the plot (the narrative-role question), and/or what personality would create interesting friction with the existing cast (the personality question)? If neither is stated, ask before proceeding.
+1. **Get the stated story role:** what does this character need to *do* in the plot (the narrative-role question), and/or what personality would create interesting friction with the existing cast (the personality question)? Use the request and existing plan. Ask for the intended role only when neither supplies a basis for a recommendation.
 2. **Suggest 1-3 pairing candidates**, each with a one-line rationale.
 3. **Note cast contrast:** if relevant, name which existing cast members the pairing would create tension or contrast with.
 
@@ -27,12 +27,12 @@ Use when the author wants a starting pairing for a character who isn't fully bui
 
 ## Stops When
 
-The pairing (or recommendation) is named with rationale. Hand back to the author for confirmation. Do not auto-write the result into the Story Bible — offer the `assets/archetype-profile-template.md` block and let the author decide whether and how to record it.
+Return the supported pairing or recommendation with rationale and a proposed `assets/archetype-profile-template.md` block. Use a diagnostic pairing provisionally for subsequent requested checks; adopting it as intent requires an author decision.
 
 ## Common Pitfalls
 
 | Pitfall | Fix |
 |---|---|
 | Forcing a pairing when signals are genuinely mixed | Say so, and offer the blend instead of picking one |
-| Diagnosing off too little material (a single line of dialogue) | Ask for more before committing to a pairing |
+| Diagnosing off too little material (a single line of dialogue) | Read available in-scope evidence; leave unsupported pairings unknown |
 | Treating a Recommend suggestion as a decision | Frame it as a starting point — the author still chooses |

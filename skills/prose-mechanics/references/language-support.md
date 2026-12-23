@@ -1,6 +1,6 @@
 # Language Support
 
-Record language coverage in every workflow report under a `Language coverage` heading. Mark each requested rule `full`, `partial`, or `skipped` with a reason. A stage can finish with partial or skipped rules after author review; the report must not imply equivalent coverage across languages.
+Record language coverage in every workflow report under a `Language coverage` heading. Mark each requested rule `full`, `partial`, or `skipped` with a reason. Complete supported checks and identify gaps. Apply the caller's coverage requirements; only the author can narrow the requested pass. Never infer equivalent coverage across languages.
 
 The audit reference files were written primarily for English prose. English runs apply their documented rules.
 

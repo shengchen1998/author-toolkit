@@ -4,16 +4,14 @@ For a story not yet drafted, or only partially drafted. Places the landmark beat
 
 ## Workflow
 
-1. **Confirm scope.** Ask what's already decided (premise, protagonist, antagonist, ending) versus still open. Map mode works best once the core premise and protagonist's goal are known — if they aren't, suggest `fiction-workshop`'s Story Bible Building stage first.
-2. **Walk the 11 landmark beats in order** (see `landmark-beats.md`). For each: ask what the author envisions for that beat, or propose an option if they're stuck. Note the intended chapter/scene and its approximate percentage-through-manuscript.
-3. **At each of the 6 overlay points** (see `signposts.md`), also check the matching signpost: does the plan give that beat the psychological content Bell's diagnostic asks for? If not, flag it as a gap — don't invent content on the author's behalf without asking.
-4. **Offer the 8 relative-placement signposts** as optional enrichment once the core 11 beats are mapped: Care Package, Argument Against Transformation, Trouble Brewing, Kick in the Shins, Pet the Dog, Mounting Forces, Lights Out, Q Factor. These are not required — ask which, if any, the author wants to plan for.
-5. **Flag gaps explicitly.** If a beat has no clear plan yet, say so rather than filling it in with a generic placeholder. The author decides.
-6. **Compile the Structure Map.** Once all 11 beats have at least a placeholder decision (even "undecided — will discover in draft" is a valid answer), fill out `assets/structure-profile-template.md` and hand it back.
+1. **Extract commitments** from the request and existing plan: premise, protagonist's goal, antagonist and ending. Ask only if an unresolved creative choice prevents a useful map.
+2. **Map the 11 landmarks in order** (see `landmark-beats.md`) within the requested scope. Note the planned chapter/scene and approximate percentage. Label suggestions as options and gaps as undecided.
+3. **Check the 6 overlays** (see `signposts.md`) for the corresponding psychological work. Flag missing content. Include relevant relative-placement signposts as optional suggestions.
+4. **Compile the Structure Map** in `assets/structure-profile-template.md`, separating decisions from proposals.
 
 ## Stop Condition
 
-Stop once the Structure Map block is complete for all 11 landmarks (or explicitly marked "undecided" per beat). Return it to the author in standalone use or to `revise-fiction` in workflow mode; only the orchestrator writes an author-approved profile to the Story Bible. Do not proceed to drafting scenes — that's `fiction-workshop`'s job.
+Return the draft when each requested landmark has a placement or an explicit gap. Continue authorized checks; mapping alone authorizes neither scene drafting nor Story Bible changes.
 
 ## Common Pitfalls in Map Mode
 
@@ -21,5 +19,5 @@ Stop once the Structure Map block is complete for all 11 landmarks (or explicitl
 |---|---|
 | Forcing an answer for every beat immediately | "Undecided — will discover in draft" is valid; don't manufacture false certainty |
 | Skipping the signpost content-check because placement is decided | Placement and psychological content are different questions — check both |
-| Planning all 8 relative-placement signposts by default | These are optional enrichment; ask which the author actually wants, don't assume all 8 |
+| Planning all 8 relative-placement signposts by default | Propose only those that serve the requested arc; leave adoption to the author |
 | Treating percentages as exact chapter/page numbers | They're guidance for rough quarters, not a rigid outline — note them as approximate |

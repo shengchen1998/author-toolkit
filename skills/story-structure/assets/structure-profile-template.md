@@ -23,4 +23,4 @@ Structure profile:
 
 - Fill in immediately after a Map session, or after an Audit session confirms a beat's actual location.
 - The three "content check" fields correspond to the six landmarks that overlay a Bell signpost (see `references/signposts.md`) — leave the other landmarks' content checks out, since they don't have a corresponding signpost.
-- Update "Last structure check" whenever Map or Audit runs against this story, so a later session knows whether a re-check is due.
+- Date the returned block under "Last structure check". Keep observations and proposals separate from approved Story Bible content.
