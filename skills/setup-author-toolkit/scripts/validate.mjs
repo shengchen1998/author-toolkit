@@ -78,7 +78,8 @@ With one selected project, relative artifact and tracker paths resolve against
 its root; standalone inputs resolve against the current working directory.
 Manifest and project-root arguments always resolve against the current directory.
 With exactly one --project-root, draft-baseline Markdown also receives
-current-scope citation checks; standalone and pure --manifest modes stay structural.
+current-scope citation checks and derived baselines must match the confirmed
+scope and current manuscript versions; standalone and pure --manifest modes stay structural.
 Passing draft-baseline checks also print an indented disposition summary line
 and any non-blocking warning lines. Passing project checks also print any
 non-blocking state-drift warning lines.`);
