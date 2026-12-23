@@ -416,7 +416,7 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     assert.doesNotMatch(output, /^## Revalidating stale findings$/m);
     assert.match(output, /--operation characters --status in_progress --session-note-stdin --digest.*Operation: characters/);
     assert.match(output, /execute \[4\. Characters\].*same turn without a next-operation question/);
-    assert.match(output, /diagnosis-only end or explicit pause.*`diagnostics` as `awaiting_author` with the limit.*without a question/);
+    assert.doesNotMatch(output, /diagnosis-only|`diagnostics` as `awaiting_author`|--operation diagnostics --status awaiting_author/);
     assert.doesNotMatch(output, /first `?open`? finding|process every finding through|all findings have tracker decisions/i);
     assert.match(output, /^## Coverage index$/m);
     assert.match(output, /^## Review brief$/m);

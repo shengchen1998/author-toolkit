@@ -39,8 +39,8 @@ the same turn, including after recording your decisions.
 For example, once you confirm `scope-1` for `revise-draft`, the agent finishes
 `intake`, saves the checked `draft-baseline`, runs `diagnostics` and moves on to
 `characters` and `revision-plan` when their prerequisites hold. You needn't
-choose whether to continue, skip or hand off after a report. Ask for diagnosis
-only and the run ends with the results. You can also pause or narrow the work.
+choose whether to continue, skip or hand off after a report. You can specify
+where to stop, pause at any time or narrow the work.
 
 Expect a question when a creative choice or conflict needs your judgment, when
 you have actual edit candidates to review, or when the work needs authorization

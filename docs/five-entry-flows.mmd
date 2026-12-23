@@ -41,8 +41,7 @@ flowchart TD
     RD0([首次范围]) --> RD1["intake<br/>盘点后由作者确认范围"]
     RD1 --> RD2["draft-baseline<br/>来源复核、校验、自动保存"]
     RD2 --> RD3["diagnostics<br/>局部叙事诊断"]
-    RD3 -->|常规修订| RD4["characters<br/>当前弧线与连续性"]
-    RD3 -->|仅诊断| RDSTOP["交付诊断结果即结束"]
+    RD3 --> RD4["characters<br/>当前弧线与连续性"]
     RD4 --> RD5["revision-plan<br/>自动汇总两项审计"]
     RD5 --> RD6["chapter-revision<br/>仅执行获批修改"]
     RD6 --> RD7["prose<br/>稳定文本逐项审计"]
@@ -126,7 +125,7 @@ flowchart TD
   classDef author fill:#FFF3E0,stroke:#FB8C00,color:#8B4200;
 
   class START,RF0,RD0,RI0,RR0,WF0 startEnd;
-  class ROUTE,READ,ENTRY,ROUTEBACK,STATE,GATES,ENDPOINT,BLOCK,RDSTOP,RFV,RIV,RRV,WFV,RDC,RIC,RRDONE,WFR,WF8 control;
+  class ROUTE,READ,ENTRY,ROUTEBACK,STATE,GATES,ENDPOINT,BLOCK,RFV,RIV,RRV,WFV,RDC,RIC,RRDONE,WFR,WF8 control;
   class RUN,WORK,RECORD,DRAFT,PLAN,FIT,MERGE,WRITE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
   class CHECK,RD9,RF9,RI9,RR7,RR8,WF3 evidence;
   class WAIT,SELECT,EDIT,SCOPE,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;

@@ -1520,11 +1520,11 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(bothRoutes, /Persist full local coverage units with dependencies for independently covered chapters and any full-target synthesis/);
   assert.doesNotMatch(diagnostics, /Register the decided coverage/);
 
-  const diagnosticsTrigger = laterRuns.indexOf("When the author selects `diagnostics`");
+  const diagnosticsTrigger = laterRuns.indexOf("When you reach or resume `diagnostics`");
   const directContinuation = laterRuns.indexOf("[Diagnostics same-invocation continuation](references/stage-gates.md#diagnostics-same-invocation-continuation)");
   const directNewInvocation = laterRuns.indexOf("[Diagnostics new invocation](references/stage-gates.md#diagnostics-new-invocation)");
   const genericSectionRead = laterRuns.indexOf("read only the relevant section in the same gates");
-  assert.ok(diagnosticsTrigger >= 0, "Missing author-selected Diagnostics branch");
+  assert.ok(diagnosticsTrigger >= 0, "Missing Diagnostics transition or resume route");
   assert.ok(directContinuation > diagnosticsTrigger, "Diagnostics must point directly to its same-invocation continuation leaf section");
   assert.ok(directNewInvocation > directContinuation, "Diagnostics must point directly to its new-invocation leaf section");
   assert.ok(genericSectionRead > directNewInvocation, "Other operations must retain the generic relevant-section route");
@@ -1572,7 +1572,6 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.doesNotMatch(bothRoutes, /Register the decided local units/);
   let previousStep = -1;
   for (const step of [
-    "For diagnosis-only entry, apply [Direct entry and skips]",
     "to verify the confirmed current scope, current manuscript and baseline input hashes, and dependency state",
     "Follow the Writing a report route",
     "allocate the complete finding-ID block through [Finding allocation and ingestion](../../author-project/references/operations.md#finding-allocation-and-ingestion)",
@@ -2440,7 +2439,8 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*every affected dependency/);
   assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand/);
 
-  assert.match(bothDiagnosticsRoutes, /conditional sections .*`Direct entry and skips`.*`Strategy switching and evidence reuse`.*`Current-draft revision convergence and reports`.*`Current-draft revision convergence`.*`Revalidating stale findings`.*`Recording finding decisions`.*omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
+  assert.doesNotMatch(bothDiagnosticsRoutes, /Direct entry and skips/);
+  assert.match(bothDiagnosticsRoutes, /conditional sections .*`Strategy switching and evidence reuse`.*`Current-draft revision convergence and reports`.*`Current-draft revision convergence`.*`Revalidating stale findings`.*`Recording finding decisions`.*omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
   assert.match(bothDiagnosticsRoutes, /on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
   assert.match(bothDiagnosticsRoutes, /--dependency draft-baseline\.md/);
   assert.match(bothDiagnosticsRoutes, /--no-baseline-dependency/);
@@ -2480,7 +2480,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
     /trimmed `READING_ROUTES`/,
     /Evidence reuse across skills/,
     /Coverage units and synthesis/,
-    /Direct entry and skips/,
+    /`diagnostics-cont` and `diagnostics-new` follow the same transition to `characters`/,
     /Strategy switching and evidence reuse/,
     /Current-draft revision convergence and reports/,
   ]) {
@@ -2517,7 +2517,8 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
     draft,
     /Finish each invocation with the current operation and scope, actual coverage, stale evidence, artifact paths, approvals or backups, unknowns, current-draft revision convergence status and blockers, and the exact next action\./,
   );
-  for (const section of [firstScopeBothRoutes, bothPublicationRoutes, bothDiagnosticsRoutes]) {
+  assert.match(bothDiagnosticsRoutes, /\[Pending actions and session writes\]\(\.\.\/\.\.\/revise-fiction\/references\/state-and-findings\.md#pending-actions-and-session-writes\)/);
+  for (const section of [firstScopeBothRoutes, bothPublicationRoutes]) {
     assert.match(
       section,
       /finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\)/i,
@@ -2841,7 +2842,7 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
   );
   assert.match(baselineWork, /Omit confirmation history/);
   assert.match(bothPublicationRoutes, /baseline-only stop record `--operation draft-baseline --status awaiting_author` with that reason.*--session-note-stdin --digest/);
-  assert.match(bothDiagnosticsRoutes, /diagnosis-only end or explicit pause.*`diagnostics` as `awaiting_author` with the limit.*end without a question/);
+  assert.doesNotMatch(draftGates, /diagnosis-only/i);
 
   const checklistSteps = [
     "1. **Publish and ingest report (`scaffold-report --record-findings`):**",
@@ -2883,7 +2884,7 @@ test("revise-draft resumes diagnostic queues at the next operation and plans und
   assert.match(routes, /Resume incomplete work at the first missing step/);
   assert.match(routes, /Recheck the report, tracker, coverage, validation and session.*author's limits/);
   assert.match(routes, /With current, complete evidence, advance past legacy .*finding queues or next-operation waits without replaying prompts or republishing/);
-  assert.match(routes, /Honor explicit decisions, pauses and diagnosis-only limits/);
+  assert.match(routes, /\[Author decision loop\].*explicit decisions, limits and pauses/);
   assert.match(loop, /match tracker IDs to current reports or reusable coverage/);
   assert.match(loop, /every revision strategy, automatically include all relevant current in-scope `open` findings/);
   assert.match(loop, /open finding, missing required evidence or outstanding edit precludes a no-edit skip/);
