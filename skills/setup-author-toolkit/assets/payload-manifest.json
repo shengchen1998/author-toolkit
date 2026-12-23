@@ -92,7 +92,7 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "af2f32e4ae0c2536d41e1e7989a564859cac09580aab897f2330c5b67af681a9"
+      "sha256": "fabe12c49c747f0abee742a13189b47dfdd6560e37e73198c9299adab6465746"
     },
     {
       "path": "assets/references/workflow-reporting.md",
@@ -100,7 +100,7 @@
     },
     {
       "path": "assets/setup/existing-project.md",
-      "sha256": "14c07eb4b921eee8e00e5cb7ba8aaafc7d66ca8ad5ca81321b2db4c7e5b1082f"
+      "sha256": "3fd179f51ba7a4ea3d32f9cd52c9865f9118ac32b215b102eee8a9d15d45d55d"
     },
     {
       "path": "assets/setup/new-project.md",
@@ -236,7 +236,7 @@
     },
     {
       "path": "scripts/lib/markdown-sections.mjs",
-      "sha256": "9e47bdc1ccf9006f718cc33bfd7fb7100fbde43945a9e0dea7d3abdbed31a4e4"
+      "sha256": "4a3407b8d0da8df9777cd642fcbac9cc498b9754bedeff579d12eaca3f7bf8e1"
     },
     {
       "path": "scripts/lib/markdown.mjs",

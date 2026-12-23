@@ -379,8 +379,15 @@ test("expands all 7 canonical --route presets with resolved source headers and l
 
   const baselinePubCont = await readMarkdownRoute({ route: "revise-draft:baseline-pub-cont", setupRoot });
   const baselinePubNew = await readMarkdownRoute({ route: "revise-draft:baseline-pub-new", setupRoot });
+  assert.doesNotMatch(baselinePubCont, /^## 2\. Draft baseline$/m);
+  assert.match(baselinePubNew, /^## 2\. Draft baseline$/m);
+  assert.match(baselinePubNew, /^### Source-fidelity review$/m);
   for (const output of [baselinePubCont, baselinePubNew]) {
-    assert.match(output, /^## Author approvals$/m);
+    assert.match(output, /^## Publish baseline$/m);
+    assert.match(output, /writes\.mjs publish-baseline --manifest/);
+    assert.match(output, /--operation diagnostics --status in_progress --artifact draft-baseline\.md --digest/);
+    assert.doesNotMatch(output, /^## (?:Author approvals|Author decision loop|Tracker and approvals|Backup and creation commit|Complete write)$/m);
+    assert.doesNotMatch(output, /writes\.mjs (?:stage-baseline|record-approval|record-backup|complete-write)|--confirmation/);
     assert.match(output, /^## Stale propagation$/m);
     assert.doesNotMatch(output, /^## Evidence reuse across skills$/m);
     assert.doesNotMatch(output, /^## Coverage units and synthesis$/m);

@@ -33,5 +33,3 @@
 |---|---|---|---|---|
 
 ## Open questions and scope notes
-
-## Author confirmation and revision history

@@ -152,7 +152,7 @@ The transaction changes only that row's `Status`, `Updated` (current UTC time un
 
 ## Author decision loop
 
-Use this loop at every author gate, including scope, baseline, creative choices, finding dispositions, plan approvals, manuscript edits, restores, and overrides.
+Use this loop at every author gate, including scope, Story Bible, creative choices, finding dispositions, plan approvals, manuscript edits, restores, and overrides.
 
 1. Present the inventory or report. Choose one active decision by dependency and impact. A coherent scope or single-item proposal is one decision. A findings table or planned edit queue supplies context while only the selected item is active. For multiple findings, mention once that the author can reply by ID with several decisions.
 2. Show the active item's evidence, recommendation, and main tradeoff. End with one question.
@@ -182,11 +182,11 @@ When a planned batch, prose audit, AI-cleanup run, or revision request covers mu
 
 ## Author approvals
 
-Use the shared `## Approvals` table for edit, restore, plan, baseline, story-bible, scope, prose-override, and prose-risk decisions. Record `Approval ID`, `Type`, `Operation`, `Scope ID`, `Paths`, `Status`, `Reason`, and `Updated`. Approval IDs use an uppercase prefix and at least three digits. Status is `approved`, `deferred`, `cancelled`, or `superseded`. Only `edit` and `restore` approvals authorize writes and receive execution evidence. Plan, baseline, story-bible, scope, and override approvals record decisions; they do not authorize a write or supply a write backup identity.
+Use the shared `## Approvals` table for edit, restore, plan, story-bible, scope, prose-override, and prose-risk decisions. Automatic `draft-baseline` updates create no approval rows. Preserve historical baseline decisions, edit approvals and receipts; unverified approvals retain their recovery and execution gates. Record `Approval ID`, `Type`, `Operation`, `Scope ID`, `Paths`, `Status`, `Reason`, and `Updated`. Approval IDs use an uppercase prefix and at least three digits. Status is `approved`, `deferred`, `cancelled`, or `superseded`. Only `edit` and `restore` approvals authorize writes and receive execution evidence. Plan, baseline, story-bible, scope, and override approvals record decisions; they do not authorize a write or supply a write backup identity.
 
 For revision strategies, initial and later target-scope confirmations use only `record-scope` with `status: confirmed`; do not add `scope` rows to `## Approvals` for them. Creation acceptance instead requires a manuscript `edit` approval and a separate `scope` approval for the publication scope under `write-fiction`. In both cases, `record-scope` changes only the manifest and never adds an approval row.
 
-Plan approval selects intended work, and per-item content selection chooses accepted candidates within a batch; neither authorizes a write. Before each write, combine only the accepted edits, complete the combined context-fit replacement read, and obtain a separate `edit` approval for its actual operation, exact paths, actions, and input versions. When partial acceptance, rejection, or batch splitting reduces or divides a planned batch, bind the `edit` approval only to the accepted sub-batch and record rejected or deferred items separately rather than forcing approval of the original whole batch. Use the operation that owns the write, such as `chapter-revision`, `draft-baseline`, or `story-bible`, rather than `revision-plan`; one plan does not combine later writes under its approval ID. Keep a plan's approved file scope and its exact write batches distinct. Link every write backup record to its `edit` approval ID. A structural or input change supersedes an affected override; record the supersession rather than deleting history. Legacy v2 overrides remain `deferred` until the author confirms them on resume.
+Plan approval selects intended work, and per-item content selection chooses accepted candidates within a batch; neither authorizes a write. Before each write, combine only the accepted edits, complete the combined context-fit replacement read, and obtain a separate `edit` approval for its actual operation, exact paths, actions, and input versions. When partial acceptance, rejection, or batch splitting reduces or divides a planned batch, bind the `edit` approval only to the accepted sub-batch and record rejected or deferred items separately rather than forcing approval of the original whole batch. Use the operation that owns the write, such as `chapter-revision` or `story-bible`, rather than `revision-plan`; one plan does not combine later writes under its approval ID. Keep a plan's approved file scope and its exact write batches distinct. Link every write backup record to its `edit` approval ID. A structural or input change supersedes an affected override; record the supersession rather than deleting history. Legacy v2 overrides remain `deferred` until the author confirms them on resume.
 
 After approval and backup, run `author-project` with `complete-write` to publish exact approved content and generate its evidence-linked execution receipt in one invocation. Keep the approval status `approved`; the execution receipt proves completion. A completed restoration record supplies the corresponding evidence for a restore approval. A backup or safety backup alone proves only pre-write preservation.
 
@@ -203,13 +203,14 @@ Apply stale state to the smallest affected dependency set. Keep old reports read
 | Change | Evidence to mark stale |
 |---|---|
 | Sentence wording, punctuation, or formatting with no fact or structural change | Prose and AI-cleanup results for the affected text, plus reviews covering that text |
-| Copy edits to a baseline or plan with no meaning change | Reviews that used the edited artifact; earlier craft audits remain current |
+| `draft-baseline.md` path or hash changes, even with no meaning change | Every report, coverage unit, synthesis, plan and review depending on the previous version; recheck findings and downstream dependencies |
+| Copy edits to a Story Bible or plan with no meaning change | Reviews that used the edited artifact; reuse other audits only with matching inputs and dependencies |
 | Plot event, beat order, chapter order, ending, POV strategy, or other structural fact | Structure and diagnostics, revision plan, affected chapter revision and downstream prose/AI results, reviews, and affected character evidence |
 | Character want, need, wound, lie, arc, relationship, voice rule, knowledge state, timeline fact, or world rule | Characters, revision plan, affected chapter revision and downstream prose/AI results, reviews, and structural evidence when a beat changes |
 | Manuscript files added, removed, replaced, or reordered | Intake and every audit whose scope or reading order changed, plus affected reviews |
 | Approved plan action or priority change | Affected unexecuted batches and downstream results, plus reviews that used the plan |
 
-Record each stale reason with the changed path and decision or edit batch; mark an affected tracker finding `stale` through `author-project` with `decide`. Old evidence keeps its original scope; it never expands silently.
+Record each stale reason with the changed path and decision, edit batch or derived evidence version; mark an affected tracker finding `stale` through `author-project` with `decide`. Old evidence keeps its original scope; it never expands silently.
 
 ## Evidence reuse across skills
 

@@ -10,7 +10,7 @@ Run the installed draft-baseline validator with `--project-root`:
 node <setup-skill-root>/scripts/validate.mjs --project-root <project-root> --draft-baseline .author-toolkit/proposals/<scope-id>-draft-baseline.md
 ```
 
-It checks the required `Observed in the text` subsections, final ID coverage, review rows, revision and move details, dispositions, and recorded locations.
+It checks the required `Observed in the text` subsections, final ID coverage, review rows, revision and move details, dispositions, and recorded locations. The broader validator also reads historical formats. For `publish-baseline`, supply `Status: proposed`, the exact confirmed `Scope ID`, and every current manuscript path paired with its SHA-256 in reading order (`- Input versions: manuscript/1.md sha256:<hash>; manuscript/2.md sha256:<hash>`). Use real paths and hashes. Include at least one source-fidelity review row and an explicit `path:line` citation for each final Observed assertion. Refresh incompatible legacy proposals against the manuscript, repeat source review for changed assertions and revalidate before publication.
 
 ## Citations and verbatim quotations
 

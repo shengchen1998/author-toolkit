@@ -8,7 +8,7 @@ For `final` mode, evaluate every applicable item against the complete book. For 
 
 ## Intent and consistency
 
-Inputs: manuscript, Story Bible, approved draft-baseline when supplied, and approved revision plan.
+Inputs: manuscript, Story Bible, current `draft-baseline.md` as manuscript evidence when supplied, and approved revision plan.
 
 ### Premise and reader contract
 
@@ -18,7 +18,7 @@ Inputs: manuscript, Story Bible, approved draft-baseline when supplied, and appr
 
 ### Plot and structure
 
-- Do major turns, the ending, subplots, and chapter order match the approved baseline?
+- Do major turns, the ending, subplots, and chapter order match the approved Story Bible and plan where applicable? Treat `draft-baseline.md` as a description of the text; check discrepancies against the manuscript.
 - Does each planned structural finding have its approved resolution in the manuscript?
 - Are causes, stakes, setups, and payoffs consistent with the Story Bible?
 - Has an edit introduced an unapproved structural contradiction or gap?

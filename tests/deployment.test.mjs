@@ -1505,7 +1505,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
       `<!-- source: ${path.resolve(installedSetup, "..", "author-project/references/operations.md")} -->`,
     ),
   );
-  assert.match(baselinePubContRoute.stdout, /^## Complete write$/m);
+  assert.match(baselinePubContRoute.stdout, /^## Publish baseline$/m);
+  assert.match(baselinePubContRoute.stdout, /writes\.mjs publish-baseline --manifest/);
+  assert.match(baselinePubContRoute.stdout, /^## Stale propagation$/m);
+  assert.doesNotMatch(baselinePubContRoute.stdout, /^## (?:Author approvals|Tracker and approvals|Backup and creation commit|Complete write)$/m);
   assert.doesNotMatch(baselinePubContRoute.stdout, /^## Execution recovery and reconciliation$/m);
   assert.doesNotMatch(baselinePubContRoute.stdout, /writes\.mjs record-execution|writes\.mjs reconcile-executions/);
 

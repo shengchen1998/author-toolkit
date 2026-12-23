@@ -19,12 +19,12 @@
 | Batch | Operation | Files | Intended changes | Plan approval ID | Edit approval ID | Backup ID | Revision status | Result or follow-up |
 |---|---|---|---|---|---|---|---|---|
 
-## Baseline and Story Bible batches
+## Story Bible batches
 
 | Batch | Operation | Files | Intended changes | Plan approval ID | Edit approval ID | Backup ID | Revision status | Result or follow-up |
 |---|---|---|---|---|---|---|---|---|
 
-Plan approval selects the intended batches for sequencing and dependency tracking, not as a single binary all-or-nothing edit approval. During `chapter-revision`, concrete edit proposals default to one active item at a time with explicit three-way choices (accept, revise/rewrite with feedback, or reject/defer) unless the author explicitly requests batch handling. When partial acceptance, rejection, or batch splitting changes a batch, split deferred items into explicit sub-batches (for example `B1a` / `B1b`) or record rejected/deferred finding decisions in the tracker, surface dependency conflicts, and combine only the accepted edits for the combined context-fit replacement read. Before writing, record a separate `edit` approval for each accepted write batch's actual operation, exact paths, actions, and input versions. Use `chapter-revision`, `draft-baseline`, or `story-bible` as applicable, never the plan's `revision-plan` operation or `plan` approval type. Group baseline and Story Bible writes only when they share the same operation and exact approved batch; otherwise approve them separately. Do not enter an edit approval or backup ID before it exists.
+Plan approval selects the intended batches for sequencing and dependency tracking, not as a single binary all-or-nothing edit approval. During `chapter-revision`, concrete edit proposals default to one active item at a time with explicit three-way choices (accept, revise/rewrite with feedback, or reject/defer) unless the author explicitly requests batch handling. When partial acceptance, rejection, or batch splitting changes a batch, split deferred items into explicit sub-batches (for example `B1a` / `B1b`) or record rejected/deferred finding decisions in the tracker, surface dependency conflicts, and combine only the accepted edits for the combined context-fit replacement read. Before writing, record a separate `edit` approval for each accepted write batch's actual operation, exact paths, actions, and input versions. Use `chapter-revision` or `story-bible` as applicable, never the plan's `revision-plan` operation or `plan` approval type. Record automatic `draft-baseline` refreshes as dependencies outside these write batches. Do not enter an edit approval or backup ID before it exists.
 
 Use revision statuses `proposed`, `approved`, `in_progress`, `done`, and `deferred`. Finding and approval statuses remain in the shared audit tracker.
 

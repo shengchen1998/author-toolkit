@@ -32,7 +32,7 @@ An isolated reviewer (including a separate-session handoff) follows only its ass
 
 | Perspective | Permitted inputs |
 |---|---|
-| Intent and consistency | Manuscript, Story Bible, approved draft-baseline when supplied, approved revision plan, and intent checklist |
+| Intent and consistency | Manuscript, Story Bible, current `draft-baseline.md` as manuscript evidence when supplied, approved revision plan, and intent checklist |
 | Writing standards | Manuscript and writing standards checklist only, plus [`references/chinese-writing-standards.md`](references/chinese-writing-standards.md) for Chinese work; exclude previous self-assessments, Story Bible, draft-baseline and other baselines, plans, and prior review reports |
 | Fresh reader | Actual manuscript units in sequence, target reader description, fresh-reader questions, and only its own reader-state after the first unit; exclude all other review and baseline inputs |
 
