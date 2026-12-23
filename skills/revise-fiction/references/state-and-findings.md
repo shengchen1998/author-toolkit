@@ -95,13 +95,15 @@ Reports are immutable while retained. Author decisions, stale marks, later locat
 
 ## Finding identity across reruns
 
-Read the latest prior reports for the same operation, audit, and scope before assigning IDs. Reuse an existing ID for the same underlying issue. Match by upstream stable ID, then by the same audit, technique, file, normalized quotation and issue, then by clearly overlapping location after nearby text changed. Allocate a fresh ID for a different issue and link any possible predecessor in tracker notes. Before dispatching new findings, run `author-project` with `next-finding-id` for the complete planned batch and supply its returned ID block to the callee; do not restart each reviewer or chunk at `001` or use fixed review-pass number blocks.
+Before dispatch, allocate the complete planned batch per prefix via `author-project next-finding-id`. Supply disjoint provisional ranges; never restart numbering or use fixed blocks. Recheck unused IDs before publication.
+
+Within the same `stage` and finding `audit`, check tracker and prior reports by stable ID, then technique, file, quotation or overlapping passage and issue. Reuse the same issue's ID and original `technique` and `issue` (whitespace-normalized). If `stage` or finding `audit` differs, use a new ID and link the prior ID and decision in the report body. Give distinct issues new IDs even at the same location. For reviews apply [Review brief and decision reuse](#review-brief-and-decision-reuse).
 
 A finding absent from an equivalent complete rerun becomes `stale`, not `resolved`, unless the author confirmed and the new text verifies the fix; record that status through `author-project` with `decide`. New findings enter as `open`.
 
 ## Review brief and decision reuse
 
-Before processing shared review findings, run `author-project` with `review-brief` to generate or refresh `<paths.reports>/review_brief.md` from the current tracker. This review brief is a disposable navigation summary, not an immutable report or another authority. The CLI produces exactly these sections:
+After independent review observations return, the caller uses `author-project review-brief` to refresh the disposable `<paths.reports>/review_brief.md` from the tracker before matching findings:
 
   ```md
   # Review Brief
@@ -122,9 +124,9 @@ Before processing shared review findings, run `author-project` with `review-brie
 
 The CLI includes every tracker row whose status is `resolved` or `dismissed`, preserving its actual location, decision reason, and report path without expanding it into a full finding or manuscript excerpt. If neither status has any rows, it states `No resolved or dismissed findings.` beneath both headings. Refresh the brief through the same CLI after relevant tracker changes, including after each finding decision recorded through `author-project` with `decide`. It validates the complete result before atomically replacing the brief; `node <setup-skill-root>/scripts/validate.mjs --review-brief <path> --tracker <tracker-path>` remains the independent check. The tracker remains authoritative; regenerate a missing or inconsistent brief rather than treating its contents as approval.
 
-Match each new review observation using the Finding identity rules above before presenting an author decision. For the same underlying issue, reuse its existing ID and point the current report at the new immutable report. Keep a `resolved` or `dismissed` status and its original reason; do not put the observation back into the decision queue merely because a reviewer reports it again. Record the decision reuse in the session note. An unrelated wording change or a new report alone is not new evidence.
+Reviewers, including the fresh reader, do not receive this brief. After independent observations return, before `scaffold-report` or ingestion, the caller checks each candidate against the tracker and linked reports: compare file, overlapping location or quotation (allow line shifts), underlying issue and prior decision reason. Location alone never establishes identity. Apply the identity rules above; retain new wording and evidence in the body.
 
-Reopen the finding as `open` through `author-project` with `decide` only when the relevant quoted passage or location, a fact or dependency on which the decision relied, or the underlying issue has materially changed. Name that concrete change and the prior decision when asking for a new decision. A genuinely different issue receives a new ID. Reviewers, including the fresh reader, do not receive this brief; decision reconciliation happens after their independent observations are returned.
+Keep a `resolved` or `dismissed` status and its original reason on repeats; note reuse in the session without asking again. Request reconsideration only for a material change to the relevant passage, fact, dependency or issue; cite the prior decision and concrete change. A new report or paraphrase alone is insufficient. After ingestion, record an explicit reopening on that ID through `decide --status open`.
 
 ## Living tracker
 
@@ -152,11 +154,11 @@ The transaction changes only that row's `Status`, `Updated` (current UTC time un
 
 Use this loop at every author gate, including scope, baseline, creative choices, finding dispositions, plan approvals, manuscript edits, restores, and overrides.
 
-1. Present the completed inventory or report as context, then choose one active decision by dependency and impact. A coherent scope or single-item proposal is one decision; unrelated questions need separate turns. A findings table or planned edit queue supplies context while only the selected item is active.
-2. Show the active item's evidence, recommendation, and main tradeoff. End with one question. Keep other items queued without turning them into additional questions.
-3. When the author asks questions, disputes evidence, or explores alternatives, stay with the active item and refine the proposal. Only an explicit author decision closes the active item; discussion alone does not advance the queue or approve work.
-4. Record the explicit decision, recheck dependencies, then present the next single item. Keep unresolved findings `open` and the operation `awaiting_author`. Put the active item and remaining queue in `pending_action.reason` and the session note so resume returns to the same item.
-5. When the required decisions are complete, finish the gate and name the next operation. The existing operation-transition gates still apply.
+1. Present the inventory or report. Choose one active decision by dependency and impact. A coherent scope or single-item proposal is one decision. A findings table or planned edit queue supplies context while only the selected item is active. For multiple findings, mention once that the author can reply by ID with several decisions.
+2. Show the active item's evidence, recommendation, and main tradeoff. End with one question.
+3. Refine the proposal until the author explicitly decides; discussion alone does not advance the queue or approve work.
+4. Record the decision, recheck dependencies and present the next item. Keep unresolved findings `open` and the operation `awaiting_author`. Save the active item and remaining queue in `pending_action.reason` and the session note.
+5. Finish required decisions and name the next operation. At a stable operation gate, mention a pause, `author-handoff` or an explicitly narrowed requested pass with named gaps when useful. Keep the same gates and report current-draft revision convergence only when verified.
 
 Ask only for choices needed now. Keep nonblocking unknowns labeled as unknown instead of turning them into decision requests.
 
