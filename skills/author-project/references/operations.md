@@ -38,7 +38,7 @@ The registered tracker is the living index; current scope and pending action liv
 |---|---|---|---|---|---|---|---|
 | EDIT-001 | edit | chapter-revision | scope-001 | `manuscript/1.md` | approved | Author approved the exact chapter edit; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |
 
-Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Only a current `approved` row matching the exact operation, scope, paths, and input versions authorizes a write; mark an approval `superseded` when its batch changes and allocate a new ID.
+Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Writing requires a current `approved` edit or restore matching operation, scope, paths, actions and input versions. Supersede changed unexecuted batches with new approval IDs.
 
 Allocate unused approval IDs for uppercase `<PREFIX>` (`EDIT`, `PLAN`, `SCOPE`, `RESTORE`, etc.):
 
@@ -58,7 +58,7 @@ node <setup-skill-root>/scripts/writes.mjs record-approval --manifest <project-r
 
 Format `Paths` as comma-separated code spans with commas outside the spans, escape a literal `|` as `\|`, and use one more backtick than the path's longest backtick run as the code-span delimiter. When a path starts or ends with a backtick, pad both inner edges of the code span with one space.
 
-Diagnostics do not create approvals. Creation acceptance records manuscript and resulting-scope approvals separately. Restores require a separate approval ID.
+Analysis and plan drafts create no approvals. Creation acceptance records manuscript and resulting-scope approvals separately. Restores require a separate approval ID.
 
 An edit approval remains `approved` after its batch runs. Its post-write execution receipt proves completion; do not invent an `executed` approval status or treat a backup as execution evidence. A completed restoration record is the execution receipt for a restore approval.
 
@@ -84,7 +84,7 @@ Each report upserts one `Audit runs` row keyed by project-relative path (`stage`
 
 ## Recording finding decisions
 
-An author decision on an existing finding is not report ingestion. Record each explicit decision via CLI:
+Record only explicit finding decisions or evidenced stale reasons. Ingestion, plan inclusion and candidate selection alone never supply a disposition:
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <open|resolved|deferred|dismissed|stale> --reason <text> [--report <report-path>] [--updated-at <UTC-timestamp>]
@@ -107,7 +107,7 @@ node <setup-skill-root>/scripts/intake-inventory.mjs --manifest <project-root>/.
 
 Requires a valid v3.1 manifest; does not require `current_scope`, inspect the tracker, or establish completion. Returns JSON `{ valid, manuscript_root, files, excluded_files }`. Each file entry has `path`, `characters` (all decoded UTF-8 Unicode code points including whitespace, markup, BOM), `sha256` (raw bytes), and pacing metrics: `lines` (1-based, `0` if empty), `paragraphs`, and `quartiles: { p25_line, p50_line, p75_line }` (`null` if empty).
 
-Output is in deterministic inventory order, not confirmed reading order. When the active operation requires manuscript content, use each file entry's `characters` count to decide between a full-file read and bounded reads; do not repeat byte-size or line-count probes solely for that decision. Measure bytes or lines separately only when the current operation specifically needs those values. Use `record-scope` to establish scope membership and reading order (it rehashes under the write lock).
+Output is in deterministic inventory order, not confirmed reading order. When the active operation requires manuscript content, use each file entry's `characters` count to decide between a full-file read and bounded reads; do not repeat byte-size or line-count probes solely for that decision. Measure bytes or lines separately only when the current operation specifically needs those values. Reuse an exact, current confirmed scope. For new or changed scopes, `record-scope` rehashes under the write lock.
 
 ## Scaffold report
 
@@ -226,22 +226,23 @@ Updates only `status` and manifest `updated_at`; stops if any hash or exclusion 
 node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs] | --session-note-stdin] [--digest]
 ```
 
-Status is `in_progress`, `awaiting_author`, or `blocked`; `reason` is nonempty. Deduplicates artifacts (up to 8 inline in `pending_action.artifacts`; longer lists spill to `.author-toolkit/pending-artifacts.json` via `artifact_index`; legacy long inline lists remain valid until updated). `--updated-at` defaults to current UTC.
+Use [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes) for `in_progress`, `awaiting_author` or `blocked` and a nonempty reason. The CLI keeps up to 8 unique inline artifacts; longer lists use `.author-toolkit/pending-artifacts.json` via `artifact_index`. Legacy long inline lists remain valid.
 
-`--session-note-file <path>` (regular non-symlink UTF-8 file, relative to `--project-root`) or mutually exclusive `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`) creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` create-only and appends it to `artifacts` (`session_note: { path }`, rolled back on failure). Omit `--updated-at` for same-second suffixes after `Z`; use the returned path. Both CLIs warn on timestamps over five minutes ahead. `--cleanup-inputs` requires `--session-note-file` and removes it on success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. At a stopping point, run `set-pending.mjs ... --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`) to create the timestamped session note, update `pending_action`, and refresh `PROJECT_STATE.md` together. Recover an existing note via `--artifact` with `--digest`. The command always emits JSON without a `--json` option.
+Use `--session-note-file <path>` (regular non-symlink UTF-8 file relative to `--project-root`) or `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`). The CLI creates and registers `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` create-only and rolls it back on update failure. Omit `--updated-at` for current UTC with same-second suffixes after `Z`; use the returned `session_note: { path }`. The command always emits JSON without a `--json` option. `--cleanup-inputs` removes the file input on success only inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. Recover an existing note via `--artifact` with `--digest`.
 
-Pass multi-line UTF-8, Chinese, or backtick-containing session notes safely via a single-quoted heredoc (`<<'EOF'`) without shell expansion:
+At a stopping point, run `set-pending.mjs ... --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`). Use the same call at automatic transitions, as in this single-quoted heredoc excerpt without shell expansion:
 
 ```bash
-node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status awaiting_author --reason <reason> --session-note-stdin --digest <<'EOF'
-- Operation: <operation>
-- Work performed: 记录含 `backticks` 与中文的本轮进展。
+node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation characters --status in_progress --scope-id scope-1 --reason 'Audit character continuity' --artifact <report-path> --session-note-stdin --digest <<'EOF'
+- Operation: characters
+- Work performed: 已验证 `diagnostics` 报告和覆盖度。
+- Next action: 核对人物连续性。
 EOF
 ```
 
 Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated. Each `--artifact` must also reference a persistent project file outside `.author-toolkit/.tmp/` (keep temporary staging paths in `--reason`; the CLI rejects `.author-toolkit/.tmp/` paths). Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists. The CLI rejects missing artifact paths.
 
-`pending_action` records requested or interrupted work. Follow the active strategy's evidence gates; a pending action alone never authorizes advancement or resumption of a write.
+A pending action never authorizes a write.
 
 ## Publish baseline
 
@@ -265,7 +266,7 @@ node <setup-skill-root>/scripts/writes.mjs record-backup --manifest <project-roo
 
 Relative `--batch` resolves against project root. Backs up existing targets under `<paths.backups>/<backup-id>/` and appends `pending_backups` (including create-only absence evidence). The gate is project-wide: an unverified approval from another batch, or an already-started unverified current batch, rejects every new backup, including create-only batches.
 
-For `creation-commit`, follow [`../../write-fiction/references/creation-state.md`](../../write-fiction/references/creation-state.md): write `<paths.creation>/batches/<commit-id>.json` before touching manuscript text, update after every transition, and stop on interruption pending author decision. Record IDs and paths in the session note; Git is not a substitute.
+For `creation-commit`, follow [`../../write-fiction/references/creation-state.md`](../../write-fiction/references/creation-state.md): write `<paths.creation>/batches/<commit-id>.json` before touching manuscript text, update after every transition, and stop interrupted writes for reconciliation and required author decisions. Record IDs and paths in the session note; Git is not a substitute.
 
 ## Complete write
 
@@ -292,7 +293,7 @@ The approval remains `approved`, while the receipt supplies execution evidence. 
 
 ## Revision scope after edits
 
-Require `scope_proposal.valid: true`. Present the exact `scope_proposal.current_scope` with its verified hashes. For `proposed`, stop for explicit author confirmation before [record-scope --confirm](#record-scope). Apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation) to affected evidence. After confirmation, the active current-draft strategy automatically refreshes `draft-baseline.md` when in scope before dependent work.
+Require `scope_proposal.valid: true`. Present the exact `scope_proposal.current_scope` with its verified hashes. For `proposed`, stop for explicit author confirmation before [record-scope --confirm](#record-scope). Apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation) to affected evidence. After confirmation, automatically refresh any required `draft-baseline.md` through the source-fidelity and validation gates, then resume authorized work.
 
 On failure with a receipt, keep inputs, inspect discrepancies and use [Record scope](#record-scope) for a missing proposal. Retries only check the scope.
 

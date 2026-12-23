@@ -4,7 +4,7 @@ Use the controlled workflow terminology in `<setup-skill-root>/assets/references
 
 ## Task-based reading
 
-Read the rows needed for the current task and their linked sections. Use bounded section reads when the required content is contiguous; when those ranges are noncontiguous, read this reference once in full unless the active strategy supplies an explicit bounded multi-section route naming every required section. Follow that strategy route for its branch. Direct operation and author-gate pointers may require additional sections.
+Read the applicable rows and linked sections. Use bounded reads for contiguous ranges; when those ranges are noncontiguous, read this reference once in full unless the active strategy supplies an explicit bounded multi-section route naming every required section. Follow additional operation and author-gate pointers as needed.
 
 | Task | Required sections |
 |---|---|
@@ -12,6 +12,7 @@ Read the rows needed for the current task and their linked sections. Use bounded
 | Changing finding status | [Review brief and decision reuse](#review-brief-and-decision-reuse); [Living tracker](#living-tracker); [Author decision loop](#author-decision-loop); [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation) |
 | Changing approval status | [Author approvals](#author-approvals); [Author decision loop](#author-decision-loop); [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation) |
 | Propagating stale evidence | [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation); [Evidence reuse across skills](#evidence-reuse-across-skills); [Coverage units and synthesis](#coverage-units-and-synthesis) |
+| Starting, resuming or advancing | [Author decision loop](#author-decision-loop); [Pending actions and session writes](#pending-actions-and-session-writes) |
 | Recording a stopping point | [Pending actions and session writes](#pending-actions-and-session-writes) |
 
 ## Report envelope
@@ -99,7 +100,7 @@ Before dispatch, allocate the complete planned batch per prefix via `author-proj
 
 Within the same `stage` and finding `audit`, check tracker and prior reports by stable ID, then technique, file, quotation or overlapping passage and issue. Reuse the same issue's ID and original `technique` and `issue` (whitespace-normalized). If `stage` or finding `audit` differs, use a new ID and link the prior ID and decision in the report body. Give distinct issues new IDs even at the same location. For reviews apply [Review brief and decision reuse](#review-brief-and-decision-reuse).
 
-A finding absent from an equivalent complete rerun becomes `stale`, not `resolved`, unless the author confirmed and the new text verifies the fix; record that status through `author-project` with `decide`. New findings enter as `open`.
+An `open` finding absent from an equivalent complete rerun becomes `stale`, not `resolved`, unless the author accepted the fix and the new text verifies it; preserve the prior reason when recording that status through `author-project` with `decide`. New findings enter as `open`.
 
 ## Review brief and decision reuse
 
@@ -126,11 +127,11 @@ The CLI includes every tracker row whose status is `resolved` or `dismissed`, pr
 
 Reviewers, including the fresh reader, do not receive this brief. After independent observations return, before `scaffold-report` or ingestion, the caller checks each candidate against the tracker and linked reports: compare file, overlapping location or quotation (allow line shifts), underlying issue and prior decision reason. Location alone never establishes identity. Apply the identity rules above; retain new wording and evidence in the body.
 
-Keep a `resolved` or `dismissed` status and its original reason on repeats; note reuse in the session without asking again. Request reconsideration only for a material change to the relevant passage, fact, dependency or issue; cite the prior decision and concrete change. A new report or paraphrase alone is insufficient. After ingestion, record an explicit reopening on that ID through `decide --status open`.
+Keep a `resolved` or `dismissed` status and its original reason on repeats. Preserve deferrals. Note reuse without asking again. Request reconsideration only for a material change that requires a creative choice; cite the prior decision and concrete change. A new report or paraphrase alone is insufficient. After ingestion, record an explicit reopening on that ID through `decide --status open` only if the author chose it.
 
 ## Living tracker
 
-After reconciling new observations with prior findings and decisions, run `author-project` with `record-findings` and the complete report set, including clean reports (or pass `--record-findings` to `scaffold-report.mjs` when publishing and ingesting a single new report under one write lock, rolling back the created report if ingestion fails). Under the shared write lock, the installed CLI atomically upserts finding rows and one Audit runs row per report. New IDs enter as `open`; a reused ID retains its status, author reason, and updated timestamp while its location and current report pointer change. Reimporting a report updates its existing audit run by report path instead of appending a duplicate. Preserve historical reports in the default mode and refresh the review brief when applicable. The CLI rejects duplicate report IDs, conflicting identities, and invalid Audit runs rows but does not replace semantic identity reconciliation. Manual insertion of finding rows and manual changes to the Findings or Audit runs table structure are recovery-only and require subsequent validation; normal report ingestion uses this finding batch upsert. An author decision on an existing finding row is not report ingestion; record it through `author-project` with `decide` as described below.
+Reconcile identities and prior decisions first. Ingest every report, including clean ones, via `author-project record-findings` or `scaffold-report.mjs --record-findings` for single-report publication. The CLI atomically upserts findings and one Audit runs row per report path. New IDs enter as `open`; reused IDs retain status, reason and timestamp while location and current report may change. Refresh the review brief when applicable. Manual insertion of findings and manual table changes are recovery-only and require validation. Use `decide` only for actual decisions or stale reasons, never for automatic plan inclusion.
 
 Use only these finding statuses:
 
@@ -152,17 +153,18 @@ The transaction changes only that row's `Status`, `Updated` (current UTC time un
 
 ## Author decision loop
 
-Use this loop at every author gate. In `revise-draft` alone, local `diagnostics` findings are planning context by default: the active decision is the next operation. Carrying `open` findings into `revision-plan` implies no author decision; reserve per-item choices for concrete edit proposals.
+The agent owns analysis and derived artifacts; the author owns creative intent and changes to it. Apply this loop on entry, resume, every transition and after each decision:
 
-1. Present the inventory or report. Choose one active decision by dependency and impact. A coherent scope or single-item proposal is one decision. A findings table or planned edit queue supplies context while only the selected item is active. When deciding multiple findings, mention once that the author can reply by ID with several decisions.
-2. Show the active item's evidence, recommendation, and main tradeoff. End with one question.
-3. Refine the proposal until the author explicitly decides; discussion alone does not advance the queue or approve work.
-4. Record the decision and recheck dependencies. Keep unresolved findings `open`. While required decisions remain, present the next item, keep the operation `awaiting_author` and save the active item and remaining queue in `pending_action.reason` and the session note.
-5. Finish required decisions and name the next operation. At a stable operation gate, mention a pause, `author-handoff` or an explicitly narrowed requested pass with named gaps when useful. Keep the same gates and report current-draft revision convergence only when verified.
+1. Recheck the active request, limits, scope, inputs, dependencies, evidence and approvals. Reconcile interruptions first. Reevaluate legacy finding queues and next-operation waits: retain genuine decisions and explicit pauses; resume the first unfinished authorized step without replaying prompts or republishing current work.
+2. Automatically run all authorized work you can complete, verify and rebuild from existing inputs, including analysis, reports, coverage, synthesis, checks and plan drafts. Satisfy each evidence gate, [save progress](#pending-actions-and-session-writes), report briefly and advance in the same turn. Omit routine continue/skip/handoff prompts. Respect narrower requests and pauses. End analysis-only work with results and gaps. Never start another user entry.
+3. Ask only when work needs a creative choice, concrete manuscript candidate review, scope confirmation or change, or another explicit authorization (including plan/file commitments, Story Bible changes, exact writes, creation acceptance and restores). Keep nonblocking unknowns labeled as unknown. Choose by dependency and impact. Show evidence, recommendation and tradeoff; ask one question. A coherent scope or single-item proposal is one decision. A findings table or planned edit queue supplies context while only the selected item is active.
+4. Record each explicit decision and scope; discussion alone does not advance the queue or approve work. Return to step 1. The author may switch items or explicitly request batch handling; when several decisions are needed, mention once that the author can reply by ID with several decisions.
 
-Ask only for choices needed now. Keep nonblocking unknowns labeled as unknown instead of turning them into decision requests.
+### Findings and planning
 
-The author may select a different active item, explicitly request batch handling, or supply several decisions at once. Record each exact decision and its scope. Otherwise, each assistant turn has one active decision. Accepting a finding does not authorize a manuscript edit.
+In every revision strategy, automatically include all relevant in-scope `open` findings supported by current evidence (including `structure`, `diagnostics` and `characters`) alongside accepted work and confirmed requests in `revision-plan`. Match tracker IDs to current reports or reusable coverage and retain decisions. Recheck before plan reuse or a no-edit skip: any such open finding, missing required evidence or outstanding edit precludes the skip.
+
+Treat recommendations as proposals. Neither inclusion nor plan approval accepts findings or authorizes edits. Draft automatically; resolve creative conflicts and obtain required plan and file scope approval before committing to creative work. Leave undecided findings `open` without `decide`. Apply the table only to explicit author decisions; an accepted fix stays `open` until applied and verified. Open findings block current-draft revision convergence.
 
 | Author decision on a finding | `findings.mjs decide --status` |
 |---|---|
@@ -173,12 +175,12 @@ The author may select a different active item, explicitly request batch handling
 
 ### Concrete edit proposals
 
-When a planned batch, prose audit, AI-cleanup run, or revision request covers multiple concrete edit items, do not dump every rewrite at once or frame approval as a binary all-or-nothing choice:
+Apply `<setup-skill-root>/assets/references/context-fit.md` before presenting even one edit. For batches, do not dump every rewrite at once or frame approval as a binary all-or-nothing choice.
 
-- **One active edit item by default:** List the remaining planned or queued items briefly as context without drafting all rewrites up front, and present only the active edit item's concrete candidate, local context, and tradeoff. Put the active edit item and remaining queue in `pending_action.reason` and the session note.
-- **Explicit three-way choices:** For the active edit item (and for each numbered item when the author explicitly requests batch handling), present three explicit choices rather than a binary approve/reject prompt: **accept** this candidate, **revise / rewrite with feedback** (stay on the active item, rewrite from the author's direction, repeat the context-fit check, and re-present before advancing), or **reject / defer** (exclude this item without blocking other items, recording the finding disposition as `dismissed` or `deferred` through `author-project` with `decide` or splitting it into a deferred sub-batch).
-- **Partial acceptance, rejection, and batch splitting:** Allow the author to accept some items, request rewrites for others, and reject or defer the rest across turns or in one reply. Update the candidate content to include only accepted items, record rejected or deferred finding decisions or split sub-batches, and surface any cross-item dependency conflict before requesting final write approval.
-- **Separate content selection from final exact edit approval:** Accepting an individual edit item selects its candidate wording; it does not authorize a manuscript write while other items remain undecided or uncombined. After item selection finishes for a write batch, combine only the accepted edits into the exact file candidate, complete the combined context-fit replacement read, and then request one explicit `edit` approval for the exact resulting operation, scope, paths, actions, and input versions (or record a deferred / no-edit outcome when every item is rejected or deferred).
+- **One active edit item by default:** List the remaining planned or queued items briefly as context without drafting all rewrites up front. Show the candidate, local context and tradeoff. Save the active item and remaining queue in `pending_action.reason` and the session note.
+- **Explicit three-way choices:** For each item, including in requested batches: **accept** this candidate, **revise / rewrite with feedback** (repeat the context-fit check and re-present before advancing), or **reject / defer** (exclude the candidate). Rejecting wording alone leaves the finding open. Honor an explicit rejection or deferral of work by recording the author's finding decision as `dismissed` or `deferred` through `author-project` with `decide` or splitting it into a deferred sub-batch if only the edit is deferred.
+- **Partial acceptance, rejection, and batch splitting:** Update the candidate content to include only accepted items, record rejected or deferred finding decisions or split sub-batches, and surface any cross-item dependency conflict.
+- **Separate content selection from final exact edit approval:** After selection, combine only the accepted edits into the exact file candidate, complete the combined context-fit replacement read, and then request one explicit `edit` approval for the exact resulting operation, scope, paths, actions, and input versions. If none were selected, record the outcome without a write.
 
 ## Author approvals
 
@@ -210,7 +212,7 @@ Apply stale state to the smallest affected dependency set. Keep old reports read
 | Manuscript files added, removed, replaced, or reordered | Intake and every audit whose scope or reading order changed, plus affected reviews |
 | Approved plan action or priority change | Affected unexecuted batches and downstream results, plus reviews that used the plan |
 
-Record each stale reason with the changed path and decision, edit batch or derived evidence version; mark an affected tracker finding `stale` through `author-project` with `decide`. Old evidence keeps its original scope; it never expands silently.
+Record the changed path and decision, edit batch or derived evidence version. For affected undecided findings use `decide --status stale` with that evidence reason; this records invalidation, not an author decision. Preserve prior decisions and reasons when evidence goes stale. Recheck affected findings against new evidence before planning or reuse. Old evidence keeps its original scope.
 
 ## Evidence reuse across skills
 
@@ -240,7 +242,7 @@ For a confirmed target scope, the target scope has reached current-draft revisio
 - Every current finding has an author decision. Deferred and dismissed findings remain visible; no open finding, stale required evidence, missing synthesis, or approved but unexecuted edit remains.
 - The full-target current-scope review completes intent, standards, and fresh-reader coverage over the same target scope after the latest edits, including every required unit and applicable synthesis. Its findings have entered the same decision and, when accepted, revision loop.
 
-Partial, skipped, or degraded requested applicable coverage prevents current-draft revision convergence unless the author explicitly narrows the requested pass; identify that narrowed requested pass and its gaps instead. Inapplicable whole-book or language-specific checks may remain explicitly `skipped` with their reasons; a skipped coverage unit cannot be reused as a full local coverage unit. A completed creation batch, chapter review, or diagnostic pass alone does not establish current-draft revision convergence. Recompute this state from current evidence at each resume rather than storing a standalone flag for this state.
+Partial, skipped, or degraded requested applicable coverage prevents current-draft revision convergence. For an explicitly narrowed requested pass, report its results and gaps without claiming unrestricted current-draft revision convergence. Inapplicable whole-book or language-specific checks may remain explicitly `skipped` with their reasons; a skipped coverage unit cannot be reused as a full local coverage unit. A completed creation batch, chapter review, or diagnostic pass alone does not establish current-draft revision convergence. Recompute this state from current evidence at each resume rather than storing a standalone flag for this state.
 
 Use `author-project status` with the target scope ID and `--require-execution` for the mechanical execution check every time the strategy determines or claims this state, including at a final gate and on resume. Run it with the previous scope ID before entering `revise-increment` and with the base scope ID before entering `write-fiction`, `revise-fiction`, or `revise-request`. Every approved edit or restore approval in that scope must have execution evidence; any `unverified` result prevents current-draft revision convergence, while an unrelated historical scope does not. A legacy approval without a reconciled receipt remains unverified rather than being inferred as executed from its backup.
 
@@ -252,11 +254,15 @@ If `reconcilable_count` is positive, preview and apply those named evidence file
 
 In bounded projects, retain only the latest completed summary per operation after its replacement validates; keep unresolved, interrupted, and recovery-linked sessions. Never infer this cleanup from manuscript approval.
 
-The neutral manifest stores only the current scope and an optional shared pending action. A pending action records `operation`, `status`, `scope_id`, `reason`, `artifacts`, optional `artifact_index`, and `updated_at`; status is `in_progress`, `awaiting_author`, or `blocked`. It does not record which orchestration skill created it. Use `author-project set-pending` to retain at most eight inline artifacts and put longer complete lists in the linked pending artifact index. Legacy longer inline lists without an index remain valid.
+At each transition or stop, update each tracker table for which the operation supplies an applicable record, then run `author-project` `set-pending --session-note-stdin --digest` with [`author-project`'s `assets/session-note-template.md`](../../author-project/assets/session-note-template.md) or `set-pending --session-note-file <file> [--cleanup-inputs] --digest` to create the timestamped session note (`sessions/<UTC>_<operation>.md`), register it in `pending_action` and refresh `PROJECT_STATE.md` together. A proposed scope or pending author decision alone does not create a tracker row; leave the tracker unchanged when the operation supplies no other applicable record.
 
-At each stop, update each tracker table for which the operation supplies an applicable record (a finding decision through `author-project` with `decide`), then run `author-project` `set-pending --session-note-stdin --digest` (piping strict non-empty UTF-8 content shaped from [`author-project`'s `assets/session-note-template.md`](../../author-project/assets/session-note-template.md)) or `set-pending --session-note-file <file> [--cleanup-inputs] --digest` to create the timestamped session note (`sessions/<UTC>_<operation>.md`), register it in `artifacts`, update `pending_action`, and refresh `PROJECT_STATE.md` in one invocation (when recovering an already-written session note, pass it in `--artifact` with `--digest`). A proposed scope or pending author decision alone does not create a tracker row; leave the tracker unchanged when the operation supplies no other applicable record. The manifest stores the current scope and pending action, and the session note records the stopping point. Follow `author-project`'s navigation-cache contract for standalone cache refreshes when `set-pending` is not run. On resume, rederive gates from current evidence rather than treating a pending action as permission to write. Read-only work may continue with an unrelated pending decision; reconcile conflicting writes first.
+Supply scope ID when applicable, reason and persistent artifacts. Match `Operation` to `--operation`; put results under `Work performed`. On recovery, reuse an existing note for that transition via `--artifact` with `--digest`.
 
-Do not duplicate the manifest's current scope or pending action in the tracker or session note; follow `author-project`'s state and preservation contract for these fields.
+- `in_progress`: name the next authorized operation and first unfinished step, including after decisions. Continue immediately after successful persistence.
+- `awaiting_author`: name the operation needing an actual decision and the exact choice. At the end of authorized work or an explicit pause, v3.1 also uses this status on the current operation; record the end or limit in `reason` and `Next action` without inventing a question or task.
+- `blocked`: identify the actual validation, dependency or execution failure and recovery step. If persistence fails, report the failure and reconcile before advancing.
+
+The manifest stores the current scope and pending action, and the session note records the stopping point or transition. Recheck on resume; neither grants write permission. Preserve unrelated pending decisions during read-only work.
 
 ## Standalone work
 

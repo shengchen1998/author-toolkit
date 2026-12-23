@@ -2,6 +2,8 @@
 
 Use the `session_note.path` returned by `set-pending`: `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` in current UTC with the controlled operation identifier (same-second notes can add `-002`, `-003`, … after `Z`). Keep the field labels exact and in English in every project language; write their values in the project's language. Use `none` when a category has no entries.
 
+Match the title and `Operation` to `--operation`. On automatic transitions this is the next authorized operation; name the completed operation and results in `Work performed`. In `Next action`, specify the first unfinished step, actual author decision or blocker, or the explicit end or pause reason. Record only explicit choices under `Author decisions`.
+
 - Operation: <operation>
 - Active plan: <project-relative-path-or-none>
 - Work performed: <completed-work-actual-coverage-and-validation-results>
