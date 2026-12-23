@@ -8,6 +8,10 @@ Shared fiction creation and revision state uses one vocabulary for manuscript sc
 The proposal-time comparison of exact edit candidates with local continuity, character and object history, repetition, voice, request intent, and narrative dependencies.
 _Avoid_: Context-fit lint, context-fit approval
 
+**Draft baseline**:
+A source-checked account of what one version of the manuscript establishes, what readers may infer, and what remains unknown or unwritten. The Story Bible records the author's intent separately.
+_Avoid_: Author-approved facts, story canon
+
 **Review brief**:
 A summary of resolved and dismissed findings used to recognize previously decided observations.
 _Avoid_: Reviewer context, fresh-reader brief

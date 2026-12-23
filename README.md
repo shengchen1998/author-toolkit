@@ -387,7 +387,7 @@ A quick run looks like this:
    edits share one write batch). This is editorial judgment, not lint or permission to
    expand the edit or review scope. Planning, manuscript writes, creation acceptance,
    and restores have distinct approvals. A plan approval selects intended batches;
-   every manuscript, published draft-baseline, or Story Bible write needs its own
+   every manuscript or Story Bible write needs its own
    exact `edit` approval covering only the accepted edits for the actual operation,
    exact paths, actions, and input versions.
 
@@ -475,24 +475,25 @@ The mirrored nine operations are:
    perspectives. Mark whole-book checks that do not apply as `skipped` with
    their scope rationale.
 
-`revise-draft` persists a new or refreshed baseline first at
-`.author-toolkit/proposals/<scope-id>-draft-baseline.md` and links it from
-`pending_action.artifacts` and the session note. This non-authoritative proposal
-requires no `edit` approval; on resume, its scope and input versions must still
-match before reuse. Before the proposal is shown, a source-fidelity review assigns
-stable `O-NNN` IDs to atomic observed assertions and records direct evidence and a
-keep, revise, or reclassification disposition for each ID. Moved assertions retain
-their `O-NNN` IDs in the destination tables' `Moved assertion ID` column. After corrections and moves, the
-installed `validate.mjs --draft-baseline` check must pass; it checks the required
-Observed subsections, final ID coverage, review rows, dispositions, and recorded
-locations, while atomicity and semantic manuscript support remain review
-responsibilities. For a first scope, pre-confirmation work is limited to the
-mechanical manuscript inventory and proposed scope membership, reading order,
-exclusions, and hashes; manuscript-content reading and semantic intake fields begin
-after explicit scope confirmation. The first-scope pending action and session note
-both use operation `intake`. Baseline confirmation
-and publication of the formal baseline retain their separate author decision and
-`edit` approval gates.
+For a first scope, pre-confirmation work is limited to the mechanical manuscript inventory
+and proposed scope membership, reading order, exclusions, and hashes;
+manuscript-content reading and semantic intake fields begin after explicit scope confirmation.
+The first-scope pending action and session note both use operation `intake`.
+
+Once you confirm the scope, `revise-draft` finishes intake, checks the draft
+baseline against the manuscript and saves it automatically. You can skip reading
+individual observations: the baseline requires neither author confirmation nor
+`edit` approval. By default the agent gives a short progress update and continues
+straight into `diagnostics` in the same invocation. You can request just the
+baseline or pause at any time. A failed check blocks dependent work.
+
+The baseline separates observations, inferences and unknowns. An independent
+source-fidelity review checks the evidence for each observation and records a
+keep, revise or reclassification decision by stable `O-NNN` ID. Moved entries
+keep that ID in `Moved assertion ID`. The agent applies corrections and moves,
+then validates the result against the confirmed scope and manuscript versions.
+After approved edits, once you confirm the updated scope, the agent automatically
+refreshes the baseline where required and returns to the requested work.
 
 All four revision user entries share the character capability. The draft,
 incremental, and request-driven paths require current arcs and continuity; the
@@ -652,6 +653,14 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
 - `story-bible.md` records author intent. Accepted manuscript text establishes
   observed story facts; neither source silently overwrites the other when they
   conflict.
+- `draft-baseline.md` at the project root is the only automatic destination for
+  `draft-baseline`. `writes.mjs publish-baseline --manifest FILE --proposal PATH [--json]`
+  validates the internal `.author-toolkit/proposals/<scope-id>-draft-baseline.md`
+  and saves `Status: derived` with a UTC `Updated at`. Before replacement it
+  preserves the previous baseline at `.author-toolkit/baseline-history/<sha256>.md`.
+  Reports that use it, including `diagnostics` and `characters`, record
+  `--dependency draft-baseline.md`. A changed hash invalidates dependent reports
+  and coverage units and requires reevaluation of affected syntheses.
 - `audit-tracker.md` records stable finding IDs, statuses, author decisions,
   shared approvals, and report pointers. Current scope and pending action live
   only in the manifest; new trackers do not duplicate them, and existing
@@ -854,6 +863,15 @@ handoffs, and applicable creation state to recover context. They evaluate the
 current scope, pending action, evidence, and dependencies instead of inferring
 operation completion by moving or renaming files.
 
+If an older session stopped for baseline confirmation or write approval, resume
+`revise-draft`. It checks the saved proposal against the confirmed scope and
+manuscript versions, repeats source review when rebuilding an incompatible or
+stale proposal, and saves automatically. A verified current `confirmed` baseline
+at the project root can still be used. Older custom destinations stay as history;
+the agent rebuilds the baseline at `draft-baseline.md`. Existing approvals and
+receipts are preserved. Recover any interrupted approved write before refreshing
+its target.
+
 A staged draft may remain while another strategy is used. On return, its
 dependency fingerprint and the current project state determine whether it can be
 reviewed again or needs a new plan. Neither a strategy switch nor a pending
@@ -894,7 +912,7 @@ node scripts/preflight.mjs --project-root /path/to/writing-project
 node scripts/validate.mjs --project-root /path/to/writing-project
 node scripts/validate.mjs --manifest /path/to/.author-toolkit/project.json
 node scripts/validate.mjs --report /path/to/report.md
-node scripts/validate.mjs --draft-baseline /path/to/draft-baseline-proposal.md
+node scripts/validate.mjs --project-root /path/to/writing-project --draft-baseline draft-baseline.md
 node scripts/status.mjs --manifest /path/to/.author-toolkit/project.json --scope-id scope-001
 node scripts/writes.mjs check-index --manifest /path/to/.author-toolkit/project.json --explain
 node scripts/intake-inventory.mjs --project-root /path/to/writing-project
