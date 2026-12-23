@@ -11,6 +11,8 @@
 
 ## Finding actions
 
+For `revise-draft` only, include every current `open` `diagnostics` finding. In `Author decision`, enter `—` until the author explicitly decides that finding; preserve any recorded decision. Plan approval covers the proposed work and file scope. Present individual manuscript candidates during `chapter-revision`.
+
 | Finding ID | Severity | Planned action | Affected files | Baseline impact | Batch | Author decision |
 |---|---|---|---|---|---|---|
 

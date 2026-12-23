@@ -1509,10 +1509,9 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
 
   assert.match(draftGates, /^## Diagnostics reading route$/m);
   assert.doesNotMatch(diagnostics, /Diagnostics reading route/);
-  assert.match(
-    diagnostics,
-    /Persist completed full local coverage units for independently covered chapters \(recording their dependencies for later incremental reuse\) and any full-target synthesis, and register them through \[Coverage index\]\(\.\.\/\.\.\/author-project\/references\/operations\.md#coverage-index\) upon completing diagnostic report publication and finding ingestion, without waiting for author finding decisions\./,
-  );
+  assert.match(diagnostics, /Only `revise-draft` completes `diagnostics` without per-finding decisions/);
+  assert.match(diagnostics, /`revise-increment` and `revise-request` still require tracker decisions/);
+  assert.match(bothRoutes, /Persist full local coverage units with dependencies for independently covered chapters and any full-target synthesis/);
   assert.doesNotMatch(diagnostics, /Register the decided coverage/);
 
   const diagnosticsTrigger = laterRuns.indexOf("When the author selects `diagnostics`");
@@ -1570,7 +1569,7 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     "to verify the confirmed current scope, current manuscript and baseline input hashes, and dependency state",
     "Follow the Writing a report route",
     "allocate the complete finding-ID block through [Finding allocation and ingestion](../../author-project/references/operations.md#finding-allocation-and-ingestion)",
-    "Upon completing diagnostic report publication and finding ingestion, persist the completed full local coverage units and any full-target synthesis and register them through [Coverage index](../../author-project/references/operations.md#coverage-index) without waiting for author finding decisions.",
+    "Register them through [Coverage index](../../author-project/references/operations.md#coverage-index) without waiting for author finding decisions.",
     "Reconcile existing decisions",
     "[Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions)",
     "Load and apply [Current-draft revision convergence and reports](#current-draft-revision-convergence-and-reports) and [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence) on demand only when claiming current-draft revision convergence (not for ordinary operation reports).",
@@ -2232,10 +2231,9 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
     coverageIndexSection,
     /In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`\./,
   );
-  assert.match(
-    diagnosticsBothRoutes,
-    /When `open` findings remain after report publication and finding ingestion, the stopping point stays at the active finding in the author decision loop \(`pending_action` retains `operation: diagnostics` and `status: awaiting_author`\); `diagnostics` satisfies its operation gate only after all findings have tracker decisions, and registering full local coverage units records completed execution coverage rather than finding decisions\./,
-  );
+  assert.match(diagnosticsBothRoutes, /record the next operation choice in `pending_action\.reason` and the session note, without an active finding or queue/);
+  assert.match(diagnosticsBothRoutes, /Record each explicit choice without prompting for remaining IDs/);
+  assert.match(diagnosticsBothRoutes, /Automatic inclusion is neither acceptance nor deferral/);
 });
 
 test("operations, state, setup, architecture, and AGENTS docs stay synchronized with M63-M69 CLI additions", async () => {
@@ -2780,7 +2778,7 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
     "2. **Register coverage (`coverage-index`):**",
     "3. **Refresh decision brief (`review-brief`):**",
     "4. **Record gate and session note (`set-pending --operation diagnostics --status awaiting_author --session-note-stdin --digest`):**",
-    "5. **Present first open finding and invocation summary, then stop:**",
+    "5. **Summarize and stop:**",
   ];
   let previousStep = -1;
   for (const step of checklistSteps) {
@@ -2792,10 +2790,47 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
     bothDiagnosticsRoutes,
     /Once `scaffold-report --record-findings` returns the report path, you may chain the subsequent branchless deterministic steps \(`coverage-index`, `review-brief`, and `check\.mjs --full`\) serially in one shell command with `&&` \(keeping `review-brief\.mjs` strictly before `check\.mjs --full`\) rather than splitting them across separate tool turns\./,
   );
-  assert.match(
-    bothDiagnosticsRoutes,
-    /Present the first `open` finding \(when open findings remain\) and finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\), and then stop for the author's explicit next operation\./,
-  );
+  assert.match(bothDiagnosticsRoutes, /count and brief highlights of current `open` findings for `revision-plan`/);
+  assert.match(bothDiagnosticsRoutes, /\[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\), then stop for the author's explicit next operation/);
+});
+
+test("revise-draft resumes diagnostic queues at the next operation and plans undecided findings without accepting them", async () => {
+  const [draft, gates, state, template] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-fiction/assets/revision-plan-template.md"), "utf8"),
+  ]);
+  const routes = gates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
+  const characters = gates.split("## 4. Characters\n")[1]?.split("\n## ")[0];
+  const plan = gates.split("## 5. Revision plan\n")[1]?.split("\n## ")[0];
+  const skips = gates.split("## Direct entry and skips\n")[1]?.split("\n## ")[0];
+  const chapter = gates.split("## 6. Chapter revision\n")[1]?.split("\n## ")[0];
+  const loop = state.split("## Author decision loop\n")[1]?.split("\n## ")[0];
+  const convergence = state.split("## Current-draft revision convergence\n")[1]?.split("\n## ")[0];
+
+  assert.match(draft, /resume `diagnostics` .*legacy `awaiting_author` finding queue.*revise-draft:diagnostics-new/);
+  assert.match(routes, /Resume incomplete work at the first missing step/);
+  assert.match(routes, /With current, complete evidence, treat a legacy .* for this scope as the final next-operation gate/);
+  assert.match(routes, /`continue` advances normally without replaying the queue or republishing/);
+  assert.match(loop, /In `revise-draft` alone, local `diagnostics` findings are planning context by default/);
+  assert.match(characters, /every `characters` finding has a tracker decision/);
+
+  assert.match(plan, /For `revise-draft` only, automatically include every current `open` `diagnostics` finding, even without an author decision/);
+  assert.match(plan, /Match tracker IDs to current reports and reusable coverage.*inputs, subchecks and dependencies/);
+  assert.match(plan, /exclude `deferred`, `dismissed`, `resolved` and `stale` findings from proposed edits/);
+  assert.match(plan, /Recheck this set before reusing a plan or a no-edit skip/);
+  assert.match(plan, /skipped only if no accepted finding or confirmed request requires an edit and, for `revise-draft`, no current `open` `diagnostics` finding remains/);
+  assert.match(skips, /no-edit skip.*\[5\. Revision plan\]\(#5-revision-plan\)/);
+  assert.doesNotMatch(`${plan}\n${skips}`, /With no accepted edits, record|When no accepted finding requires edits,/);
+  assert.match(plan, /Map every included ID to a batch or an explicit author deferral/);
+  assert.match(template, /For `revise-draft` only, include every current `open` `diagnostics` finding.*`Author decision`, enter `—` until the author explicitly decides/);
+  assert.match(plan, /explicit approval of the plan and file scope/);
+  assert.match(plan, /plan approval leave undecided findings `open` without `decide`/);
+  assert.match(plan, /Plan approval does not supply the separate `edit` approval/);
+  assert.match(chapter, /each planned `open` `diagnostics` finding.*concrete manuscript candidate, including single-item batches/);
+  assert.match(chapter, /Keep the finding `open` after candidate acceptance until the accepted fix is applied and verified by current evidence/);
+  assert.match(convergence, /Every current finding has an author decision\..*no open finding/);
 });
 
 test("revise-draft prompts, stage-gates, decision mapping, setup rules, and operations enforce M95 contracts", async () => {

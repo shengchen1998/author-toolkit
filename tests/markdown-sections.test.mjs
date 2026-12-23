@@ -408,6 +408,12 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     assert.doesNotMatch(output, /^## Stopping Points$/m);
     assert.match(output, /^## 3\. Diagnostics$/m);
     assert.match(output, /^### Both diagnostics routes$/m);
+    assert.match(output, /Keep new findings `open` for `revision-plan` by default; preserve prior statuses and reasons/);
+    assert.match(output, /legacy `diagnostics` \/ `awaiting_author` finding queue.*final next-operation gate/);
+    assert.match(output, /never call `decide` for it or for `continue`/);
+    assert.match(output, /--operation diagnostics --status awaiting_author --session-note-stdin --digest/);
+    assert.match(output, /Summarize and stop:.*`continue` normally starts `characters`/);
+    assert.doesNotMatch(output, /first `?open`? finding|process every finding through|all findings have tracker decisions/i);
     assert.match(output, /^## Coverage index$/m);
     assert.match(output, /^## Review brief$/m);
     assert.match(output, /^## Review brief and decision reuse$/m);

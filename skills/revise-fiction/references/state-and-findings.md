@@ -152,12 +152,12 @@ The transaction changes only that row's `Status`, `Updated` (current UTC time un
 
 ## Author decision loop
 
-Use this loop at every author gate, including scope, Story Bible, creative choices, finding dispositions, plan approvals, manuscript edits, restores, and overrides.
+Use this loop at every author gate. In `revise-draft` alone, local `diagnostics` findings are planning context by default: the active decision is the next operation. Carrying `open` findings into `revision-plan` implies no author decision; reserve per-item choices for concrete edit proposals.
 
-1. Present the inventory or report. Choose one active decision by dependency and impact. A coherent scope or single-item proposal is one decision. A findings table or planned edit queue supplies context while only the selected item is active. For multiple findings, mention once that the author can reply by ID with several decisions.
+1. Present the inventory or report. Choose one active decision by dependency and impact. A coherent scope or single-item proposal is one decision. A findings table or planned edit queue supplies context while only the selected item is active. When deciding multiple findings, mention once that the author can reply by ID with several decisions.
 2. Show the active item's evidence, recommendation, and main tradeoff. End with one question.
 3. Refine the proposal until the author explicitly decides; discussion alone does not advance the queue or approve work.
-4. Record the decision, recheck dependencies and present the next item. Keep unresolved findings `open` and the operation `awaiting_author`. Save the active item and remaining queue in `pending_action.reason` and the session note.
+4. Record the decision and recheck dependencies. Keep unresolved findings `open`. While required decisions remain, present the next item, keep the operation `awaiting_author` and save the active item and remaining queue in `pending_action.reason` and the session note.
 5. Finish required decisions and name the next operation. At a stable operation gate, mention a pause, `author-handoff` or an explicitly narrowed requested pass with named gaps when useful. Keep the same gates and report current-draft revision convergence only when verified.
 
 Ask only for choices needed now. Keep nonblocking unknowns labeled as unknown instead of turning them into decision requests.
