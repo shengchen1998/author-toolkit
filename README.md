@@ -432,9 +432,17 @@ underlying issue open unless you decide otherwise.
 For manuscript changes in `chapter-revision`, `prose` and `ai-cleanup`, the
 agent tells you up front: **explicit acceptance of an exact candidate
 conditionally authorizes writing it** for the stated operation, scope, paths,
-actions and input versions. If you accept two of three edits, the agent does a
-combined replacement read of just those two in context. If you accept none,
-it records the outcome without writing.
+actions and input versions.
+
+For each finding behind an edit, the agent reads the `issue` in the current
+report and explains the specific problem and its effect in your language.
+You then see the recommendation, the original and proposed text,
+the benefits and costs, and the context checked. Authorization details and
+your choices come last. You get the same explanation for each item in a batch
+you request, when you resume and when the agent revises an edit after feedback.
+
+If you accept two of three edits, the agent does a combined replacement read of
+just those two in context. If you accept none, it records the outcome without writing.
 
 If the edits fit together without conflict, the inputs still match and the
 changes stay within your authorization, the agent records exact `edit` approval
