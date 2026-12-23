@@ -112,7 +112,7 @@ Independent skills keep their craft vocabularies. Register a craft term here bef
 | `restoration source` | 恢复来源 | Noun | The `backup` or `creation_commit` identity used by a restoration record. It does not replace separate restore approval. | |
 | `restoration file action` | 恢复文件动作 | Noun | `restore`: restore preserved content; `remove_created`: preserve and remove content created by the restored batch. | |
 | `report stage` | 报告 `stage` 字段 | Noun | The literal report v2 `stage` property containing one revision operation identifier. It is not a strategy, progress state, or creation operation. | `workflow stage`<br>`report stages`<br>`entry stage`<br>`stage status`<br>`stage progress` |
-| `no-edit skip` | 无修改跳过 | Noun | The recorded decision to skip `revision-plan` and `chapter-revision` because no accepted finding requires an edit. It is not missing evidence. | |
+| `no-edit skip` | 无修改跳过 | Noun | The recorded decision to skip `revision-plan` and `chapter-revision` because no accepted finding requires an edit. In `revise-draft`, the requested pass must also have no current `open` findings from `diagnostics`. This skip is not missing evidence. | |
 
 ## Operation identifiers
 
@@ -126,7 +126,7 @@ Use these identifiers exactly in pending actions and their permitted artifact co
 | `structure` | 全书结构审计 | Audit full-book landmarks and signposts in existing manuscript. It is distinct from local `diagnostics`. |
 | `diagnostics` | 局部叙事诊断 | Diagnose causality, scenes, chapters, information release, and transitions in existing text without scoring an imagined complete book. |
 | `characters` | 人物与连续性审计 | Perform the character and continuity subchecks required by the active strategy and requested pass. Current-arc and full-arc coverage are distinct. |
-| `revision-plan` | 修订计划 | Convert accepted findings and confirmed requests into exact batches with paths, actions, versions, and constraints. It does not edit manuscript. |
+| `revision-plan` | 修订计划 | Convert accepted findings and confirmed requests into exact batches with paths, actions, versions, and constraints. In `revise-draft` only, also include every current `open` finding from `diagnostics` by default. Inclusion implies neither author acceptance nor `edit` approval. This operation does not edit manuscript. |
 | `chapter-revision` | 章节修订 | Apply only approved manuscript batches after current hash verification and backups. Creation acceptance does not satisfy this operation. |
 | `prose` | 句子层审计 | Run requested sentence-level audits and approved fixes, recording actual audit and language coverage. |
 | `ai-cleanup` | AI 关联表达处理 | Detect AI-associated textual patterns or apply approved rewrites through the language-appropriate catalog. It does not establish AI authorship. |
