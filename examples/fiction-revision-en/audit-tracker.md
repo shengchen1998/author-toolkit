@@ -55,4 +55,4 @@ The author requested midpoint and climax rework before line edits. Recheck the a
 
 ## Refusal Boundary
 
-Audits produce findings. Review concrete edit candidates with the author, record separate exact `edit` approval for manuscript or Story Bible changes, then back up, verify inputs, publish and check the execution receipt.
+Audits produce findings. Explain before review that explicit acceptance conditionally authorizes writing the exact manuscript candidate. Honor requested pauses and final checks. Record exact `edit` approval without asking again only when the accepted edits pass the combined context-fit check without conflict on the same inputs within authorization. Obtain separate approval for Story Bible writes. Back up, verify inputs, publish and check the execution receipt.

@@ -25,14 +25,19 @@ flowchart TD
 
   subgraph RULES["四个修订策略的修改路径｜自动采用修订计划，具体修改由作者决定；无修改跳过须证据齐全、无相关 open 项和待处理修改，并记录理由"]
     direction LR
-    CHECK["当前证据支持的相关<br/>open 发现项与已有决定"] --> DRAFT["自动纳入 revision-plan<br/>保留 ID，不代替作者接受"]
-    DRAFT --> PLAN["授权范围内自动选择文件、安排批次<br/>直接准备首条候选"]
-    PLAN --> FIT["上下文适配检查"]
-    FIT --> SELECT["逐项审阅正文修改候选<br/>允许反馈、拆分、部分接受"]
-    SELECT --> MERGE["合并复读选中内容"]
-    MERGE --> EDIT["另取准确 edit 批准<br/>操作、范围、路径、动作、版本"]
-    EDIT --> WRITE["备份、核对哈希<br/>complete-write、执行回执"]
-    WRITE --> SCOPE["作者确认更新后的范围"]
+    CHECK["当前证据支持的相关<br/>open 发现项与已有决定"] --> PLAN["自动纳入 revision-plan，保留 ID<br/>按授权选文件、排批次<br/>直接准备首条候选"]
+    PLAN --> FIT["逐项检查上下文，事先说明<br/>明确接受即有条件授权写入<br/>操作、范围、路径、动作、版本"]
+    FIT --> SELECT["逐项审阅，可拆分或部分接受<br/>接受、反馈重写、拒绝或延后"]
+    SELECT -->|要求重写| FIT
+    SELECT -->|未接受任何项| NONE["记录结果，不写入"]
+    SELECT -->|仅已接受项| MERGE["合并复读，检查上下文<br/>核对授权与输入版本"]
+    MERGE -->|需作者决定| ASK["冲突、授权不清或要求复查<br/>新措辞须重新审阅"]
+    MERGE -->|输入变化| STOP
+    MERGE -->|通过| EDIT["根据作者决定<br/>记录准确的 edit 批准"]
+    EDIT --> WRITE["备份、核对哈希、complete-write<br/>保存证据与执行回执、验证"]
+    WRITE -->|仅 modify 且验证通过| SCOPE["同一已确认范围内<br/>自动确认已核实的版本更新"]
+    WRITE -->|范围变更或要求复查| SCOPEASK["请作者确认范围"]
+    WRITE -->|异常或中断| STOP["停止依赖工作<br/>核查差异并恢复"]
     SCOPE --> REFRESH["重建受影响证据<br/>重跑适用复核"]
   end
 
@@ -126,9 +131,10 @@ flowchart TD
 
   class START,RF0,RD0,RI0,RR0,WF0 startEnd;
   class ROUTE,READ,ENTRY,ROUTEBACK,STATE,GATES,ENDPOINT,BLOCK,RFV,RIV,RRV,WFV,RDC,RIC,RRDONE,WFR,WF8 control;
-  class RUN,WORK,RECORD,DRAFT,PLAN,FIT,MERGE,WRITE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
+  class RUN,WORK,RECORD,PLAN,FIT,MERGE,EDIT,WRITE,SCOPE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
   class CHECK,RD9,RF9,RI9,RR7,RR8,WF3 evidence;
-  class WAIT,SELECT,EDIT,SCOPE,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;
+  class NONE,STOP control;
+  class WAIT,SELECT,ASK,SCOPEASK,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;
 
   style COMMON fill:#FAFAFA,stroke:#78909C,stroke-width:1.5px
   style RULES fill:#FAFAFA,stroke:#78909C,stroke-width:1.5px

@@ -44,9 +44,15 @@ where to stop, pause at any time or narrow the work.
 
 Expect a question when a creative choice or conflict needs your judgment, when
 you have actual edit candidates to review, or when the work needs authorization
-such as scope confirmation, a change of scope or a write. For instance, the
-agent can flag an unearned ending and draft alternatives; you decide whether
-the protagonist should pay a price to earn it.
+such as confirming the initial scope or changing it. For instance, the agent
+can flag an unearned ending and draft alternatives; you decide whether the
+protagonist should pay a price to earn it.
+
+In all four revision strategies, the agent explains up front: **when you
+accept an exact edit and the combined checks pass, it can write without
+asking again**. If verification shows only the approved versions changed in
+the same scope, you needn't reconfirm it. You can ask to see the final text
+before writing or to check the scope afterward.
 
 See the [five strategy flows in Chinese](docs/five-entry-flows.png) or the
 [shared author decision loop](skills/revise-fiction/references/state-and-findings.md#author-decision-loop).
@@ -406,12 +412,7 @@ A quick run looks like this:
    against the whole local scene and necessary history: references and continuity,
    character and object familiarity, repeated wording and actions, voice and
    collocation, request intent and setup/reveal dependencies, and the exact
-   replacement in context (plus a combined replacement read when multiple accepted
-   edits share one write batch). This is editorial judgment, not lint or permission to
-   expand the edit or review scope. Every manuscript or Story Bible write needs its own
-   exact `edit` approval covering only the accepted edits for the actual operation,
-   scope, exact paths, actions, and input versions. Creation acceptance and restores
-   have separate requirements.
+   replacement in context. This editorial judgment cannot expand the edit or review scope.
 
 ### From findings to a revision plan
 
@@ -423,9 +424,33 @@ the agent chooses the files and batch order and adopts the plan automatically.
 It shows the first ready candidate in the same turn, even when resuming an old
 plan approval prompt. If you asked only for a plan, it delivers the plan and stops.
 
-You decide creative conflicts and scope changes when needed, review the candidate
-text and separately approve the exact write. Planning leaves undecided findings
-open. Rejecting one wording leaves the underlying issue open unless you decide otherwise.
+Planning leaves undecided findings open. Rejecting one wording leaves the
+underlying issue open unless you decide otherwise.
+
+### What accepting an edit means
+
+For manuscript changes in `chapter-revision`, `prose` and `ai-cleanup`, the
+agent tells you up front: **explicit acceptance of an exact candidate
+conditionally authorizes writing it** for the stated operation, scope, paths,
+actions and input versions. If you accept two of three edits, the agent does a
+combined replacement read of just those two in context. If you accept none,
+it records the outcome without writing.
+
+If the edits fit together without conflict, the inputs still match and the
+changes stay within your authorization, the agent records exact `edit` approval
+for only the accepted edits without asking again. It backs up the files,
+rechecks hashes, writes and verifies the result. You can pause or request a
+final check. The agent asks about conflicts, unclear choices, new intent or
+changed boundaries, and brings any new wording back for review. Selections
+from older sessions that lacked write authorization still need your approval.
+
+After verification, the agent automatically refreshes just the file versions
+when the batch only modifies existing text in the same confirmed scope and
+every change matches the approved output. You confirm the initial scope and
+any change to its membership, reading order or exclusions. Unexpected changes
+stop dependent work. Story Bible writes require separate `edit` approval for
+`story-bible`. Creation acceptance, restores and standalone skills have their
+own authorization rules.
 
 ### `write-fiction`: incremental creation
 
@@ -510,9 +535,9 @@ The mirrored nine operations are:
 4. `characters`: Review current character arcs and continuity in the target scope.
 5. `revision-plan`: Automatically organize both audits and previous decisions
    into batches and proceed directly to candidate review within the agreed scope.
-6. `chapter-revision`: By default, decide on each proposed manuscript edit once
-   you see the candidate text. The agent requests separate `edit` approval for
-   your selections and backs up the files before writing.
+6. `chapter-revision`: Review the candidate text. The agent follows the
+   [accepted edits](#what-accepting-an-edit-means) through the combined check,
+   `edit` approval, backup and verified write.
 7. `prose`: Run sentence-level review and approved fixes.
 8. `ai-cleanup`: Detect or revise AI writing patterns as requested.
 9. `current-scope-review`: Review the target scope with three independent
@@ -536,7 +561,7 @@ source-fidelity review checks the evidence for each observation and records a
 keep, revise or reclassification decision by stable `O-NNN` ID. Moved entries
 keep that ID in `Moved assertion ID`. The agent applies corrections and moves,
 then validates the result against the confirmed scope and manuscript versions.
-After approved edits, once you confirm the updated scope, the agent automatically
+Once the edits are verified and the updated versions are confirmed, the agent
 refreshes the baseline where required and returns to the requested work.
 
 All four revision user entries share the character capability. The draft,
@@ -554,8 +579,8 @@ Within shared `prose`, selected audits 1–18 run one at a time on stable text.
 With or without findings, the agent publishes and indexes each fully covered
 report, builds full local coverage units from its returned path and saves
 progress before the next selected audit or authorized operation. It rechecks
-changed inputs, addresses incomplete or degraded coverage and keeps edit
-candidates subject to review and separate write approval.
+changed inputs, addresses incomplete or degraded coverage and applies the
+same [candidate review and write rules](#what-accepting-an-edit-means).
 
 ### `revise-increment`: revision after incremental creation
 
@@ -791,10 +816,16 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   `output_sha256` and strict UTF-8 decoding preserving BOM), verifies each
   output, and generates preserved post-write evidence and its linked receipt in
   one invocation. For `chapter-revision`, `prose` or `ai-cleanup` batches that
-  only `modify` manuscript files in the matching confirmed scope, opt into
-  `complete-write --verify --propose-scope` to record the verified hashes as
-  `proposed` before validation. Check the exit status and `verification.valid`;
-  run `record-scope.mjs --confirm` only after explicit author confirmation.
+  only `modify` manuscript files in the matching confirmed scope, use
+  `complete-write --verify --propose-scope --auto-confirm-scope` unless you
+  requested a pause or scope check. After verification, the CLI confirms the
+  updated hashes only if the scope ID, description, ordered paths, exclusions
+  and all other hashes match. Require exit 0, `verification.valid` and
+  `scope_proposal.valid` both true, and `scope_proposal.current_scope.status`
+  equal to `confirmed`. With `--verify --propose-scope` alone a new proposal
+  stays `proposed`. Retries are read-only for scope. Inspect errors and missing
+  or proposed records, recover as needed and run `record-scope.mjs --confirm`
+  only after explicit author confirmation. Never repeat a write to repair scope.
   `record-execution` is reserved for interrupted or historical evidence recovery.
   `preflight --diagnose` audits their recoverability before reconciliation and
   exposes the author decision required when no usable evidence remains.

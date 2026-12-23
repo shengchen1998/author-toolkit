@@ -29,7 +29,11 @@ test("context-fit checks judge complete proposals before author presentation", a
     /unavailable.*state the uncertainty.*never invent/is,
     /per-item proposal individually before presenting it/i,
     /repeat this check individually on every feedback-driven rewrite before re-presenting it/i,
-    /partially or fully accepted edits are combined into one write batch.*combined replacement read.*before requesting exact edit approval/is,
+    /partially or fully accepted edits are combined into one write batch.*combined replacement read.*before recording exact `edit` approval/is,
+    /before review.*explicit acceptance.*conditionally authorizes/i,
+    /combined read passes without conflicts.*inputs still match.*within authorization.*without asking again/i,
+    /legacy selections lacking write authorization for explicit review/i,
+    /if nothing was accepted, write nothing/i,
   ]) {
     assert.match(reference, pattern);
   }
@@ -90,28 +94,42 @@ test("prose and AI rewrite callees use the same proposal-time check", async () =
   assert.match(adapter, /explicit choices to accept, revise with feedback.*or reject\/defer/i);
   assert.match(adapter, /support partial acceptance without forcing all-or-nothing approval/i);
   assert.match(adapter, /combined replacement read when multiple accepted items share one write batch/i);
-  assert.match(adapter, /approve only the accepted set/i);
+  assert.match(adapter, /record exact `edit` approval for the accepted set/i);
 
   assert.ok(reporting.includes(referencePointer));
   assert.match(reporting, /context-fit check does not approve a manuscript edit/i);
+  assert.match(reporting, /caller records exact `edit` approval from explicit acceptance without another prompt/i);
 });
 
-test("setup entry template and docs align on per-item edit-proposal review and partial acceptance", async () => {
-  const [agentsTemplate, architecture, readme, zhReadme] = await Promise.all([
-    read("skills/setup-author-toolkit/assets/AGENTS.md"),
-    read("docs/architecture.md"),
-    read("README.md"),
-    read("README.zh-CN.md"),
-  ]);
-
+test("setup entry template distinguishes candidate acceptance from a scope change", async () => {
+  const agentsTemplate = await read("skills/setup-author-toolkit/assets/AGENTS.md");
   const explicitDecisions = agentsTemplate.split("## Keep author decisions explicit\n")[1];
   assert.ok(explicitDecisions);
   assert.match(explicitDecisions, /Present concrete edit proposals one item at a time by default/i);
   assert.match(explicitDecisions, /accept, revise with feedback, or reject\/defer/i);
   assert.match(explicitDecisions, /partial acceptance, not bundled all-or-nothing/i);
+  assert.match(explicitDecisions, /explicit acceptance of an exact candidate conditionally authorizes its write/i);
+  assert.match(explicitDecisions, /verified version-only update of the same scope/i);
+});
+
+test("revision guides explain conditional approval and verified version updates", async () => {
+  const [architecture, readme, zhReadme] = await Promise.all([
+    read("docs/architecture.md"),
+    read("README.md"),
+    read("README.zh-CN.md"),
+  ]);
 
   assert.match(architecture, /per-item proposals and feedback-driven rewrites are checked individually/i);
-  assert.match(architecture, /partially or fully accepted edits combined into one write batch undergo a combined replacement read before requesting exact edit approval/i);
+  const revisionWrites = architecture.split("### Revision writes\n")[1]?.split("\n### ")[0];
+  assert.ok(revisionWrites);
+  assert.match(revisionWrites, /before review.*explicit acceptance.*conditionally authorizes/i);
+  assert.match(revisionWrites, /combine only the accepted edits.*combined replacement read/i);
+  assert.match(revisionWrites, /without conflict.*inputs match.*authorization.*final check or pause.*record exact `edit` approval.*without asking again/i);
+  assert.match(revisionWrites, /record-approval` before `record-backup`/);
+  assert.match(revisionWrites, /legacy selection without write authorization requires explicit approval/i);
+  assert.match(revisionWrites, /new wording for acceptance/i);
+  assert.match(revisionWrites, /same scope ID, description, ordered paths and exclusions.*matching hashes/i);
+  assert.match(revisionWrites, /initial scope.*require explicit author confirmation/i);
   assert.match(architecture, /For concrete edit proposals.*defaults to one active item at a time/i);
   assert.match(architecture, /explicit three-way choices—accept, revise with feedback, or reject\/defer/i);
   assert.match(architecture, /supporting partial acceptance or batch splitting so exact `edit` approval covers only the accepted edits rather than bundled all-or-nothing approval/i);
@@ -119,12 +137,24 @@ test("setup entry template and docs align on per-item edit-proposal review and p
   assert.match(readme, /Concrete edit proposals also default to one active item at a time/i);
   assert.match(readme, /explicit three-way choices—accept,\s+revise with feedback, or reject\/defer/i);
   assert.match(readme, /partial acceptance and batch splitting\s+rather than bundled all-or-nothing approval/i);
-  assert.match(readme, /combined replacement read when multiple accepted\s+edits share one write batch/i);
-  assert.match(readme, /exact `edit` approval covering only the accepted edits/i);
+  assert.match(readme, /explicit acceptance of an exact candidate\s+conditionally authorizes writing it/i);
+  assert.match(readme, /combined replacement read.*accept none/is);
+  assert.match(readme, /records exact `edit` approval\s+for only the accepted edits without asking again/i);
+  assert.match(readme, /automatically refreshes just the file versions/i);
+  assert.match(readme, /you confirm the initial scope and\s+any change to its membership, reading order or exclusions/i);
 
   assert.match(zhReadme, /具体修改提案同样默认逐项审阅/);
   assert.match(zhReadme, /三种选择: 接受,\s+提出修改意见要求重写, 或拒绝\/延后/);
   assert.match(zhReadme, /支持部分接受和拆分批次, 而不是把多条修改捆绑为全有或全无的统一批准/);
   assert.match(zhReadme, /合并替换复读/);
-  assert.match(zhReadme, /独立的 `edit` 批准, 仅覆盖已接受的修改/);
+  assert.match(zhReadme, /明确接受具体候选即有条件地授权写入/);
+  assert.match(zhReadme, /直接记录准确的 `edit` 批准,\s+仅覆盖已接受的修改, 不再重复询问/);
+  assert.match(zhReadme, /验证通过后自动更新对应文件版本/);
+  assert.match(zhReadme, /首次范围以及成员、阅读顺序或排除项的变更仍由你确认/);
+
+  for (const text of [architecture, readme, zhReadme]) {
+    assert.match(text, /complete-write --verify --propose-scope --auto-confirm-scope/);
+    assert.match(text, /`verification\.valid`.*`scope_proposal\.valid`.*`scope_proposal\.current_scope\.status`.*`confirmed`/is);
+    assert.doesNotMatch(text, /before requesting exact edit approval|separately approve the exact write|另行批准准确写入/i);
+  }
 });
