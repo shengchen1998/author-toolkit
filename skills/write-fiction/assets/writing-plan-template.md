@@ -4,7 +4,8 @@
 - Source mode: ai | author | mixed
 - Current scope:
 - Active batch:
-- Related findings or accepted risks:
+- Related finding IDs, current status and evidence:
+- Risks explicitly accepted for this batch, if any:
 
 ## Chapter purpose
 
@@ -36,4 +37,4 @@ List facts and voice constraints the draft must follow, including intended Story
 
 ## Approval
 
-Record the exact write-batch approval ID and dependency fingerprint. Planning approval alone does not authorize publication.
+Record the dependency fingerprint. Before staging, add the `plan` approval ID for the exact batch. Publication requires creation acceptance and separate `edit` and `scope` approvals.

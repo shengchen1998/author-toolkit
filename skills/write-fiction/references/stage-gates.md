@@ -6,35 +6,35 @@ Load the section for the current operation. Preserve the shared [Author decision
 
 **Inputs:** A v3.1 project, the new batch's verified full-manuscript base scope or the active batch's historical base scope, any Story Bible or draft baseline, and accessible current text.
 
-**Work:** Establish target reader, core premise, protagonist, central conflict, and narrative constraints. Mark unwritten future turns, total length, character outcomes, and ending as unknown unless the author supplies them. Create missing `state/`, `batches/`, and `staging/` skeletons beneath the registered creation root. When creation state is missing, initialize `state/current.md` from `../assets/current-state-template.md` with the verified base scope ID and versioned sources. Build initial chapter records from current manuscript text; label model extraction proposed until the author confirms it.
+**Work:** Reuse confirmed target reader, premise, protagonist, central conflict and narrative constraints. Ask only for missing or changed intent needed now, including consequential conflicts with observed facts. Leave unspecified future turns, length, outcomes and ending unknown. Create missing `state/`, `batches/` and `staging/` skeletons beneath the registered creation root. Initialize missing `state/current.md` from `../assets/current-state-template.md` with the verified base scope ID and versioned sources. Automatically derive and validate chapter records and summaries from accepted text under [Restore and repair](creation-state.md#restore-and-repair).
 
-**Gate:** The minimum foundation and initial state differences are author-confirmed. A new batch has satisfied the full-manuscript base-scope entry gate; an active batch retains its verified base scope as historical evidence. Do not require a complete outline or ending.
+**Gate:** The minimum creative foundation is author-confirmed and derived story state verifies. A new batch has satisfied the full-manuscript base-scope entry gate; an active batch retains its verified base scope as historical evidence. Story Bible updates require separate exact `edit` approval, backup and `complete-write` with its execution receipt. Advance to the requested `writing-plan` without asking the author to approve extraction.
 
 ## 2. Writing plan
 
 **Inputs:** Current foundation, story state, tracker, active scope, and author goal.
 
-**Work:** Plan one chapter unless the author selects a scene or small chapter batch. Record purpose, POV, goal and conflict, entering and leaving character states, information release, setups and payoffs, continuity constraints, source mode, and exact target paths and actions. Preserve the existing manuscript layout; confirm a naming rule only for a new project.
+**Work:** Automatically draft a plan for one chapter unless the author selects a scene or small chapter batch. Record purpose, POV, goal and conflict, entering and leaving character states, information release, setups and payoffs, continuity constraints, source mode, and exact target paths and actions. Preserve the existing layout. Distinguish proposals from confirmed intent.
 
-Construct the context package from relevant Story Bible entries, chapter records, open threads, the preceding chapter ending, and searched older passages. Record every selected input and version. List related open findings and their accepted risk. Compute the dependency fingerprint as specified in `creation-state.md`.
+Construct the context package from relevant Story Bible entries, chapter records, open threads, the preceding chapter ending, and searched older passages. Record every selected input and version. Carry related current `open` findings into the plan by ID, preserving prior decisions. Inclusion is neither acceptance nor a risk decision. Compute the dependency fingerprint as specified in `creation-state.md`.
 
-**Gate:** The author approves the plan and exact write batch. Record the approval with input versions. No manuscript file has changed.
+**Gate:** For planning alone return the draft and unresolved choices. Before staging, resolve creative conflicts and obtain author approval of the plan and exact write batch, including paths, actions, input hashes, context versions and explicit acceptance of each unresolved risk affecting the batch. Unrelated findings stay visible. Record the `plan` approval and proceed to `chapter-creation`; it authorizes staging only.
 
 ## 3. Chapter creation
 
-**Inputs:** Approved plan, context package, and empty staging directory for the batch.
+**Inputs:** Approved plan and context package, with an empty staging directory for a new batch. On resume verify staged outputs and dependencies first; preserve prior versions.
 
 **Work:** Run `fiction-workshop` for AI or mixed drafting. Write new chapters and proposed continuity patches only beneath `staging/<batch-id>/`. For author-supplied text, stage the exact proposed version. Keep rejected and superseded drafts outside the manuscript inventory. Do not run full prose, AI cleanup, or whole-book diagnosis automatically.
 
-**Gate:** Staged content, proposed story-state differences, and output hashes are complete. Every create target was absent when planned; every existing target retains its original input hash.
+**Gate:** Staged content, proposed story-state differences, and output hashes are complete. Every create target remains absent; every existing target retains its original input hash. Proceed directly to `chapter-review` within the authorized batch.
 
 ## 4. Chapter review
 
-**Inputs:** Approved plan, staged content, current relevant story state, and proposed scope.
+**Inputs:** Approved plan, staged content, current relevant story state, and proposed publication scope.
 
-**Work:** Check plan execution, chapter transitions, character knowledge, timeline, world rules, and unintended foundation changes. Present manuscript and state differences together. Recheck the dependency fingerprint before acceptance.
+**Work:** Check plan execution, chapter transitions, character knowledge, timeline, world rules and unintended foundation changes. Apply `<setup-skill-root>/assets/references/context-fit.md` before presenting candidates. For individual edits follow [Concrete edit proposals](../../revise-fiction/references/state-and-findings.md#concrete-edit-proposals); recheck feedback-driven rewrites and the combined selection. Rebuild affected hashes, state differences and scope, and recheck the dependency fingerprint. Return changed plan commitments to `writing-plan` for approval.
 
-**Gate:** The author accepts the exact batch and resulting scope, or rejects it. Record manuscript and scope approvals for acceptance. Rejection leaves manuscript, current story state, and scope unchanged and preserves the staging drafts.
+**Gate:** For review alone return results. For publication present the exact staged text, story-state differences and ordered publication scope together. Obtain explicit creation acceptance, including `edit` approval for `creation-commit` (scope, paths, actions, input versions and exact outputs) and `scope` approval (ID, ordered paths, hashes and exclusions). Record these separately even when granted together, then proceed to `creation-commit`. Candidate selection alone cannot authorize publication. Rejection leaves manuscript, current story state and scope unchanged and preserves the staging drafts.
 
 ## 5. Creation commit
 
@@ -50,9 +50,9 @@ A creation restore requires separate explicit approval naming the batch, commit,
 
 **Inputs:** Current manifest, recorded scope, actual manuscript inventory, and existing story state.
 
-**Work:** Account for every added, modified, missing, or reordered manuscript file. Extract proposed chapter-state differences for author-written or externally changed text. Show reading-order and evidence effects. Missing or damaged operational artifacts block the import.
+**Work:** Automatically inventory every added, modified, missing or reordered file. Derive proposed chapter-state differences, reading-order and evidence effects. Rebuild verifiable derived records from accepted sources. Block import if any required artifact remains missing or damaged.
 
-**Gate:** The author confirms the actual manuscript, state differences, and resulting scope. Never silently refresh hashes or treat extracted facts as approved creative decisions.
+**Gate:** Obtain explicit confirmation of the actual manuscript, state differences and exact resulting scope. Then record scope, synchronize story state, propagate evidence changes and validate. Never silently refresh hashes or treat extracted facts as approved creative decisions.
 
 ## 7. Milestone review
 
@@ -60,4 +60,4 @@ A creation restore requires separate explicit approval naming the batch, commit,
 
 **Work:** Build or refresh the corresponding volume summary from current chapter records. Run requested local causality, continuity, character-arc, timeline, thread, and pacing checks. Use the shared coverage-unit and chunked-review procedures when the selected text exceeds the available context.
 
-**Gate:** The summary and actual checks are recorded with full, partial, or skipped coverage. Related findings receive author decisions or named risk acceptance before the next dependent plan; unrelated findings remain queued. Do not describe milestone evidence as whole-book final review.
+**Gate:** Record the summary, actual coverage (`full`, `partial` or `skipped`) and reasons for gaps. Report new findings as `open`, preserving prior IDs and decisions on repeats. For review alone finish with results. When a dependent plan is authorized, carry related findings into it automatically and address risks before staging. Milestone evidence never supplies final review.

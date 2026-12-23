@@ -6,9 +6,10 @@
 - Generated at:
 - Source host:
 - Current scope ID and confirmation status:
-- Pending operation and status:
+- Recorded pending action and status:
 - Pending scope ID, reason summary, and artifacts (label obsolete prompts as historical):
-- Current next action after checking tracker and latest session:
+- Authorized work, limits and explicit pauses:
+- First unfinished step, blocker, or completion / pause reason after revalidation:
 - Last explicitly invoked skill, if known:
 - Active creation batch ID and status:
 - Creation commit ID and journal status:
@@ -63,9 +64,9 @@ All paths after the original root are relative to the receiving project root. Ma
 
 ## Next action
 
-Legacy `draft-baseline` confirmation or publication approval prompts are history only. Omit them from questions, approvals needed and next actions. Recommend author-invoked `revise-draft` for source review and automatic saving. Respect explicit pauses and scope limits. Preserve unverified approvals and prioritize recovery of interrupted approved writes.
+Legacy `draft-baseline` confirmation or publication approval prompts, routine finding queues and next-operation menus are history only. Retain open finding IDs and genuine decisions. List questions only for required author input. For pending baseline work in `revise-draft`, point to source review and automatic saving. Respect explicit pauses and scope limits. Preserve unverified approvals and prioritize recovery of interrupted approved writes.
 
-- Exact action and operation:
-- Recommended skill, advisory only:
-- Author-facing host command:
+- Exact action and operation, or completion / pause reason:
+- Recommended skill, advisory only, if applicable:
+- Author-facing host command, if applicable:
 - Current approval or backup still required, if any:
