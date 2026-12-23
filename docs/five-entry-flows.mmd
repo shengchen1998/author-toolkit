@@ -1,138 +1,140 @@
+---
+config:
+  flowchart:
+    wrappingWidth: 260
+    padding: 10
+---
 flowchart TD
-  subgraph COMMON["所有用户入口共用规则（贯穿每次调用）"]
+  subgraph COMMON["共享流程｜作者决定创作意图，agent 负责分析与派生产物"]
     direction LR
-    START([开始]) --> SETUP["必要时由用户运行<br/>setup-author-toolkit"]
-    SETUP --> REFS["从 setup skill 直接读取共享 references<br/>assets/references（不部署到项目）"]
-    REFS --> READ["author-project<br/>read → validate → status"]
-    READ --> STATE["读取共享 manifest / tracker / sessions<br/>范围 / reports / creation state"]
-    STATE --> GATES["选择策略并记录待处理操作<br/>作者决定循环 · 批准与备份<br/>report v2 · finding v2 · 覆盖度 · 失效传播"]
-    GATES --> WAIT["记录 tracker / session / artifact<br/>在稳定操作门禁等待作者，或显式切换策略"]
+    ROUTE["setup-author-toolkit 登记项目<br/>ask-author 按需指路"] --> START([作者启动策略])
+    START --> READ["check --digest<br/>核对请求、范围、输入与依赖<br/>先处理写入或提交中断"]
+    READ --> ENTRY["新任务核验准入<br/>活动任务保留历史准入证据"]
+    ENTRY -->|未满足准入| ROUTEBACK["显示适用入口后停止<br/>revise-draft 或 revise-increment"]
+    ENTRY -->|通过或恢复| STATE["核验证据与覆盖度<br/>复查旧等待和发现项队列<br/>定位首个未完成步骤"]
+    STATE --> GATES{"当前需要什么？"}
+    GATES -->|已授权| RUN["in_progress · 下一项操作<br/>记录原因、产物、会话和摘要<br/>简报后同一轮执行"]
+    RUN --> WORK["分析、校验、重建派生产物<br/>自动起草计划"]
+    WORK --> GATES
+    GATES -->|创作取舍、候选或授权| WAIT["awaiting_author<br/>呈现具体决定"]
+    WAIT -->|收到答复| RECORD["记录决定并核验条件"]
+    RECORD --> GATES
+    GATES -->|任务结束或明确暂停| ENDPOINT["当前操作 · awaiting_author<br/>报告结果和结束原因，无需答复"]
+    GATES -->|实际阻塞| BLOCK["blocked<br/>说明原因，停止依赖工作"]
+  end
+
+  subgraph RULES["四个修订策略的修改路径｜计划草案自动生成，具体修改由作者决定；无修改跳过须证据齐全、无相关 open 项和待处理修改，并记录理由"]
+    direction LR
+    CHECK["当前证据支持的相关<br/>open 发现项与已有决定"] --> DRAFT["自动纳入 revision-plan<br/>保留 ID，不代替作者接受"]
+    DRAFT --> PLAN["按需确认创作取舍<br/>取得所需计划及文件范围批准"]
+    PLAN --> FIT["上下文适配检查"]
+    FIT --> SELECT["逐项审阅正文修改候选<br/>允许反馈、拆分、部分接受"]
+    SELECT --> MERGE["合并复读选中内容"]
+    MERGE --> EDIT["另取准确 edit 批准<br/>操作、范围、路径、动作、版本"]
+    EDIT --> WRITE["备份、核对哈希<br/>complete-write、执行回执"]
+    WRITE --> SCOPE["作者确认更新后的范围"]
+    SCOPE --> REFRESH["重建受影响证据<br/>重跑适用复核"]
+  end
+
+  subgraph RD["revise-draft｜当前草稿修订 · 未完本也可用"]
+    direction LR
+    RD0([首次范围]) --> RD1["intake<br/>盘点后由作者确认范围"]
+    RD1 --> RD2["draft-baseline<br/>来源复核、校验、自动保存"]
+    RD2 --> RD3["diagnostics<br/>局部叙事诊断"]
+    RD3 -->|常规修订| RD4["characters<br/>当前弧线与连续性"]
+    RD3 -->|仅诊断| RDSTOP["交付诊断结果即结束"]
+    RD4 --> RD5["revision-plan<br/>自动汇总两项审计"]
+    RD5 --> RD6["chapter-revision<br/>仅执行获批修改"]
+    RD6 --> RD7["prose<br/>稳定文本逐项审计"]
+    RD7 --> RD8["ai-cleanup"]
+    RD8 --> RD9["current-scope-review<br/>目标范围 · 三视角"]
+    RD9 --> RDC["核验当前草稿修订收敛<br/>含 strict 与无遗留 open 项"]
   end
 
   subgraph RF["revise-fiction｜全书修订"]
     direction LR
-    RF0([入口]) --> RFSTATE{"活动全书修订<br/>且有已验证全稿基准范围？"}
-    RFSTATE -->|是：恢复| RFRESUME["基准范围作为历史证据<br/>自身获批修改不重新打开准入门"]
-    RFRESUME --> RF1
-    RFSTATE -->|否：新任务或无法确认| RFV["验证全稿基准范围<br/>当前草稿修订收敛 + strict execution"]
-    RFV --> RFBASE{"全稿基准范围已达到<br/>当前草稿修订收敛？"}
-    RFBASE -->|否：范围增长| RFISTOP["显示 revise-increment 命令<br/>停止跳过基础工作"]
-    RFBASE -->|否：其他缺口| RFDSTOP["显示 revise-draft 命令<br/>停止跳过基础工作"]
-    RFBASE -->|是| RF1["intake"]
-    RF1 --> RF2["story-bible<br/>完整全书基线"]
+    RF0([新任务]) --> RFV["全稿基准范围<br/>当前草稿修订收敛 + strict"]
+    RFV -->|通过| RF1["intake"]
+    RF1 --> RF2["story-bible<br/>作者确认创作基础<br/>写入另取 edit 批准"]
     RF2 --> RF3["structure<br/>全书结构审计"]
-    RF3 --> RF4["characters<br/>全书角色弧线与连续性"]
-    RF4 --> RF5["revision-plan"]
-    RF5 --> RF6["chapter-revision"]
+    RF3 --> RF4["characters<br/>完整弧线与连续性"]
+    RF4 --> RF5["revision-plan<br/>自动汇总两项审计"]
+    RF5 --> RF6["chapter-revision<br/>仅执行获批修改"]
     RF6 --> RF7["prose"]
     RF7 --> RF8["ai-cleanup"]
-    RF8 --> RF9["final-review<br/>全书终审，仅产出发现项"]
-  end
-
-  subgraph RD["revise-draft｜当前草稿修订"]
-    direction LR
-    RD0([入口]) --> RDN["允许未完成稿件和未知结局<br/>支持仅诊断、直接 prose / ai-cleanup、有限复核"]
-    RDN --> RD1["intake"]
-    RD1 --> RD2["draft-baseline"]
-    RD2 --> RD3["diagnostics<br/>场景与章节局部诊断"]
-    RD3 --> RD4["characters<br/>当前文本与连续性"]
-    RD4 --> RD5["revision-plan<br/>无修改时记录跳过"]
-    RD5 --> RD6["chapter-revision<br/>无修改时记录跳过"]
-    RD6 --> RD7["prose"]
-    RD7 --> RD8["ai-cleanup"]
-    RD8 --> RD9["current-scope-review<br/>目标范围 · 三种视角"]
-    RD9 --> RDC{"有获批修改<br/>或失效证据？"}
-    RDC -->|是：回到受影响操作| RD5
-    RDC -->|否| RDDONE["当前草稿修订收敛"]
+    RF8 --> RF9["final-review<br/>全书终审 · 三视角"]
   end
 
   subgraph RI["revise-increment｜增量修订"]
     direction LR
-    RI0([入口]) --> RISTATE{"活动增量任务<br/>且有已验证前一范围？"}
-    RISTATE -->|是：恢复| RIRESUME["前一范围作为历史证据<br/>自身修改不重新打开准入门"]
-    RIRESUME --> RI1
-    RISTATE -->|否：新任务或无法确认| RIV["验证前一范围<br/>当前草稿修订收敛"]
-    RIV --> RIBASE{"前一范围已达到<br/>当前草稿修订收敛？"}
-    RIBASE -->|否| RISTOP["显示 revise-draft 命令<br/>停止跳过前一范围的未完成工作"]
-    RIBASE -->|是| RI1["确定目标范围 / 变化集合<br/>工作集合 / 可复用证据"]
-    RI1 --> RI2["intake<br/>确认目标范围 + 工作集合"]
+    RI0([新增或受影响章节]) --> RIV["前一范围<br/>当前草稿修订收敛 + strict"]
+    RIV -->|通过| RI1["推导变化集合与工作集合<br/>核对证据复用条件"]
+    RI1 --> RI2["intake<br/>确认目标范围与工作集合"]
     RI2 --> RI3["draft-baseline<br/>更新全部目标范围"]
-    RI3 --> RI4["diagnostics<br/>工作集合 → 目标范围覆盖度"]
-    RI4 --> RI5["characters<br/>工作集合中受影响路径<br/>→ 目标范围覆盖度"]
-    RI5 --> RI6["revision-plan<br/>准确工作集合批次"]
-    RI6 --> RI7["chapter-revision<br/>仅修改获批工作集合"]
-    RI7 --> RI8["prose<br/>工作集合 + 全目标范围综合报告"]
-    RI8 --> RI9["ai-cleanup<br/>工作集合 + 目标范围覆盖度"]
-    RI9 --> RI10["current-scope-review<br/>始终覆盖全部目标范围"]
-    RI10 --> RIC{"有获批修改？"}
-    RIC -->|是| RI6
-    RIC -->|否| RIDONE["当前草稿修订收敛<br/>(目标范围)"]
+    RI3 --> RI4["diagnostics<br/>工作集合"]
+    RI4 --> RI5["characters<br/>受影响路径"]
+    RI5 --> RI6["revision-plan<br/>自动规划工作集合批次"]
+    RI6 --> RI7["chapter-revision<br/>仅执行获批修改"]
+    RI7 --> RI8["prose → ai-cleanup<br/>更新全目标范围综合报告"]
+    RI8 --> RI9["current-scope-review<br/>三视角覆盖全部目标范围"]
+    RI9 --> RIC["核验当前草稿修订收敛<br/>含 strict 与无遗留 open 项"]
   end
 
   subgraph RR["revise-request｜请求驱动修订"]
     direction LR
-    RR0([入口]) --> RRV["验证全稿基准范围<br/>当前草稿修订收敛"]
-    RRV --> RRBASE{"全稿基准范围已达到<br/>当前草稿修订收敛？"}
-    RRBASE -->|否：范围增长| RRISTOP["显示 revise-increment 命令<br/>停止跳过基础工作"]
-    RRBASE -->|否：其他缺口| RRDSTOP["显示 revise-draft 命令<br/>停止跳过基础工作"]
-    RRBASE -->|是| RR1["记录请求 / 约束<br/>目标范围 / 请求集合 / 工作集合"]
-    RR1 --> RR2["intake<br/>确认请求计划"]
-    RR2 --> RR3["按请求选择 diagnostics / structure<br/>characters / prose / ai-cleanup"]
-    RR3 --> RR4["revision-plan<br/>准确获批批次"]
-    RR4 --> RR5["chapter-revision 或无修改跳过<br/>失效传播 → 扩大工作集合"]
-    RR5 --> RR6["重跑受影响操作<br/>复用匹配的完整局部覆盖单元<br/>新全目标范围综合报告"]
-    RR6 --> RR7["current-scope-review<br/>正文修改后重跑三视角<br/>覆盖全部目标范围<br/>无变化复用当前基准范围复核"]
-    RR7 --> RRC{"获批修改<br/>或证据仍失效？"}
-    RRC -->|是| RR4
-    RRC -->|否| RRDONE["请求完成 + 当前草稿修订收敛<br/>(全稿目标范围)"]
+    RR0([存量正文请求]) --> RRV["全稿基准范围<br/>当前草稿修订收敛 + strict"]
+    RRV -->|通过| RR1["推导请求集合与工作集合<br/>拟定全稿目标范围"]
+    RR1 --> RR2["intake<br/>确认请求计划与复核模式"]
+    RR2 --> RR3["按请求执行分析<br/>核验适用证据"]
+    RR3 --> RR4["revision-plan<br/>自动组织相关发现项与请求"]
+    RR4 --> RR5["chapter-revision<br/>仅执行获批修改"]
+    RR5 --> RR6["重跑受影响操作<br/>更新全目标范围综合报告"]
+    RR6 -->|默认| RR7["current-scope-review<br/>请求复核 · 仅声明的段落<br/>新增段落须确认"]
+    RR6 -->|明确选择全稿| RR8["current-scope-review<br/>三视角覆盖全部目标范围"]
+    RR7 --> RRDONE["分别判断请求完成与<br/>当前草稿修订收敛<br/>请求复核不能代替全稿复核"]
+    RR8 --> RRDONE
   end
 
   subgraph WF["write-fiction｜增量创作"]
     direction LR
-    WF0([入口]) --> WFSTATE{"活动创作批次<br/>且有已验证全稿基准范围？"}
-    WFSTATE -->|是：恢复| WFRESUME["基准范围作为历史证据<br/>自身获批修改或发布不重新打开准入门"]
-    WFRESUME --> WFTYPE
-    WFSTATE -->|否：新批次或无法确认| WFV["验证全稿基准范围<br/>当前草稿修订收敛 + strict execution"]
-    WFV --> WFBASE{"全稿基准范围已达到<br/>当前草稿修订收敛？"}
-    WFBASE -->|否：范围增长| WFISTOP["显示 revise-increment 命令<br/>停止跳过基础工作"]
-    WFBASE -->|否：其他缺口| WFDSTOP["显示 revise-draft 命令<br/>停止跳过基础工作"]
-    WFBASE -->|是| WFTYPE{"任务类型"}
-    WFTYPE -->|缺少基础| WF1["creation-baseline"]
-    WFTYPE -->|外部稿件变化| WF2["creation-import"]
-    WFTYPE -->|卷 / 故事阶段| WF3["milestone-review"]
-    WFTYPE -->|下一批次| WF4["writing-plan<br/>默认一章，批准准确写入批次"]
-    WF4 --> WF5["chapter-creation<br/>仅写入 staging"]
-    WF5 --> WF6["chapter-review<br/>检查完整创作批次"]
-    WF6 --> WFA{"作者验收创作批次？"}
-    WFA -->|拒绝| WFR["保留暂存稿<br/>正文 / 故事状态 / 范围不变"]
-    WFA -->|验收| WF7["creation-commit<br/>无额外批准门，发布并同步状态"]
-    WF7 --> WF8["发布 ≠ 当前草稿修订收敛<br/>转 revise-increment；下一新批次重新验证准入"]
-    WF8 -.->|达到当前草稿修订收敛后的下一新批次| WFV
+    WF0([创作任务]) -->|新批次| WFV["全稿基准范围<br/>当前草稿修订收敛 + strict"]
+    WF0 -->|外部改动| WF2["creation-import<br/>核对差异并由作者确认"]
+    WF0 -->|指定卷或故事阶段| WF3["milestone-review<br/>交付局部检查结果"]
+    WFV -->|通过| WF1["creation-baseline<br/>按需确认创作基础"]
+    WF1 --> WFSTATE["依据已验收正文<br/>自动重建章节记录与汇总"]
+    WFSTATE --> WF4["writing-plan<br/>自动起草，默认一章"]
+    WF4 --> WFAUTH["批准计划和准确写入批次"]
+    WFAUTH --> WF5["chapter-creation<br/>仅写入暂存区"]
+    WF5 --> WF6["chapter-review<br/>直接复核完整创作批次"]
+    WF6 --> WFA{"作者验收？"}
+    WFA -->|拒绝| WFR["保留暂存稿，不发布"]
+    WFA -->|验收| WF7["creation-commit<br/>分别记录 edit 与 scope 批准<br/>备份、提交日志、发布与回执"]
+    WF7 --> WF8["同步故事状态与发布范围<br/>下一新批次重新核验准入"]
   end
 
-  COMMON ~~~ RF
-  RF ~~~ RD
-  RD ~~~ RI
+  COMMON ~~~ RULES
+  RULES ~~~ RD
+  RD ~~~ RF
+  RF ~~~ RI
   RI ~~~ RR
   RR ~~~ WF
 
   classDef startEnd fill:#263238,stroke:#263238,color:#FFFFFF;
   classDef control fill:#ECEFF1,stroke:#78909C,color:#263238;
-  classDef shared fill:#E8F5E9,stroke:#43A047,color:#1B5E20;
-  classDef draftShared fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1;
-  classDef unique fill:#FFF3E0,stroke:#FB8C00,color:#E65100;
-  classDef note fill:#FAFAFA,stroke:#90A4AE,color:#37474F,stroke-dasharray:4 3;
+  classDef automatic fill:#E8F5E9,stroke:#43A047,color:#1B5E20;
+  classDef evidence fill:#E3F2FD,stroke:#1E88E5,color:#0D47A1;
+  classDef author fill:#FFF3E0,stroke:#FB8C00,color:#8B4200;
 
   class START,RF0,RD0,RI0,RR0,WF0 startEnd;
-  class SETUP,REFS,READ,STATE,GATES,WAIT,RDN,RFSTATE,RFRESUME,RFV,RFBASE,RFISTOP,RFDSTOP,RISTATE,RIRESUME,RIV,RIBASE,RISTOP,RDC,RIC,RRV,RRBASE,RRISTOP,RRDSTOP,RRC,WFSTATE,WFRESUME,WFV,WFBASE,WFISTOP,WFDSTOP,WFTYPE,WFA,WFR,WF8 control;
-  class RF1,RF4,RF5,RF6,RF7,RF8,RD1,RD4,RD5,RD6,RD7,RD8,RI2,RI5,RI6,RI7,RI8,RI9,RR2,RR4,RR5,RR6 shared;
-  class RD2,RD3,RD9,RI3,RI4,RI10,RR3,RR7 draftShared;
-  class RF2,RF3,RF9,RI1,RR1,WF1,WF2,WF3,WF4,WF5,WF6,WF7 unique;
-  class RDDONE,RIDONE,RRDONE note;
+  class ROUTE,READ,ENTRY,ROUTEBACK,STATE,GATES,ENDPOINT,BLOCK,RDSTOP,RFV,RIV,RRV,WFV,RDC,RIC,RRDONE,WFR,WF8 control;
+  class RUN,WORK,RECORD,DRAFT,FIT,MERGE,WRITE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
+  class CHECK,RD9,RF9,RI9,RR7,RR8,WF3 evidence;
+  class WAIT,PLAN,SELECT,EDIT,SCOPE,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;
 
   style COMMON fill:#FAFAFA,stroke:#78909C,stroke-width:1.5px
-  style RF fill:#FFFFFF,stroke:#FB8C00,stroke-width:1.5px
+  style RULES fill:#FAFAFA,stroke:#78909C,stroke-width:1.5px
   style RD fill:#FFFFFF,stroke:#1E88E5,stroke-width:1.5px
+  style RF fill:#FFFFFF,stroke:#FB8C00,stroke-width:1.5px
   style RI fill:#FFFFFF,stroke:#8E24AA,stroke-width:1.5px
   style RR fill:#FFFFFF,stroke:#00897B,stroke-width:1.5px
   style WF fill:#FFFFFF,stroke:#FB8C00,stroke-width:1.5px

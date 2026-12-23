@@ -26,7 +26,30 @@ versions.
 
 `write-fiction`, `revise-fiction`, `revise-draft`, `revise-increment`, and `revise-request` must all run the same
 `setup-author-toolkit` first. Setup does not accept a workflow name or operation
-argument; registration and intake are identical for every subsequent strategy.
+argument. Setup and `ask-author` show how to invoke a strategy; you start it.
+
+### When the agent asks you
+
+You decide what the story should do and when that intent changes. The agent
+handles analysis and its results. Within the scope you authorize, it uses the
+available inputs to run checks, produce and verify reports, rebuild stale
+derived artifacts and draft plans. It reports progress briefly and continues in
+the same turn, including after recording your decisions.
+
+For example, once you confirm `scope-1` for `revise-draft`, the agent finishes
+`intake`, saves the checked `draft-baseline`, runs `diagnostics` and moves on to
+`characters` and `revision-plan` when their prerequisites hold. You needn't
+choose whether to continue, skip or hand off after a report. Ask for diagnosis
+only and the run ends with the results. You can also pause or narrow the work.
+
+Expect a question when a creative choice or conflict needs your judgment, when
+you have actual edit candidates to review, or when the work needs authorization
+such as scope confirmation, a change of scope or a write. For instance, the
+agent can flag an unearned ending and draft alternatives; you decide whether
+the protagonist should pay a price to earn it.
+
+See the [five strategy flows in Chinese](docs/five-entry-flows.png) or the
+[shared author decision loop](skills/revise-fiction/references/state-and-findings.md#author-decision-loop).
 
 ### Shared orchestration skills
 
@@ -328,7 +351,7 @@ A quick run looks like this:
 1. Identify the writing project directory. It may contain an existing Markdown
    or plain-text manuscript, or it may be the destination for a new novel.
 2. Invoke `setup-author-toolkit` with that path. Answer the project registration
-   questions. Setup registers a detected or explicitly supplied language directly
+   questions only where the inputs leave a choice. Setup registers a detected or explicitly supplied language directly
    and reports the registered BCP 47 language in its final output. Registration
    records paths; it does not move the manuscript into a new layout. Shared
    contracts remain in the setup skill's installed `assets/references/` payload
@@ -336,8 +359,8 @@ A quick run looks like this:
    writing project. On every
    setup, it overwrites the project-root `AGENTS.md` with the installed template
    and replaces a regular `CLAUDE.md` or existing symlink with a relative
-   `CLAUDE.md -> AGENTS.md` symlink. The template keeps only language,
-   explicit-entry routing, and manuscript-safety invariants. Detailed strategy
+   `CLAUDE.md -> AGENTS.md` symlink. The template covers language,
+   explicit-entry routing, author decisions and manuscript safety. Detailed strategy
    routing lives in `ask-author`; operational details remain in the installed
    skills and references. For an existing project, this repair occurs once the
    manifest-schema check accepts v3.1 even if later project-state validation
@@ -385,11 +408,22 @@ A quick run looks like this:
    collocation, request intent and setup/reveal dependencies, and the exact
    replacement in context (plus a combined replacement read when multiple accepted
    edits share one write batch). This is editorial judgment, not lint or permission to
-   expand the edit or review scope. Planning, manuscript writes, creation acceptance,
-   and restores have distinct approvals. A plan approval selects intended batches;
-   every manuscript or Story Bible write needs its own
+   expand the edit or review scope. Every manuscript or Story Bible write needs its own
    exact `edit` approval covering only the accepted edits for the actual operation,
-   exact paths, actions, and input versions.
+   scope, exact paths, actions, and input versions. Creation acceptance and restores
+   have separate requirements.
+
+### From findings to a revision plan
+
+All four revision strategies automatically include every relevant in-scope `open`
+finding supported by current evidence in `revision-plan`, including findings from
+`structure`, `diagnostics` and `characters` as applicable. The agent keeps finding
+IDs and previous decisions. Neither inclusion nor plan approval counts as accepting
+a finding or authorizing a write. Drafting the plan needs no approval. When committing to a creative direction,
+batches or file scope requires your approval, the agent asks for that commitment
+before proceeding. You still review the candidate text and separately approve
+the exact write. Rejecting one wording leaves the underlying issue open unless
+you decide otherwise.
 
 ### `write-fiction`: incremental creation
 
@@ -423,8 +457,12 @@ The repeating loop is `writing-plan` -> `chapter-creation` -> `chapter-review`
 -> `creation-commit`. AI-written, author-written, and mixed batches use the same
 gates. Keep only one active creation batch per book.
 
-Before writing, approve both the chapter plan and the exact write batch,
-including paths, actions, and input versions. After staging, one creation
+The agent automatically rebuilds verifiable chapter records and summaries
+from accepted, versioned manuscript text and drafts the plan. You confirm the
+creative foundation, resolve conflicts with your intent and confirm external
+imports. Before staging, approve both the chapter plan and the exact write batch,
+including paths, actions, and input versions. The agent then stages and checks
+the batch without an extra prompt between operations. One creation
 acceptance covers the exact manuscript content, proposed story-state differences,
 and resulting ordered publication scope; manuscript and scope approvals are
 recorded separately. Acceptance allows `creation-commit` to proceed without
@@ -454,7 +492,7 @@ The nine operations are:
 7. `prose`: Run sentence-level review and approved fixes.
 8. `ai-cleanup`: Detect or revise AI writing patterns as requested.
 9. `final-review`: Verify the whole-book result with three independent
-   perspectives and prepare the handoff.
+   perspectives and report the findings. Prepare a handoff when needed.
 
 ### `revise-draft`: current-draft revision
 
@@ -466,13 +504,11 @@ The mirrored nine operations are:
 3. `diagnostics`: Review local narrative problems in the available text. Do not
    score completion of an imagined whole book or flag missing future beats.
    The agent summarizes the findings, leaves new `DIAG` findings `open` by
-   default and pauses for your next operation (`awaiting_author`). You can
-   decide by ID now or say `continue` to proceed, usually to `characters`,
-   even when resuming an older prompt about an individual finding.
+   default and proceeds directly to `characters` in a regular revision.
 4. `characters`: Review current character arcs and continuity in the target scope.
-5. `revision-plan`: Build the plan from prior decisions and automatically include
-   every in-scope `DIAG` finding that is `open` and supported by current evidence.
-   Inclusion does not imply acceptance. You approve the plan and its file scope.
+5. `revision-plan`: Draft batches from both audits and previous decisions. Flag
+   incompatible alternatives for your judgment and obtain any required plan and
+   file scope approval before committing to edits.
 6. `chapter-revision`: By default, decide on each proposed manuscript edit once
    you see the candidate text. The agent requests separate `edit` approval for
    your selections and backs up the files before writing.
@@ -506,18 +542,19 @@ All four revision user entries share the character capability. The draft,
 incremental, and request-driven paths require current arcs and continuity; the
 whole-book gate requires additional subchecks for complete arcs and book-level
 continuity. A draft engagement may enter directly at `prose` or `ai-cleanup`. If
-no manuscript revision is requested, `revision-plan` and `chapter-revision` may
-be skipped with the reason recorded. Leaving `DIAG` findings `open` is not a
-reason to skip planning. A direct entry or narrowed requested pass does not by
-itself establish current-draft revision convergence, which requires every
-current finding to have an author decision and none to remain `open`.
+the request ends at analysis, the agent reports the results and stops there.
+A no-edit skip for `revision-plan` and `chapter-revision` requires a recorded
+reason, all required evidence, no relevant current `open` findings and no
+outstanding accepted or requested edits. A direct entry or narrowed requested pass does not by itself
+establish current-draft revision convergence, which requires every current finding
+to have an author decision and none to remain `open`.
 
-Within a shared `prose` operation, selected audits 1-18 still run one at a time.
-For each fully covered clean audit, the caller publishes and indexes the report,
-builds full local coverage units from its returned path and saves progress before
-drafting the next selected audit. No empty confirmation is needed.
-Findings, incomplete or degraded applicable coverage, input changes, and approval
-needs retain their gates. The final selected audit still stops at the `prose` gate.
+Within shared `prose`, selected audits 1–18 run one at a time on stable text.
+With or without findings, the agent publishes and indexes each fully covered
+report, builds full local coverage units from its returned path and saves
+progress before the next selected audit or authorized operation. It rechecks
+changed inputs, addresses incomplete or degraded coverage and keeps edit
+candidates subject to review and separate write approval.
 
 ### `revise-increment`: revision after incremental creation
 
@@ -530,14 +567,16 @@ creation review does not establish revision completion.
 The incremental pass uses the same nine current-draft operations and shared
 state:
 
-1. Confirm the previous scope, target scope, change set, and work set.
-2. Update the draft-baseline for the full target scope and run diagnostics,
-   character checks, prose, and AI cleanup on the work set. Reuse unchanged full
-   local coverage units only when their operation, source report, paths and
-   hashes, subchecks, and dependencies match. Missing reusable units add the
-   affected old paths to the work set.
-3. Plan and apply only approved work-set edits with backups, then compose new
-   operation coverage and full-target syntheses for the target scope.
+1. The agent verifies the previous scope and derives the change set and proposed
+   work set. Confirm the target scope and work set.
+2. The agent updates `draft-baseline` for the full target scope, then runs
+   `diagnostics` and `characters` on the work set. Reuse unchanged full local
+   coverage units only when their operation, source report, paths and hashes,
+   subchecks, and dependencies match. Missing reusable units identify affected
+   older paths for the work set. Confirm any expansion beyond the authorized work.
+3. The agent drafts `revision-plan` automatically, applies only approved edits
+   with backups and runs `prose` and `ai-cleanup` on stable text. It composes
+   new operation coverage and full-target syntheses for the target scope.
 4. Run a full-target current-scope review with all three perspectives. The fresh
    reader reads the full target scope sequentially; limiting edits does not limit
    review reading.
@@ -558,21 +597,22 @@ can additionally use `story-structure` Audit without adopting the
    convergence evidence. Return to `revise-draft` when that base scope has not
    reached that state, or to `revise-increment` when creation or import has
    grown the scope.
-2. Confirm the requested outcome, constraints, request set, full-manuscript
-   target scope, and initial work set. Choose the default request review with
-   exact changed and affected passages plus necessary local context, or explicitly
-   choose a full-target current-scope review.
-3. Apply only approved batches with backups. Expand the work set by actual text
-   and dependency impact, rerun affected operations, and compose new operation
-   coverage and full-target syntheses for the target scope while reusing matching
-   unchanged full local coverage units.
+2. The agent drafts the request plan. Confirm the outcome, constraints, request
+   set, full-manuscript target scope, initial work set and review mode. Request
+   review covers exact changed and affected passages plus necessary local context
+   by default. Choose a full-target current-scope review explicitly if desired.
+   The agent proceeds with the authorized analysis and planning in the same turn.
+3. Apply only approved batches with backups. Recalculate the work set from actual
+   text and dependency impact, confirming any expansion beyond the authorization.
+   Rerun affected operations and compose new operation coverage and full-target
+   syntheses while reusing matching unchanged full local coverage units.
 4. Preserve every applicable subcheck required by the base scope's current-draft
    revision convergence evidence and add newly requested checks. A local request
    does not silently reduce the coverage required for current-draft revision
    convergence.
 5. After a logical round of approved changes, run `review_mode=request` over only
-   the declared changed and affected passages with all three perspectives. Do not
-   silently expand them to full chapters or the full manuscript. If full-scope
+   the declared changed and affected passages with all three perspectives. Adding
+   newly affected passages to request review requires your confirmation. If full-scope
    review was explicitly selected, instead run a full-target current-scope review
    with a sequential fresh reader.
 6. As in all shared reviews, the caller generates `reports/review_brief.md` through
@@ -789,9 +829,13 @@ fingerprint. Changed included dependencies require re-review or replanning;
 unrelated manuscript growth requires a refreshed publication scope but does not
 by itself invalidate the staged content.
 
-`pending_action` describes the single next operation awaiting work or an author
-decision. It replaces stage-specific progress state and is not permission to
-publish or resume a manuscript write.
+`pending_action` records one operation. At each transition, the agent saves the
+next authorized operation as `in_progress` with its reason, artifacts, a matching
+session note and a refreshed navigation cache (`--digest`). `blocked` identifies a
+concrete obstacle. `awaiting_author` names a decision you need to make. At an
+explicit pause or the end of the requested work, v3.1 also uses `awaiting_author`
+on the current operation with an explicit reason and no question. A pending action
+never authorizes publication or resumption of a manuscript write.
 
 ### Creation staging, commits, and restores
 
@@ -871,6 +915,13 @@ the same manifest, tracker, Story Bible, reports, session notes, backups,
 handoffs, and applicable creation state to recover context. They evaluate the
 current scope, pending action, evidence, and dependencies instead of inferring
 operation completion by moving or renaming files.
+
+When you resume, the agent rechecks inputs, dependencies, evidence and prior
+choices. If an older session queued findings or asked which operation to run
+next, it picks up the first unfinished authorized step automatically. It respects
+explicit pauses and narrower requests, and preserves any real decisions still
+needed. When recovering an interrupted transition, it reuses the saved session
+note if one exists.
 
 If an older session stopped for baseline confirmation or write approval, resume
 `revise-draft`. It checks the saved proposal against the confirmed scope and

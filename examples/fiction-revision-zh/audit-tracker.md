@@ -8,7 +8,7 @@
 - Manifest created at: `2026-01-10T09:00:00Z`
 - Current scope: `scope-example-revision`
 - Pending action: `structure` (`awaiting_author`)
-- Next action: 先解决中点和高潮问题，再继续修订。
+- Next action: 为了保护录音，林宁在中点应该冒着失去什么的风险？
 
 ## Findings
 
@@ -39,7 +39,7 @@ Allowed statuses: `approved`, `deferred`, `cancelled`, `superseded`.
 以下 fixture leads 没有对应报告，不是正式 tracker findings:
 
 - `CHAR-001` lead: 第二章林涛从实际安慰突然变成刻薄玩笑，缺少充分触发。先运行人物咨询，再决定是否建立正式 finding。
-- `CHAR-002` lead: 林宁声称能够放手，但第三章尚未演出足够困难的行动。结构选择获批后再核对。
+- `CHAR-002` lead: 林宁声称能够放手，但第三章尚未演出足够困难的行动。在 `characters` 中对照现有文本核实。
 - `PROSE-001` lead: 第一至三章的重复句式和长度相近陈述句可能削弱重点。章节修订后运行句长变化审计。
 - `PROSE-002` lead: 第二章被动表达可能模糊谁启动发电机、谁搬动磁带。稍后运行主动/被动审计。
 - `AI-001` lead: 第三章“社区持久力量的见证”直接解释抽象感情，场景本身尚未赢得这个结论。独立运行 AI-writing 检测。
@@ -51,8 +51,8 @@ Allowed statuses: `approved`, `deferred`, `cancelled`, `superseded`.
 
 ## 当前交接
 
-Fixture 状态表示在中点和高潮诊断后请求结构返工。应回到 `structure`, 不能因为句子问题容易发现就越过结构直接润色。结构选择获批后，重跑 `characters`, 重建 `revision-plan`, 再恢复章节和句子工作。manifest 与会话记录标识待处理工作及需要重新验证的证据。
+作者要求先返工中点和高潮，再接受句子修改。恢复时核对当前请求和来源。手写的 `structure` 报告只演示发现项身份。需要确定林宁付出的代价时，请作者取舍。记录决定后在同一轮继续已授权工作。若修订包括 `characters` 和 `revision-plan`，自动执行审计并根据当前证据起草计划，纳入所有相关 `open` 发现项，保留 ID 与已有决定。是否接受由作者决定。
 
 ## 拒绝修改的边界
 
-结构、人物、句子审计、原型审计和 AI 检测只生成发现。如果在这些阶段收到直接改正文的请求，应暂停并要求明确的修订任务。修改故事圣经或正文前，先在这里记录作者决定。
+审计只生成发现项。由作者审阅具体修改候选，修改正文或故事圣经前单独取得并记录准确的 `edit` 批准，再备份、核对输入、写入并检查执行回执。
