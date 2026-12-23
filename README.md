@@ -465,10 +465,17 @@ The mirrored nine operations are:
    the target scope without requiring a complete manuscript, outline, or ending.
 3. `diagnostics`: Review local narrative problems in the available text. Do not
    score completion of an imagined whole book or flag missing future beats.
+   The agent summarizes the findings, leaves new `DIAG` findings `open` by
+   default and pauses for your next operation (`awaiting_author`). You can
+   decide by ID now or say `continue` to proceed, usually to `characters`,
+   even when resuming an older prompt about an individual finding.
 4. `characters`: Review current character arcs and continuity in the target scope.
-5. `revision-plan`: Organize findings and author decisions when revision is
-   requested.
-6. `chapter-revision`: Apply approved revisions to the target scope with backups.
+5. `revision-plan`: Build the plan from prior decisions and automatically include
+   every in-scope `DIAG` finding that is `open` and supported by current evidence.
+   Inclusion does not imply acceptance. You approve the plan and its file scope.
+6. `chapter-revision`: By default, decide on each proposed manuscript edit once
+   you see the candidate text. The agent requests separate `edit` approval for
+   your selections and backs up the files before writing.
 7. `prose`: Run sentence-level review and approved fixes.
 8. `ai-cleanup`: Detect or revise AI writing patterns as requested.
 9. `current-scope-review`: Review the target scope with three independent
@@ -500,8 +507,10 @@ incremental, and request-driven paths require current arcs and continuity; the
 whole-book gate requires additional subchecks for complete arcs and book-level
 continuity. A draft engagement may enter directly at `prose` or `ai-cleanup`. If
 no manuscript revision is requested, `revision-plan` and `chapter-revision` may
-be skipped with the reason recorded. A direct entry or narrowed requested pass
-does not by itself establish current-draft revision convergence.
+be skipped with the reason recorded. Leaving `DIAG` findings `open` is not a
+reason to skip planning. A direct entry or narrowed requested pass does not by
+itself establish current-draft revision convergence, which requires every
+current finding to have an author decision and none to remain `open`.
 
 Within a shared `prose` operation, selected audits 1-18 still run one at a time.
 For each fully covered clean audit, the caller publishes and indexes the report,
