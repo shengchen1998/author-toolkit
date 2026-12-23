@@ -4,11 +4,11 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "686641974e1306698b2e2ea6d5715dcd2bf12acac01bda0c579d880c7d07daf4"
+      "sha256": "04b830b93acdf8ad391a3f9078bfc2fb49086a01602df424813f56818ce52d6c"
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "8345cea347c085bc4aee0820943f1b8d90bb346794137b8c3198b2a5f03ed581"
+      "sha256": "d38984790c076a48b8c4a6f9849c72dcfc1ed8060fb74825fa043ebf42c3e010"
     },
     {
       "path": "assets/START_HERE.md",
@@ -16,7 +16,7 @@
     },
     {
       "path": "assets/references/avoid-ai-writing-adapter.md",
-      "sha256": "e9f0e605bdf895c5a197e7910cb29131e27fedd6ef01a3c87d5ace0d06e12fa5"
+      "sha256": "9cff901e31be23960ed23b75c849f8a6b6ebbeaf5f922782e1989a00c1794a98"
     },
     {
       "path": "assets/references/avoid-ai-writing-zh-CN.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/references/context-fit.md",
-      "sha256": "92145d46e1c2399dfc69316e1d8c4cf8f18753484a8d6e1f478c68b140d12378"
+      "sha256": "8013686fef990927e769899ff97193a092aa2af5c01f762ebe5cd9450fddbaa7"
     },
     {
       "path": "assets/references/coverage-index-schema.json",
@@ -96,15 +96,15 @@
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "fbc5b325579d38c8f8bcda1beb91e5bc480c3a9b364e164ac288f3f0ca752b2e"
+      "sha256": "e4c48cece2790572b1b92e26ba63e8f07c651076cfae138062df77e2d0fb0f05"
     },
     {
       "path": "assets/setup/existing-project.md",
-      "sha256": "698b34dfaa902aa77dfb30651ade83101afc2161592f1ee0099abe23c2bed1ef"
+      "sha256": "c953cc71300753d5192b5eb35484c2c232b9b274fff9676f13bde78fce55dbc1"
     },
     {
       "path": "assets/setup/new-project.md",
-      "sha256": "28368f4058808c012c70cb2faf613164a1f5eb19f8c86575f3054faaf57a2d10"
+      "sha256": "c7a3a2791106d42ecf01ccfa2e1459bd991352a3ddf08fabd08804eea4fae0f6"
     },
     {
       "path": "scripts/check.mjs",

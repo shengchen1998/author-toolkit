@@ -88,7 +88,10 @@ test("Chinese punctuation and typography are protected from English rules", () =
 });
 
 test("rewrites retain approvals, backups, immutable reports, and a full second pass", () => {
-  assert.match(adapter, /Explain up front that explicit acceptance conditionally authorizes writing that exact text/);
+  assert.match(adapter, /each item, including on resume or after feedback.*current finding's `issue` and effect in the author's language/);
+  assert.match(adapter, /End with explicit choices to accept this exact rewrite for direct writing if checks pass, revise with feedback.*or reject\/defer/);
+  assert.match(adapter, /Bind each internally to the exact candidate and acceptance terms, language spans, operation, scope, paths, actions and input versions/);
+  assert.doesNotMatch(adapter, /Explain up front/);
   assert.match(adapter, /clean read within authorization with matching inputs.*record exact `edit` approval for the accepted set from those decisions without another prompt/);
   assert.match(adapter, /`--verify --propose-scope --auto-confirm-scope` unless the author requests a confirmation stop/);
   assert.match(adapter, /complete `author-project` backup for every affected file/);
