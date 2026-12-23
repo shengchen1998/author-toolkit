@@ -256,7 +256,7 @@
     },
     {
       "path": "scripts/lib/project-files.mjs",
-      "sha256": "485aa299b7e8601a56327dae191434bbeb18ace25fc5a8ef502e20f2e9ab3d6b"
+      "sha256": "9a1aba6ed9d6548afe7e76da6e338df60df30821fe02d65a7577bf906e893daa"
     },
     {
       "path": "scripts/lib/project-initialization.mjs",

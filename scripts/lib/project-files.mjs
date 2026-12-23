@@ -120,8 +120,8 @@ export async function validatePendingArtifactIndex(manifest, manifestPath, suppl
   if (index.updated_at !== pending.updated_at) {
     errors.push(fileError("/pending_action/artifact_index/updated_at", "index timestamp must match pending action"));
   }
-  if (index.updated_at !== manifest.updated_at) {
-    errors.push(fileError("/pending_action/artifact_index/updated_at", "index timestamp must match manifest update time"));
+  if (!(Date.parse(index.updated_at) <= Date.parse(manifest.updated_at))) {
+    errors.push(fileError("/pending_action/artifact_index/updated_at", "index timestamp must not be later than manifest update time"));
   }
   const inline = pending.artifacts ?? [];
   if (!Array.isArray(index.artifacts) || inline.some((artifact, position) => index.artifacts[position] !== artifact)) {
