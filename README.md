@@ -30,11 +30,22 @@ argument. Setup and `ask-author` show how to invoke a strategy; you start it.
 
 ### When the agent asks you
 
-You decide what the story should do and when that intent changes. The agent
-handles analysis and its results. Within the scope you authorize, it uses the
-available inputs to run checks, produce and verify reports, rebuild stale
-derived artifacts and draft plans. It reports progress briefly and continues in
+You decide what the story should do and when that intent changes. Within the
+scope you authorize, the agent runs checks, produces and verifies reports,
+rebuilds stale evidence and drafts plans. It saves progress and continues in
 the same turn, including after recording your decisions.
+
+From setup and routing to writing, editing, review and handoff, first-party
+skills use your language and focus on what you need to understand the result,
+decide or act. You get useful updates without repeated progress reports. If
+there's nothing for you to do, the reply ends with the result, including any
+important gaps. When you need to decide, the question or options come last,
+without a queue or tool recap.
+
+Shared projects keep the full records: checks, scope, versions, approvals,
+backups, execution receipts, coverage, evidence and session notes. Ask for
+technical details at any time. If a problem needs your attention, the agent
+explains what it affects and how to proceed.
 
 For example, once you confirm `scope-1` for `revise-draft`, the agent finishes
 `intake`, saves the checked `draft-baseline`, runs `diagnostics` and moves on to
@@ -48,11 +59,10 @@ such as confirming the initial scope or changing it. For instance, the agent
 can flag an unearned ending and draft alternatives; you decide whether the
 protagonist should pay a price to earn it.
 
-In all four revision strategies, the agent explains up front: **when you
-accept an exact edit and the combined checks pass, it can write without
-asking again**. If verification shows only the approved versions changed in
-the same scope, you needn't reconfirm it. You can ask to see the final text
-before writing or to check the scope afterward.
+In all four revision strategies, the [accept option](#what-accepting-an-edit-means)
+tells you before you decide: **if you accept the exact edit and the combined
+checks pass, the agent writes it without asking again**. You can ask to see
+the final text before writing or to check the scope afterward.
 
 See the [five strategy flows in Chinese](docs/five-entry-flows.png) or the
 [shared author decision loop](skills/revise-fiction/references/state-and-findings.md#author-decision-loop).
@@ -285,9 +295,9 @@ Setup captures `check.mjs --project-root <root> --diagnose` once through
 installation and project-state verification, without a following doctor call or
 a repeated ordinary preflight. The strict
 execution gate remains a separate check. Setup reads `PROJECT_STATE.md` only
-after that check reports a reusable snapshot. It reports any non-reusable
-navigation-cache state; absence before the first successful `--digest` refresh
-is expected and does not fail installation or preflight. An absent, stale, or
+after that check reports a reusable snapshot. The full setup report includes
+every non-reusable navigation-cache state. Absence before the first successful
+`--digest` refresh is expected and does not fail installation or preflight. An absent, stale, or
 unchecked cache is left unread in favor of the bounded command results.
 `setup-report.mjs begin --project-root <root>` checks only whether the manifest
 exists, returns the `new` or `existing` project branch and the `setup-report`
@@ -298,9 +308,9 @@ table. Setup's `capture` subcommand runs only the selected sibling doctor,
 initialize-or-scaffold, entry-file, or check CLI, appends `--json`, and preserves
 its output and exit status. `render` combines those four captured results into
 the deterministic four-section setup report without repeating project inspection
-and removes the store; `cleanup` handles early stops. The model supplies only
-host-specific strategy commands and the selected branch's current-draft revision convergence routing,
-rather than assembling the fixed report fields.
+and removes the store; `cleanup` handles early stops. Setup uses the full report
+as internal evidence and shows it verbatim on request. The agent interprets the
+results to identify applicable entries and their prerequisites.
 When validation fails, add `--diagnose` without `--digest` for one bounded
 read-only result containing the projection marked `recorded_unverified` and
 backup-index conflict fields. Its text displays up to 12 scope paths with their
@@ -346,8 +356,10 @@ picker after generic skill installation:
 | --- | --- | --- | --- | --- | --- |
 | `setup-author-toolkit` | `write-fiction` | `revise-fiction` | `revise-draft` | `revise-increment` | `revise-request` |
 
-Start `ask-author` the same way. When you invoked setup through a host skill
-command, setup reuses that command syntax for the entries it displays.
+Start `ask-author` the same way. If you ask only for status, you get the
+result. For help choosing, you see just the applicable entries. If your message
+includes a literal skill command, setup reuses that command syntax. Otherwise
+you see the registered name.
 
 The five strategies are user entries. Setup assumes they are installed and does
 not check or ask you to confirm their host visibility.
@@ -358,7 +370,7 @@ A quick run looks like this:
    or plain-text manuscript, or it may be the destination for a new novel.
 2. Invoke `setup-author-toolkit` with that path. Answer the project registration
    questions only where the inputs leave a choice. Setup registers a detected or explicitly supplied language directly
-   and reports the registered BCP 47 language in its final output. Registration
+   and includes its BCP 47 tag in the full report. Registration
    records paths; it does not move the manuscript into a new layout. Shared
    contracts remain in the setup skill's installed `assets/references/` payload
    and are read directly from that location; setup does not deploy them into the
@@ -383,11 +395,11 @@ A quick run looks like this:
    installed contracts or scripts as an incomplete toolkit installation rather
    than relying on project-local reference copies. Existing projects use the
    installed initialization CLI and bounded inspection reference instead of loading the
-   backup, restore, and creation-commit procedures. Setup summarizes the
+   backup, restore, and creation-commit procedures. By default, setup gives a
+   brief result and the applicable entry. If something is blocked, it explains
+   what that affects and how to proceed. The full report separates the
    installation payload, project entry files, manuscript scope, and execution
-   evidence separately, together with the independent installation, project-state,
-   and strategy-gate states. A passing installation remains
-   distinct from blocked evidence-dependent operations.
+   evidence. A passing installation remains distinct from blocked operations.
 3. After setup validates the shared manifest, use `revise-draft` to establish a
    full-manuscript base scope at current-draft revision convergence when that
    prerequisite is missing. Choose `write-fiction` for a new creation batch,
@@ -404,10 +416,9 @@ A quick run looks like this:
    deciding. With multiple findings, you can give several decisions by ID in one
    reply. At a stable operation gate you can pause, request a handoff or narrow
    the requested pass with the remaining gaps recorded.
-   Concrete edit proposals also default to one active item at a time
-   (unless you explicitly ask to batch them), with explicit three-way choices—accept,
-   revise with feedback, or reject/defer—plus partial acceptance and batch splitting
-   rather than bundled all-or-nothing approval. Before presenting each concrete
+   Concrete edit proposals also default to one active item at a time.
+   If you request a batch, you can decide on each item separately, including
+   partial acceptance and batch splitting. Before presenting each concrete
    proposal or feedback-driven rewrite, the agent completes a context-fit check
    against the whole local scene and necessary history: references and continuity,
    character and object familiarity, repeated wording and actions, voice and
@@ -429,17 +440,34 @@ underlying issue open unless you decide otherwise.
 
 ### What accepting an edit means
 
-For manuscript changes in `chapter-revision`, `prose` and `ai-cleanup`, the
-agent tells you up front: **explicit acceptance of an exact candidate
-conditionally authorizes writing it** for the stated operation, scope, paths,
-actions and input versions.
+In `chapter-revision`, `prose` and `ai-cleanup`, the accept option tells you
+before you decide that explicit acceptance of an exact candidate
+conditionally authorizes writing it. You can see what will change and where.
+The agent records the exact operation, scope, paths, actions and input versions
+internally. It shows details when needed to distinguish targets or explain risk.
 
-For each finding behind an edit, the agent reads the `issue` in the current
-report and explains the specific problem and its effect in your language.
-You then see the recommendation, the original and proposed text,
-the benefits and costs, and the context checked. Authorization details and
-your choices come last. You get the same explanation for each item in a batch
-you request, when you resume and when the agent revises an edit after feedback.
+For each linked finding, the agent reads the `issue` by ID in the current
+report and explains the problem and its effect in your language. It skips a
+separate recommendation when the fix is obvious. Each item in a requested
+batch, resumed proposal or rewrite after feedback follows the same order.
+Here's an example based on [The Tide Archive](examples/fiction-revision-en/reports/structure/2026-01-17_structure.md):
+
+> **C1 · Chapter 2: Han leaves (STRUCT-003)**
+>
+> When the power fails, Mr. Ke shows up with the right key and knows how to
+> get the generator running. With no hint that he's coming or that the key
+> opens two cabinets, the rescue feels like luck.
+>
+> **Original:** Han left with the unsigned list.
+>
+> **Proposed:** Han took the unsigned list. On his way out he called back,
+> “Ke's bringing C-7. Why's a filing cabinet key listed under Electrical?”
+>
+> Tao already asked for the key number. Han's question picks up that thread
+> and still leaves Ke to explain what else the key opens. The rescue feels
+> earned, though readers may now see it coming.
+>
+> **Accept C1 and write it directly if checks pass / Revise with feedback / Reject or defer**
 
 If you accept two of three edits, the agent does a combined replacement read of
 just those two in context. If you accept none, it records the outcome without writing.
@@ -447,10 +475,12 @@ just those two in context. If you accept none, it records the outcome without wr
 If the edits fit together without conflict, the inputs still match and the
 changes stay within your authorization, the agent records exact `edit` approval
 for only the accepted edits without asking again. It backs up the files,
-rechecks hashes, writes and verifies the result. You can pause or request a
-final check. The agent asks about conflicts, unclear choices, new intent or
-changed boundaries, and brings any new wording back for review. Selections
-from older sessions that lacked write authorization still need your approval.
+rechecks hashes, writes and verifies the result. A pause stops the write. If
+you request a final check, the agent shows the combined text and waits for
+your explicit approval before writing. It asks about conflicts, unclear choices,
+new intent or changed boundaries. Changes to the wording, targets, actions or
+versions require fresh acceptance. Selections from older sessions that lacked
+write authorization still need your approval.
 
 After verification, the agent automatically refreshes just the file versions
 when the batch only modifies existing text in the same confirmed scope and
@@ -538,7 +568,7 @@ The nine operations are listed in the order you first encounter them:
    the target scope without requiring a complete manuscript, outline, or ending.
 3. `diagnostics`: Review local narrative problems in the available text. Do not
    score completion of an imagined whole book or flag missing future beats.
-   The agent summarizes the findings, leaves new `DIAG` findings `open` by
+   The agent records the findings, leaves new `DIAG` findings `open` by
    default and proceeds directly to `characters` in a regular revision.
 4. `characters`: Review current character arcs and continuity in the target scope.
 5. `revision-plan`: Automatically organize findings, requests and previous decisions
@@ -555,13 +585,16 @@ The nine operations are listed in the order you first encounter them:
 For a first scope, pre-confirmation work is limited to the mechanical manuscript inventory
 and proposed scope membership, reading order, exclusions, and hashes;
 manuscript-content reading and semantic intake fields begin after explicit scope confirmation.
-The first-scope pending action and session note both use operation `intake`.
+You see which files are included, in what order and what's excluded. The
+agent records the hashes internally. You can ask for them or see them when
+needed to tell versions apart. The first-scope pending action and session
+note both use operation `intake`.
 
 Once you confirm the scope, `revise-draft` finishes intake, checks the draft
 baseline against the manuscript and saves it automatically. You can skip reading
 individual observations: the baseline requires neither author confirmation nor
-`edit` approval. By default the agent gives a short progress update and continues
-straight into `diagnostics` in the same invocation. You can request just the
+`edit` approval. By default the agent continues straight into `diagnostics`
+in the same invocation. You can request just the
 baseline or pause at any time. A failed check blocks dependent work.
 
 The baseline separates observations, inferences and unknowns. An independent
@@ -961,7 +994,7 @@ handwritten reports and resume sessions as validation fixtures.
 
 ## Invoke an independent skill directly
 
-Use `$` followed by the exact unqualified skill name:
+Use your host's skill command or skill picker with the exact unqualified skill name.
 
 For example, run `prose-mechanics`, then ask for one audit such as "Run a
 frequency audit on chapter 4." Run prose audits one at a time and review the

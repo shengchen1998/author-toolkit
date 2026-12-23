@@ -749,8 +749,12 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /Show the full report verbatim only on request, preserving its language, order, headings, fields, status values and explanations/);
   assert.match(setup, /If rendering fails, clean up the report store, report the error, and stop/);
   assert.doesNotMatch(setup, /author-visible progress message|author-facing response consists of the rendered report verbatim/);
-  assert.match(readme, /It reports any non-reusable\s+navigation-cache state/);
-  assert.match(zhReadme, /setup 报告所有非可复用的导航缓存状态/);
+  assert.match(readme, /full setup report includes\s+every non-reusable navigation-cache state/);
+  assert.match(zhReadme, /完整的 setup 报告包含所有非可复用的导航缓存状态/);
+  assert.match(readme, /full report\s+as internal evidence and shows it verbatim on request/);
+  assert.match(zhReadme, /完整报告作为内部证据，按要求原样展示/);
+  assert.match(readme, /By default, setup gives a\s+brief result and the applicable entry/);
+  assert.match(zhReadme, /setup 默认简短说明结果和适用入口/);
 
   for (const command of ["--kind initialize", "doctor\\.mjs", "read\\.mjs --project-root", "preflight\\.mjs --project-root", "validate\\.mjs --manifest", "status\\.mjs --manifest", "writes\\.mjs check-index --manifest", "--explain", "--scope-id", "--require-execution", "--digest", "--diagnose", "project-digest\\.mjs --project-root"]) {
     assert.match(readOperations, new RegExp(command));

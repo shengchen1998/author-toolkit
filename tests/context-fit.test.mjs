@@ -130,7 +130,15 @@ test("revision guides explain conditional approval and verified version updates"
   assert.match(architecture, /per-item proposals and feedback-driven rewrites are checked individually/i);
   const revisionWrites = architecture.split("### Revision writes\n")[1]?.split("\n### ")[0];
   assert.ok(revisionWrites);
-  assert.match(revisionWrites, /before review.*explicit acceptance.*conditionally authorizes/i);
+  assert.match(revisionWrites, /one active item by default.*each item in an author-requested batch.*on resume and after feedback/i);
+  assert.match(revisionWrites, /`Current report`.*`issue` by ID.*short title.*problem and its effect.*author's language/i);
+  assert.match(revisionWrites, /omit a separate recommendation.*original and exact proposed text.*context observation.*tradeoff/i);
+  assert.match(revisionWrites, /end with three choices: accept C1 and write it directly if checks pass, revise with feedback, or reject\/defer/i);
+  assert.match(revisionWrites, /before the decision.*accept option.*explicit acceptance.*conditionally authorizes/i);
+  assert.match(revisionWrites, /internally bind.*candidate, operation, confirmed scope, paths, actions, input versions and limits/i);
+  assert.match(revisionWrites, /partial acceptance and batch splitting.*combine only the accepted edits/i);
+  assert.match(revisionWrites, /none were accepted.*without a write/i);
+  assert.match(revisionWrites, /changed targets, actions or versions.*honor pauses.*final check.*combined result.*explicit approval before writing/i);
   assert.match(revisionWrites, /combine only the accepted edits.*combined replacement read/i);
   assert.match(revisionWrites, /without conflict.*inputs match.*authorization.*final check or pause.*record exact `edit` approval.*without asking again/i);
   assert.match(revisionWrites, /record-approval` before `record-backup`/);
@@ -138,13 +146,17 @@ test("revision guides explain conditional approval and verified version updates"
   assert.match(revisionWrites, /new wording for acceptance/i);
   assert.match(revisionWrites, /same scope ID, description, ordered paths and exclusions.*matching hashes/i);
   assert.match(revisionWrites, /initial scope.*require explicit author confirmation/i);
-  assert.match(architecture, /For concrete edit proposals.*defaults to one active item at a time/i);
-  assert.match(architecture, /explicit three-way choices—accept, revise with feedback, or reject\/defer/i);
-  assert.match(architecture, /supporting partial acceptance or batch splitting so exact `edit` approval covers only the accepted edits rather than bundled all-or-nothing approval/i);
+  assert.match(architecture, /end with the result.*current question or options.*append no queue, call summary/i);
+  assert.match(architecture, /preserve the applicable scope, input versions, authorization, backups, receipts, coverage, evidence.*technical details on request.*exception/i);
 
   assert.match(readme, /Concrete edit proposals also default to one active item at a time/i);
-  assert.match(readme, /explicit three-way choices—accept,\s+revise with feedback, or reject\/defer/i);
-  assert.match(readme, /partial acceptance and batch splitting\s+rather than bundled all-or-nothing approval/i);
+  assert.match(readme, /request a batch.*decide on each item separately, including\s+partial acceptance and batch splitting/i);
+  assert.match(readme, /`issue` by ID in the current\s+report.*problem and its effect.*your language/i);
+  assert.match(readme, /skips a\s+separate recommendation when the fix is obvious/i);
+  assert.match(readme, /records the exact operation, scope, paths, actions and input versions\s+internally/i);
+  const example = readme.match(/^> \*\*C1 .*(?:\n>.*)*/m)?.[0];
+  assert.ok(example);
+  assert.match(example, /STRUCT-003.*\*\*Original:.*\*\*Proposed:.*\n> \*\*Accept C1 and write it directly if checks pass \/ Revise with feedback \/ Reject or defer\*\*$/s);
   assert.match(readme, /explicit acceptance of an exact candidate\s+conditionally authorizes writing it/i);
   assert.match(readme, /combined replacement read.*accept none/is);
   assert.match(readme, /records exact `edit` approval\s+for only the accepted edits without asking again/i);
@@ -152,8 +164,12 @@ test("revision guides explain conditional approval and verified version updates"
   assert.match(readme, /you confirm the initial scope and\s+any change to its membership, reading order or exclusions/i);
 
   assert.match(zhReadme, /具体修改提案同样默认逐项审阅/);
-  assert.match(zhReadme, /三种选择: 接受,\s+提出修改意见要求重写, 或拒绝\/延后/);
-  assert.match(zhReadme, /支持部分接受和拆分批次, 而不是把多条修改捆绑为全有或全无的统一批准/);
+  assert.match(zhReadme, /要求批量审阅，每一项都能单独决定，支持部分接受和拆分批次/);
+  assert.match(zhReadme, /按 ID 读取当前报告中的 `issue`，用你的语言说明问题和影响.*改法直观时省去单列建议/);
+  assert.match(zhReadme, /内部准确记录操作、范围、路径、动作和输入版本/);
+  const zhExample = zhReadme.match(/^> \*\*C1 .*(?:\n>.*)*/m)?.[0];
+  assert.ok(zhExample);
+  assert.match(zhExample, /STRUCT-003.*\*\*原文.*\*\*改稿.*\n> \*\*接受 C1，检查通过后直接写入 \/ 按反馈修改 \/ 拒绝或推迟\*\*$/s);
   assert.match(zhReadme, /合并替换复读/);
   assert.match(zhReadme, /明确接受具体候选即有条件地授权写入/);
   assert.match(zhReadme, /直接记录准确的 `edit` 批准,\s+仅覆盖已接受的修改, 不再重复询问/);
@@ -163,6 +179,6 @@ test("revision guides explain conditional approval and verified version updates"
   for (const text of [architecture, readme, zhReadme]) {
     assert.match(text, /complete-write --verify --propose-scope --auto-confirm-scope/);
     assert.match(text, /`verification\.valid`.*`scope_proposal\.valid`.*`scope_proposal\.current_scope\.status`.*`confirmed`/is);
-    assert.doesNotMatch(text, /before requesting exact edit approval|separately approve the exact write|另行批准准确写入/i);
+    assert.doesNotMatch(text, /before requesting exact edit approval|separately approve the exact write|另行批准准确写入|authorization details and\s+your choices come last|最后列出授权详情/i);
   }
 });
