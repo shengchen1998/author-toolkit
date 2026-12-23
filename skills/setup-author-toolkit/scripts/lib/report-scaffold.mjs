@@ -3,7 +3,9 @@ import { copyFile, lstat, mkdir, readFile, realpath, rm, writeFile } from "node:
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
+import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
+import { reportFindingIdentities } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
 import {
   reportEvidenceValue,
@@ -48,7 +50,7 @@ export function scaffoldReport({ body, envelope, createdAt }) {
     REPORT_STAGES.includes(envelope.stage) &&
     typeof resolvedCreatedAt === "string" &&
     Number.isFinite(Date.parse(resolvedCreatedAt))
-      ? `${envelope.stage.toUpperCase()}-${formatCompactUtcTimestamp(resolvedCreatedAt).replaceAll("-", "")}`
+      ? `${envelope.stage.toUpperCase()}-${compactUtcTimestamp(resolvedCreatedAt, "created_at").replaceAll("-", "")}`
       : undefined;
   const resolved = {
     ...envelope,
@@ -156,14 +158,6 @@ export function resolveReportOutputDir(projectRoot, manifest, outputDir) {
     throw reportError("report destination must be beneath the registered reports path");
   }
   return { reportsRoot, normalizedDir: normalized, dirTarget };
-}
-
-function formatCompactUtcTimestamp(isoTimestamp) {
-  const date = new Date(isoTimestamp);
-  if (!Number.isFinite(date.getTime())) {
-    throw reportError(`invalid created_at timestamp: ${isoTimestamp}`);
-  }
-  return date.toISOString().replace(/\.\d{3}Z$/, "Z").replaceAll(":", "");
 }
 
 async function assertAbsent(target) {
@@ -635,16 +629,31 @@ export async function writeScaffoldedReport({
       inputPaths,
     });
   }
-  const result = scaffoldReport({ body, envelope: resolvedEnvelope, createdAt });
+  let result = scaffoldReport({ body, envelope: resolvedEnvelope, createdAt });
   await verifyFindingQuotes(projectRoot, result.envelope);
+  const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
+  const autoId = envelope.report_id === undefined;
 
-  if (!resolvedDestination) {
-    const filename = `${formatCompactUtcTimestamp(result.envelope.created_at)}_${result.envelope.stage}.md`;
-    resolvedDestination = path.posix.join(normalizedOutputDir, filename);
-    ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, resolvedDestination));
-  }
-
-  const writeAndVerifyReport = async () => {
+  const writeAndVerifyReport = async (history = []) => {
+    const stamp = compactUtcTimestamp(result.envelope.created_at, "created_at");
+    if (!autoId && history.some((record) => record.envelope.report_id === result.envelope.report_id)) {
+      throw reportError(`duplicate report ID: ${result.envelope.report_id}`);
+    }
+    const suffix = await nextArtifactSuffix({
+      directory: autoFilename ? path.resolve(projectRoot, normalizedOutputDir) : undefined,
+      stamp,
+      reportIds: autoId ? history.map((record) => record.envelope.report_id) : [],
+      idBase: result.envelope.report_id,
+    });
+    if (autoId && suffix) {
+      const reportId = `${result.envelope.report_id}${suffix}`;
+      result = scaffoldReport({ body, envelope: { ...result.envelope, report_id: reportId } });
+    }
+    if (!destination) {
+      const filename = `${stamp}${autoFilename ? suffix : ""}_${result.envelope.stage}.md`;
+      resolvedDestination = path.posix.join(normalizedOutputDir, filename);
+      ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, resolvedDestination));
+    }
     await assertAbsent(target);
     await mkdir(path.dirname(target), { recursive: true });
     const temporary = path.join(
@@ -679,22 +688,28 @@ export async function writeScaffoldedReport({
   };
 
   let recordFindingsResult = null;
-  if (recordFindings) {
+  if (recordFindings || autoId || autoFilename) {
     const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
     recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
-      const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
-      if (
-        !validateManifest(recordedManifest).valid ||
-        JSON.stringify(recordedManifest) !== JSON.stringify(manifest)
-      ) {
-        throw new Error("project manifest changed before finding recording; reread it before retrying");
+      if (recordFindings) {
+        const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
+        if (
+          !validateManifest(recordedManifest).valid ||
+          JSON.stringify(recordedManifest) !== JSON.stringify(manifest)
+        ) {
+          throw new Error("project manifest changed before finding recording; reread it before retrying");
+        }
       }
-      await writeAndVerifyReport();
+      const lockedHistory = autoId || autoFilename
+        ? await reportFindingIdentities(projectRoot, manifest.paths.reports)
+        : undefined;
+      await writeAndVerifyReport(lockedHistory);
+      if (!recordFindings) return null;
       try {
         return await recordReportFindings(
           { manifest: resolvedManifestPath, reports: [target] },
           manifest,
-          { locked: true },
+          { locked: true, lockedHistory },
         );
       } catch (error) {
         await rollbackCreatedReport(target, resolvedDestination, error, removeFile);

@@ -897,6 +897,11 @@ be valid UTF-8. Its deterministic inventory order does not establish reading ord
 or scope confirmation; `record-scope` still computes fresh hashes under the shared
 write lock.
 
+Use automatic UTC timestamps for `scaffold-report.mjs --output-dir` and
+`set-pending.mjs` session notes. Same-second filenames and generated report IDs
+can add `-002`, `-003`, … after `Z`; use the returned paths and IDs. Explicit
+timestamps fix the derived filenames and warn if over five minutes in the future.
+
 `scaffold-report.mjs --help` describes the create-only shared report generator.
 For every report, the caller supplies `skill.name`; the CLI fills `skill.version`
 from that installed skill's `SKILL.md` declaration and rejects a conflicting

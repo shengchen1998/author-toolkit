@@ -151,6 +151,10 @@
       "sha256": "c69e134827997aa5a740812446bb32e953d4e87f04889162d391d77aa2a4290f"
     },
     {
+      "path": "scripts/lib/artifact-time.mjs",
+      "sha256": "f5c2b160346cfddb367047141735f45cd4380ae7d27f58b14d16b5c7117ca76c"
+    },
+    {
       "path": "scripts/lib/artifacts.mjs",
       "sha256": "811139b7bdd7df1c851bebb60796535119139e23947ab51cc768513cae056db3"
     },
@@ -172,7 +176,7 @@
     },
     {
       "path": "scripts/lib/digest.mjs",
-      "sha256": "74cea9657e8771bec7cb76787a0f4981ab54279542b3dae5f40db1e8f9f19aaa"
+      "sha256": "559ef660df401cb3450b6ddd836a859978443ec76de858a97d4dba070b6cef84"
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
@@ -180,11 +184,11 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "8794babbb180cf1b012fb8951489890d29ba3d39e5b5cec074772354d9df8eb1"
+      "sha256": "21e5ad5eec5a9156bd3b94d59f20289c5db46bd1f92ce92151d391b84fbcbfc0"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
-      "sha256": "8dfe7a56bb15e2731a52d73617c545f4acc3c901d3bc5c8adcb1dd9f7ae3f416"
+      "sha256": "4ad2d1c284e8028bb01c79a310987b1e00ea101f11d750a9c879c4a79ec5077b"
     },
     {
       "path": "scripts/lib/execution-receipts.mjs",
@@ -208,7 +212,7 @@
     },
     {
       "path": "scripts/lib/finding-recording.mjs",
-      "sha256": "d8c01b8645a6b363c446376440c3d7b2f171e7d774a88a68aab59cc62862ddfb"
+      "sha256": "c9f40536e6da535491ff7d4341dd2366d046b0cc1922e3a90cba57b8cb54178b"
     },
     {
       "path": "scripts/lib/findings.mjs",
@@ -248,7 +252,7 @@
     },
     {
       "path": "scripts/lib/pending-artifacts.mjs",
-      "sha256": "624dbf9f9545e7cf86307ce4ff19774e5e25d2db44e8acb2a27c8e4092e269a0"
+      "sha256": "2f31b8a52d49346aee3f6cb5b25a05e13739763fdd5ec104410ad7ec75a6dbf1"
     },
     {
       "path": "scripts/lib/project-files.mjs",
@@ -272,7 +276,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "73b4dca92ed20dfdf004fa5520d2c2ce5406ff4792dfee2d4d62930af5cc466e"
+      "sha256": "48500c57891c1fd85ab61be38ce29afe59dbfd37495c34b3b1f872ae766e38e5"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -328,7 +332,7 @@
     },
     {
       "path": "scripts/lib/tracker-history.mjs",
-      "sha256": "47358cde7ad6037ced7646da76a072d8922d814c5bd571711af56bb159456b3e"
+      "sha256": "ba6900e9b62f79d251855da8e3900f95c010807a89fd1caf82092ee1a7b1ec28"
     },
     {
       "path": "scripts/lib/tracker.mjs",
@@ -400,11 +404,11 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "b646f4a89873ef45be0ec0ce5fff754fad46da35389db79bee409496e1d1f1aa"
+      "sha256": "ddb8ba536b8647a54d4567d779d2af225d10c2f0e613d9e66caf0548dccc0967"
     },
     {
       "path": "scripts/set-pending.mjs",
-      "sha256": "5da00d4fa8a920802b64c3abe561b4d8f819542185833c3a8219031718234565"
+      "sha256": "af2f6c15337124c2d2d33ea47afb566c8cbd6015598e88c6c378b6962acf4430"
     },
     {
       "path": "scripts/setup-report.mjs",

@@ -1,11 +1,14 @@
 import { readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { compareArtifactFiles, filenameTime, reportTime } from "./artifact-time.mjs";
+import { extractReportEnvelope } from "./markdown.mjs";
+import { trackerAuditRunRows } from "./state-drift.mjs";
 import { inspectProjectManifest } from "./project-inspection.mjs";
 import { selectProjectReviewJobs } from "./evidence-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { splitTrackerRow, TRACKER_STATUSES } from "./tracker.mjs";
-import { readPendingArtifactIndex } from "./pending-artifacts.mjs";
+import { pendingArtifactPaths } from "./pending-artifacts.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
 import { code, concise, manifestNavigationFields } from "./navigation-fields.mjs";
@@ -43,29 +46,11 @@ function relativePath(value) {
   return unquoted && validateRelativePath(unquoted).valid ? unquoted : null;
 }
 
-function filenameTimestamp(filename) {
-  const match = filename.match(/^(\d{4}-\d{2}-\d{2})(?:[_T](\d{2}):?(\d{2}):?(\d{2})Z?)?(?:_|\.)/);
-  if (!match) return null;
-  const time = match[2] ? `${match[2]}:${match[3]}:${match[4]}` : "00:00:00";
-  const timestamp = Date.parse(`${match[1]}T${time}Z`);
-  return Number.isFinite(timestamp) ? timestamp : null;
-}
-
-function isNewer(candidate, latest) {
-  if (
-    candidate.timestamp !== null &&
-    latest.timestamp !== null &&
-    candidate.timestamp !== latest.timestamp
-  ) {
-    return candidate.timestamp > latest.timestamp;
-  }
-  if (candidate.mtimeMs !== latest.mtimeMs) return candidate.mtimeMs > latest.mtimeMs;
-  return candidate.path > latest.path;
-}
-
-async function latestFile(projectRoot, directory, extension, excludedPaths = new Set()) {
+async function latestFile(projectRoot, directory, extension, excludedPaths = new Set(), auditTimes) {
   if (!relativePath(directory)) return null;
-  let latest = null;
+  const contenders = [];
+  let latestSecond = Number.NEGATIVE_INFINITY;
+  let fallback = null;
   async function visit(relativeDirectory) {
     let entries;
     try {
@@ -78,17 +63,39 @@ async function latestFile(projectRoot, directory, extension, excludedPaths = new
       const relative = path.posix.join(relativeDirectory, entry.name);
       if (entry.isDirectory()) await visit(relative);
       else if (entry.isFile() && entry.name.endsWith(extension) && !excludedPaths.has(relative)) {
-        const candidate = {
-          path: relative,
-          timestamp: filenameTimestamp(entry.name),
-          mtimeMs: (await stat(path.resolve(projectRoot, relative))).mtimeMs,
-        };
-        if (latest === null || isNewer(candidate, latest)) latest = candidate;
+        let time = filenameTime(entry.name);
+        const timestamp = auditTimes?.get(relative);
+        if (Number.isFinite(timestamp)) time = { timestamp, sequence: time?.sequence ?? 1 };
+        if (!time) {
+          const candidate = { path: relative, mtimeMs: (await stat(path.resolve(projectRoot, relative))).mtimeMs };
+          if (!fallback || compareArtifactFiles(candidate, fallback) > 0) fallback = candidate;
+          continue;
+        }
+        const second = Math.floor(time.timestamp / 1000);
+        if (second < latestSecond) continue;
+        if (second > latestSecond) contenders.length = 0;
+        latestSecond = second;
+        contenders.push({ path: relative, time });
       }
     }
   }
   await visit(directory);
-  return latest?.path ?? null;
+  if (!contenders.length) return fallback?.path ?? null;
+  if (auditTimes && contenders.length > 1) {
+    const latestTime = contenders.reduce((max, file) => Math.max(max, file.time.timestamp), -Infinity);
+    for (const candidate of contenders) {
+      if (Number.isFinite(auditTimes.get(candidate.path)) &&
+          (candidate.time.timestamp < latestTime || candidate.time.sequence > 1)) continue;
+      const markdown = await readFile(path.resolve(projectRoot, candidate.path), "utf8");
+      try {
+        const envelope = extractReportEnvelope(markdown);
+        candidate.time = reportTime({ path: candidate.path, envelope }) ?? candidate.time;
+      } catch (error) {
+        if (error.code !== "ERR_REPORT_ENVELOPE") throw error;
+      }
+    }
+  }
+  return contenders.reduce((latest, file) => compareArtifactFiles(file, latest) > 0 ? file : latest).path;
 }
 
 function findingCounts(tracker) {
@@ -109,8 +116,8 @@ function fallbackReport(tracker) {
 }
 
 async function pendingArtifacts(pending, projectRoot) {
-  const artifacts = pending?.artifacts ?? [];
-  const total = pending?.artifact_index ? (await readPendingArtifactIndex(projectRoot)).artifacts.length : artifacts.length;
+  const artifacts = await pendingArtifactPaths(projectRoot, pending);
+  const total = artifacts.length;
   if (total === 0) return "none recorded";
   const visible = artifacts.slice(0, 2).map(code).join(", ");
   const remainder = total > 2 ? `, + ${total - 2} more; see ${code(pending.artifact_index ?? ".author-toolkit/project.json")}` : "";
@@ -204,8 +211,9 @@ export async function generateProjectDigest(projectRoot) {
   const tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
   const reviewBriefPath = path.posix.join(manifest.paths.reports, "review_brief.md");
   const coveragePath = path.posix.join(manifest.paths.reports, "coverage-index.json");
+  const auditTimes = new Map(trackerAuditRunRows(tracker).map((row) => [row.report, Date.parse(row.runAt)]));
   const [latestReport, latestSession, coverageIndex, reviewJobs] = await Promise.all([
-    latestFile(projectRoot, manifest.paths.reports, ".md", new Set([reviewBriefPath])),
+    latestFile(projectRoot, manifest.paths.reports, ".md", new Set([reviewBriefPath]), auditTimes),
     latestFile(projectRoot, manifest.paths.sessions, ".md"),
     readFile(path.resolve(projectRoot, coveragePath), "utf8")
       .then((text) => {

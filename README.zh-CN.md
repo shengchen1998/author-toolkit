@@ -576,6 +576,10 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 
 `range.mjs` 解析作者给出的行内字符区间; 行号和字符位置均从 1 开始且包含端点, 字符按 Unicode 码点计数.
 
+使用 `scaffold-report.mjs --output-dir` 生成报告或 `set-pending.mjs` 记录会话时, 让 CLI 自动取 UTC 时间.
+同秒生成的文件名和自动报告 ID 可在 `Z` 后追加 `-002`、`-003` 等序号, 请使用返回的路径和 ID.
+显式指定时间会固定派生文件名; 若领先系统时钟超过五分钟, CLI 会提示.
+
 `scaffold-report.mjs --help` 说明不可覆盖的共享报告生成命令. 对每份报告, 调用者提供
 `skill.name`; CLI 从该安装技能的 `SKILL.md` 声明填充 `skill.version`, 并拒绝不一致的已填版本.
 可选的阶段预设会填充确定性的信封字段和当前 scope 中记录的哈希; 调用者仍提供语义字段和非

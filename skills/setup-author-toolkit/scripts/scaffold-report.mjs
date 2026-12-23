@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { timestampWarnings } from "./lib/artifact-time.mjs";
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
   projectRootFromManifest,
@@ -40,7 +41,9 @@ skill.version. A conflicting supplied skill.version is rejected. The CLI default
 a missing findings field to [] and defaults an omitted report_id to
 <STAGE>-<YYYYMMDDTHHMMSSZ> when a valid stage is present. created_at is optional;
 when both --created-at and envelope.created_at are omitted, the CLI uses the current UTC time.
-Supply --created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
+Same-second reruns can add -002, -003, ... after Z to automatic filenames and
+IDs. Explicit timestamps fix the derived filename and warn if over 5 minutes
+in the future. Supply --created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
 preset supplies schema_version, stage, project language, current-scope SHA-256
 inputs, and scope_id in engine.notes. Repeat --input to select scope files;
 otherwise all are selected. Repeat --dependency (with or without --preset) to
@@ -171,10 +174,12 @@ try {
       recordFindings: selection.recordFindings,
       cleanupInputs: selection.cleanupInputs,
     });
+    const warnings = timestampWarnings(result.created_at, "created_at");
     if (selection.json) {
-      console.log(JSON.stringify({ valid: true, ...result }, null, 2));
+      console.log(JSON.stringify({ valid: true, ...result, ...(warnings.length ? { warnings } : {}) }, null, 2));
     } else {
       console.log(`ok - ${result.path}`);
+      for (const warning of warnings) console.log(`warning: ${warning.message}`);
       console.log(`findings: ${result.finding_count}`);
       if (result.record_findings) {
         const auditRunCount =

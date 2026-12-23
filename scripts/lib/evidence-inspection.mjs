@@ -1,6 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
+import { compareReports } from "./artifact-time.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
 import { validateCoverageUnitDependencies } from "./coverage-index.mjs";
 import { reportFindingIdentities, validateFindingBatch } from "./findings.mjs";
@@ -51,8 +52,12 @@ export async function readProjectReviewJobs(projectRoot, manifest, selectedScope
 }
 
 export async function selectProjectReviewJobs(projectRoot, manifest, selectedScopeId) {
+  return latestReviewJobs(await readProjectReviewJobs(projectRoot, manifest, selectedScopeId));
+}
+
+export function latestReviewJobs(jobs) {
   const jobsByGroup = new Map();
-  for (const record of await readProjectReviewJobs(projectRoot, manifest, selectedScopeId)) {
+  for (const record of jobs) {
     const group = `${record.mode}\0${record.perspective}`;
     const previous = jobsByGroup.get(group);
     if (!previous || latest(record, previous) === record) jobsByGroup.set(group, record);
@@ -90,6 +95,25 @@ async function regularFiles(directory, extension) {
     else if (entry.isFile() && entry.name.endsWith(extension)) files.push(target);
   }
   return files.sort();
+}
+
+export function selectLatestReports(records, bounded) {
+  const latestByAudit = new Map();
+  let latestReport = null;
+  for (const record of records) {
+    if (!latestReport || compareReports(record, latestReport) > 0) latestReport = record;
+    const key = `${record.envelope.stage}\0${record.envelope.audit}`;
+    const previous = latestByAudit.get(key);
+    if (!previous || compareReports(record, previous) > 0) latestByAudit.set(key, record);
+  }
+  const paths = new Set();
+  for (const record of latestByAudit.values()) {
+    if (!bounded || !["prose", "ai-cleanup", "current-scope-review"].includes(record.envelope.stage)) {
+      paths.add(record.path);
+    }
+  }
+  if (latestReport) paths.add(latestReport.path);
+  return { latestReport, auditCount: latestByAudit.size, paths };
 }
 
 export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, details = false } = {}) {
@@ -240,8 +264,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   }
 
   const reportFiles = await regularFiles(resolve(manifest.paths.reports), ".md");
-  const latestByAudit = new Map();
-  let latestReport = null;
+  const scopedReports = [];
   for (const file of reportFiles) {
     const relativePath = path.relative(projectRoot, file).replaceAll(path.sep, "/");
     if (relativePath === briefPath) continue;
@@ -253,25 +276,10 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     }
     const scope = envelope?.engine?.notes?.match(/(?:^|\s)scope_id=([^\s;]+)/)?.[1];
     if (scope !== selectedScopeId) continue;
-    const record = { path: relativePath, envelope };
-    if (!latestReport || record.envelope.created_at > latestReport.envelope.created_at ||
-        (record.envelope.created_at === latestReport.envelope.created_at && relativePath > latestReport.path)) {
-      latestReport = record;
-    }
-    const key = `${envelope.stage}\0${envelope.audit}`;
-    const previous = latestByAudit.get(key);
-    if (!previous || envelope.created_at > previous.envelope.created_at ||
-        (envelope.created_at === previous.envelope.created_at && relativePath > previous.path)) {
-      latestByAudit.set(key, record);
-    }
+    scopedReports.push({ path: relativePath, envelope });
   }
-  for (const record of latestByAudit.values()) {
-    const stage = record.envelope.stage;
-    if (manifest.evidence_retention?.mode !== "bounded" || !["prose", "ai-cleanup", "current-scope-review"].includes(stage)) {
-      linkedReports.add(record.path);
-    }
-  }
-  if (latestReport) linkedReports.add(latestReport.path);
+  const latest = selectLatestReports(scopedReports, manifest.evidence_retention?.mode === "bounded");
+  for (const reportPath of latest.paths) linkedReports.add(reportPath);
   for (const relativePath of [...linkedReports].sort()) {
     if (typeof relativePath === "string") await readReport(relativePath, true);
   }
@@ -318,8 +326,8 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     valid: checks.every((result) => result.valid),
     scope_id: selectedScopeId,
     selection: {
-      latest_report: latestReport?.path ?? null,
-      latest_reports_by_stage_and_audit: latestByAudit.size,
+      latest_report: latest.latestReport?.path ?? null,
+      latest_reports_by_stage_and_audit: latest.auditCount,
       review_jobs: selectedJobs.length,
       linked_reports: linkedReports.size,
     },

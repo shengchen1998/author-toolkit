@@ -1,11 +1,12 @@
 import { readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { compareArtifactFiles, filenameTime } from "./artifact-time.mjs";
 import { writeJsonAtomic } from "./atomic-json.mjs";
-import { inspectProjectEvidence, readProjectReviewJobs, selectProjectReviewJobs } from "./evidence-inspection.mjs";
+import { inspectProjectEvidence, latestReviewJobs, readProjectReviewJobs, selectLatestReports } from "./evidence-inspection.mjs";
 import { reportFindingIdentities } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
-import { PENDING_ARTIFACT_INDEX, refreshPendingForEvidence } from "./pending-artifacts.mjs";
+import { pendingArtifactPaths, refreshPendingForEvidence } from "./pending-artifacts.mjs";
 import { inspectProjectManifest } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { syncTrackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
@@ -88,18 +89,6 @@ function collectReportReferences(value, projectRoot, protectedPaths) {
   }
 }
 
-function latestJobPaths(jobs) {
-  const selected = new Map();
-  for (const job of jobs) {
-    const key = `${job.mode}\0${job.perspective}`;
-    const previous = selected.get(key);
-    if (!previous || (job.updated_at ?? job.created_at ?? job.path) > (previous.updated_at ?? previous.created_at ?? previous.path)) {
-      selected.set(key, job);
-    }
-  }
-  return [...selected.values()];
-}
-
 function trackerReportPaths(tracker, projectRoot, protectedPaths) {
   const lines = tracker.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === "## Findings");
@@ -116,23 +105,27 @@ function trackerReportPaths(tracker, projectRoot, protectedPaths) {
   }
 }
 
+function sessionOperationOf(text, relative) {
+  const match = text.match(/^- Operation:\s*`([a-z-]+)`\s*$/mi) ??
+    relative.match(/revise-(?:draft|fiction|increment|request)[-_]([a-z-]+?)(?:-r\d+)?\.md$/i);
+  if (match) return match[1];
+  const generated = path.basename(relative).match(/^\d{4}-\d{2}-\d{2}T\d{6}Z(?:-\d+)?_([a-z-]+)\.md$/);
+  if (generated && OPERATIONS.has(generated[1]) && text.match(/^- Operation:\s*([a-z-]+)\s*$/mi)?.[1] === generated[1]) return generated[1];
+  return null;
+}
+
 async function plan(projectRoot, state, operation) {
   const { manifest, tracker, reports } = state;
   const scopeId = manifest.current_scope?.scope_id;
   const protectedPaths = new Set([manifest.paths.audit_tracker]);
-  const pendingPaths = new Set();
   const blocked = [];
   const keep = (value) => {
     const safe = portable(projectRoot, value);
     if (safe) protectedPaths.add(safe);
   };
   trackerReportPaths(tracker, projectRoot, protectedPaths);
-  if (manifest.pending_action) {
-    for (const artifact of manifest.pending_action.artifacts ?? []) pendingPaths.add(artifact);
-    if (manifest.pending_action.artifact_index) {
-      const pending = JSON.parse(await readFile(path.join(projectRoot, PENDING_ARTIFACT_INDEX), "utf8"));
-      for (const artifact of pending.artifacts ?? []) pendingPaths.add(artifact);
-    }
+  for (const artifact of await pendingArtifactPaths(projectRoot, manifest.pending_action)) {
+    keep(path.posix.normalize(artifact));
   }
   const indexPath = path.join(projectRoot, manifest.paths.reports, "coverage-index.json");
   let index = null;
@@ -153,7 +146,7 @@ async function plan(projectRoot, state, operation) {
     if (error.code !== "ENOENT") blocked.push(`coverage index is unavailable or invalid: ${error.message}`);
   }
   const jobs = await readProjectReviewJobs(projectRoot, manifest, scopeId);
-  const selectedJobs = latestJobPaths(jobs);
+  const selectedJobs = latestReviewJobs(jobs);
   for (const job of selectedJobs) {
     keep(job.path);
     keep(job.reviewer_state_path);
@@ -169,20 +162,8 @@ async function plan(projectRoot, state, operation) {
   if (scopeId) {
     const scopedReports = reports.filter((report) =>
       report.envelope.engine?.notes?.match(/(?:^|\s)scope_id=([^\s;]+)/)?.[1] === scopeId);
-    const latestByAudit = new Map();
-    for (const report of scopedReports) {
-      const key = `${report.envelope.stage}\0${report.envelope.audit}`;
-      const previous = latestByAudit.get(key);
-      if (!previous || report.envelope.created_at > previous.envelope.created_at ||
-          (report.envelope.created_at === previous.envelope.created_at && report.path > previous.path)) {
-        latestByAudit.set(key, report);
-      }
-    }
-    if (manifest.evidence_retention?.mode !== "bounded") {
-      for (const report of latestByAudit.values()) keep(report.path);
-    }
-    if (scopedReports.length) keep(scopedReports.reduce((latest, report) =>
-      report.envelope.created_at > latest.envelope.created_at ? report : latest).path);
+    const latest = selectLatestReports(scopedReports, manifest.evidence_retention?.mode === "bounded");
+    for (const report of latest.paths) keep(report);
   }
   for (const report of reports) {
     for (const finding of report.envelope.findings ?? []) {
@@ -198,13 +179,16 @@ async function plan(projectRoot, state, operation) {
     const relative = path.relative(projectRoot, file).replaceAll(path.sep, "/");
     if (!relative.endsWith(".md")) continue;
     const text = await readFile(file, "utf8");
-    const operationMatch = text.match(/^- Operation:\s*`([a-z-]+)`\s*$/mi) ?? relative.match(/revise-(?:draft|fiction|increment|request)[-_]([a-z-]+?)(?:-r\d+)?\.md$/i);
-    const sessionOperation = operationMatch?.[1]?.replaceAll("_", "-");
+    const sessionOperation = sessionOperationOf(text, relative);
     if (!sessionOperation || (operation && sessionOperation !== operation)) continue;
-    if (/unverified|interrupted|blocked|未完成|中断|待恢复/i.test(text) && sessionOperation === pendingOperation) continue;
-    if (incompleteJobs.some((job) => text.includes(job.job_id))) continue;
+    if ((/unverified|interrupted|blocked|未完成|中断|待恢复/i.test(text) && sessionOperation === pendingOperation) ||
+        incompleteJobs.some((job) => text.includes(job.job_id))) {
+      keep(relative);
+      continue;
+    }
     const previous = latestSessions.get(sessionOperation);
-    if (!previous || relative > previous.path) latestSessions.set(sessionOperation, { path: relative, text });
+    const session = { path: relative, text, time: filenameTime(relative) };
+    if (!previous || compareArtifactFiles(session, previous) > 0) latestSessions.set(sessionOperation, session);
   }
   for (const session of latestSessions.values()) {
     protectedPaths.add(session.path);
@@ -247,7 +231,7 @@ async function plan(projectRoot, state, operation) {
       }
       if (relative.startsWith(manifest.paths.sessions) && relative.endsWith(".md")) {
         const sessionText = await readFile(file, "utf8");
-        const sessionOperation = (sessionText.match(/^- Operation:\s*`([a-z-]+)`\s*$/mi) ?? relative.match(/revise-(?:draft|fiction|increment|request)[-_]([a-z-]+?)(?:-r\d+)?\.md$/i))?.[1]?.replaceAll("_", "-");
+        const sessionOperation = sessionOperationOf(sessionText, relative);
         if (!sessionOperation || latestSessions.get(sessionOperation)?.path === relative) continue;
         if (operation && sessionOperation !== operation) continue;
       }
@@ -273,9 +257,7 @@ async function plan(projectRoot, state, operation) {
       collectReportReferences(job, projectRoot, protectedPaths);
     }
   }
-  const replaceablePending = manifest.pending_action?.status === "awaiting_author" && manifest.pending_action.operation === operation;
-  const deletable = [...new Set(candidates.filter((candidate) =>
-    !protectedPaths.has(candidate) && !(pendingPaths.has(candidate) && !replaceablePending)))];
+  const deletable = [...new Set(candidates.filter((candidate) => !protectedPaths.has(candidate)))];
   if (blocked.length) return {
     mode: manifest.evidence_retention?.mode ?? "preserved",
     operation: operation ?? null,

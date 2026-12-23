@@ -1,6 +1,6 @@
 # Session Note: <operation>
 
-Write the note at `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md`, using the current UTC time and the controlled operation identifier. Keep the field labels exact and in English in every project language; write their values in the project's language. Use `none` when a category has no entries.
+Use the `session_note.path` returned by `set-pending`: `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` in current UTC with the controlled operation identifier (same-second notes can add `-002`, `-003`, … after `Z`). Keep the field labels exact and in English in every project language; write their values in the project's language. Use `none` when a category has no entries.
 
 - Operation: <operation>
 - Active plan: <project-relative-path-or-none>
