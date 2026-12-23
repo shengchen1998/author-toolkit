@@ -19,7 +19,7 @@ For each diagnostic callee, supply the operation identifier, destination report 
 | `diagnostics` | `fiction-workshop` Developmental Editor, scene and chapter scope only |
 | `characters` | Character Consultant and Continuity Tracker; `character-archetypes` when requested or when profiles already exist |
 | `revision-plan` | Draft batches for confirmed requests and all relevant current `open` findings using the shared plan template |
-| `chapter-revision` | `fiction-workshop`, scoped to the approved plan |
+| `chapter-revision` | `fiction-workshop`, scoped to the current revision plan |
 | `prose` | `prose-mechanics`, audits 1-18 in upstream order |
 | `ai-cleanup` | Follow `<setup-skill-root>/assets/references/avoid-ai-writing-adapter.md` |
 | `current-scope-review` | `author-review` with `review_mode=current-scope` |
@@ -205,11 +205,11 @@ For diagnosis-only entry, apply [Direct entry and skips](#direct-entry-and-skips
 
 Otherwise, use `../../revise-fiction/assets/revision-plan-template.md` at `.author-toolkit/revision-plan/<plan-id>.md`. Link each included ID to a proposed action, path, input version, order, scope, baseline impact and batch, noting cross-item dependencies so `chapter-revision` can review concrete rewrites one item at a time and split or partially accept a batch cleanly. Keep deferred and dismissed decisions visible.
 
-**Gate:** Map every included ID to a batch or an explicit author deferral. Inclusion and plan approval leave undecided findings `open` without `decide`. For plan-only work deliver the draft with alternatives and end. For revision, ask only for necessary creative choices, conflicts or scope changes and obtain explicit approval of the plan and file scope before `chapter-revision`. Reuse current authorization; proceed immediately to concrete candidates. Plan approval does not supply the separate `edit` approval required for a manuscript or Story Bible write, and leaves individual concrete rewrites open to per-item acceptance, rewrite with feedback, rejection, deferral, or batch splitting during `chapter-revision`.
+**Gate:** Map every included ID to a batch or an explicit author deferral. For plan-only work deliver the draft with alternatives and end. For revision, automatically adopt the verified plan and in-scope files per [Findings and planning](../../revise-fiction/references/state-and-findings.md#findings-and-planning), including on resume. Record `--operation chapter-revision --status in_progress` and proceed directly to the first ready candidate in the same turn.
 
 ## 6. Chapter revision
 
-**Inputs:** Approved plan, draft-baseline, manuscript, and tracker.
+**Inputs:** Current revision plan, draft-baseline, manuscript, and tracker.
 
 Bring each planned `open` finding to the author with its concrete manuscript candidate, including single-item batches. Apply the three-way choices below. Rejecting wording alone leaves the finding undecided. Keep the finding `open` after candidate acceptance until the accepted fix is applied and verified by current evidence.
 
@@ -235,7 +235,7 @@ Bring each planned `open` finding to the author with its concrete manuscript can
 
 ## 9. Current-scope review
 
-**Inputs:** Confirmed scope, current manuscript, relevant baselines, approved plan when used, target reader when known, and review checklists.
+**Inputs:** Confirmed scope, current manuscript, relevant baselines, current revision plan when used, target reader when known, and review checklists.
 
 **Work:** Run `author-review` with `review_mode=current-scope`: independent intent, standards and sequential fresh-reader perspectives on one `scope_id`. Use resumable separate-session handoffs without subagents. For each chunk and synthesis, apply [Review brief and decision reuse](../../revise-fiction/references/state-and-findings.md#review-brief-and-decision-reuse) to independent drafts before publishing and ingesting findings. `revise-request` may instead supply its author-confirmed `review_mode=request` and declared request-review units; that mode does not satisfy the full-target current-scope review requirement for current-draft revision convergence.
 
@@ -243,7 +243,7 @@ Bring each planned `open` finding to the author with its concrete manuscript can
 
 ## Direct entry and skips
 
-The author may request diagnosis-only work, direct `prose` or `ai-cleanup`, or a limited review. These entries require current intake evidence, a confirmed scope, and language metadata; chapter revision still requires an approved plan and batch. Record skipped operations and gaps in the session and applicable tracker records. At the analysis-only boundary deliver the results and end without proposing edits, adding operations or asking what to run next. For a no-edit skip of `revision-plan` and `chapter-revision`, apply [5. Revision plan](#5-revision-plan). A direct entry or narrowed requested pass does not by itself establish current-draft revision convergence.
+The author may request diagnosis-only work, direct `prose` or `ai-cleanup`, or a limited review. These entries require current intake evidence, a confirmed scope, and language metadata; chapter revision requires a current revision plan and separate `edit` approval before each write. Record skipped operations and gaps in the session and applicable tracker records. At the analysis-only boundary deliver the results and end without proposing edits, adding operations or asking what to run next. For a no-edit skip of `revision-plan` and `chapter-revision`, apply [5. Revision plan](#5-revision-plan). A direct entry or narrowed requested pass does not by itself establish current-draft revision convergence.
 
 Before prose over text with approved but unexecuted changes, explain the rework risk. If the author continues, record a `prose-risk` approval for that exact scope. Unknown future structure and issues outside the target scope do not block prose.
 

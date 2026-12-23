@@ -8,7 +8,7 @@
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "a112ee5cb69ccf3e86b0f147668282eef20e4732a13080c73206f825e832da06"
+      "sha256": "d626ddd2ec7124477c13cac24f65e20551fa0342246ebf100c9b858413675322"
     },
     {
       "path": "assets/START_HERE.md",
@@ -92,7 +92,7 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "537bed7b3c9aefe8c9068b83777dc31b2dffcd05c0dcf67d61018fe709f3ac2b"
+      "sha256": "265129dfd734823a1c4314642c84cf449038896f6c34e1c50fb3dafe7254189b"
     },
     {
       "path": "assets/references/workflow-reporting.md",
@@ -100,7 +100,7 @@
     },
     {
       "path": "assets/setup/existing-project.md",
-      "sha256": "e20b0e10091d1a986fde5983147d16fd609be0bb1b4ca05d310a2d2f356baded"
+      "sha256": "698b34dfaa902aa77dfb30651ade83101afc2161592f1ee0099abe23c2bed1ef"
     },
     {
       "path": "assets/setup/new-project.md",

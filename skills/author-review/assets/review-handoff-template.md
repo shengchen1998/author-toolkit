@@ -23,7 +23,7 @@ Use the installed review-job and reader-state artifact contracts. This handoff r
 
 List only the inputs assigned to this perspective in `author-review/SKILL.md`.
 
-- Intent: manuscript paths, Story Bible path (required for `final`, otherwise as applicable), current `draft-baseline.md` path when supplied, and `skills/author-review/references/checklists.md`. Supply the applicable approved revision plan path or just the reason for omitting it (verified no-edit skip or expressly limited review without a plan).
+- Intent: manuscript paths, Story Bible path (required for `final`, otherwise as applicable), current `draft-baseline.md` path when supplied, and `skills/author-review/references/checklists.md`. Supply the applicable current revision plan path or just the reason for omitting it (verified no-edit skip or expressly limited review without a plan).
 - Standards: manuscript paths and `skills/author-review/references/checklists.md`, plus `skills/author-review/references/chinese-writing-standards.md` for Chinese work; no baselines, plans, or prior reports.
 - Fresh: the next actual manuscript unit in reading order, target reader description, this reviewer's own reader-state path after the first unit, and `skills/author-review/references/checklists.md` only; no baselines, plans, prior reports, other reader-state, or author explanations.
 

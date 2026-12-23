@@ -58,7 +58,7 @@ node <setup-skill-root>/scripts/writes.mjs record-approval --manifest <project-r
 
 Format `Paths` as comma-separated code spans with commas outside the spans, escape a literal `|` as `\|`, and use one more backtick than the path's longest backtick run as the code-span delimiter. When a path starts or ends with a backtick, pad both inner edges of the code span with one space.
 
-Analysis and plan drafts create no approvals. Creation acceptance records manuscript and resulting-scope approvals separately. Restores require a separate approval ID.
+Analysis, plan drafts and automatic adoption of a revision plan create no approvals. Creation acceptance records manuscript and resulting-scope approvals separately. Restores require a separate approval ID.
 
 An edit approval remains `approved` after its batch runs. Its post-write execution receipt proves completion; do not invent an `executed` approval status or treat a backup as execution evidence. A completed restoration record is the execution receipt for a restore approval.
 

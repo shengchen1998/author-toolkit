@@ -10,7 +10,7 @@ For `final` mode, evaluate every applicable item against the complete book. For 
 
 Before dispatch, resume or collection, verify which case applies to this review:
 
-- An approved revision plan applies to the requested pass. Supply it for the applicable checks.
+- A current revision plan applies to the requested pass. Supply it for the applicable checks.
 - The active strategy recorded a no-edit skip for `revision-plan` and `chapter-revision`. Verify current evidence for every path, subcheck and synthesis required for that skip, with no relevant `open` finding in the planning inputs and no outstanding edit.
 - The author expressly limited the review to checks that do not require a plan. Report only that coverage.
 
@@ -18,7 +18,7 @@ In the latter two cases, pass only the reason for omitting the plan. A missing r
 
 ## Intent and consistency
 
-Inputs: manuscript, Story Bible (required for `final`, when applicable otherwise), current `draft-baseline.md` as manuscript evidence when supplied, and the applicable approved revision plan or the caller's reason for omitting it.
+Inputs: manuscript, Story Bible (required for `final`, when applicable otherwise), current `draft-baseline.md` as manuscript evidence when supplied, and the applicable current revision plan or the caller's reason for omitting it.
 
 For a verified no-edit skip or expressly limited review without a plan, mark only plan-dependent checks `skipped` for that reason in `Review coverage`. Apply every other check supported by the review mode and permitted inputs. Disclose missing required evidence as a gap.
 
@@ -30,8 +30,8 @@ For a verified no-edit skip or expressly limited review without a plan, mark onl
 
 ### Plot and structure
 
-- Do major turns, the ending, subplots, and chapter order match the approved Story Bible and plan where applicable? Treat `draft-baseline.md` as a description of the text; check discrepancies against the manuscript.
-- Does each planned structural finding have its approved resolution in the manuscript?
+- Do major turns, the ending, subplots, and chapter order match the approved Story Bible and recorded author decisions where applicable? Treat `draft-baseline.md` as a description of the text; check discrepancies against the manuscript.
+- Does the manuscript reflect each structural resolution accepted for this pass?
 - Are causes, stakes, setups, and payoffs consistent with the Story Bible?
 - Has an edit introduced a structural gap, contradicted the Story Bible or created a new inconsistency elsewhere?
 
@@ -45,7 +45,7 @@ For a verified no-edit skip or expressly limited review without a plan, mark onl
 ### Revision plan coverage
 
 - Is every accepted finding ID mapped to a completed, deferred, or dismissed result as the plan records?
-- Are there manuscript changes that contradict the approved plan without a recorded author decision?
+- Do manuscript changes contradict any recorded author decisions in the plan? Treat undecided proposals as context only.
 
 ## Writing standards
 

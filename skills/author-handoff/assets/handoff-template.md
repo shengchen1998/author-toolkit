@@ -64,7 +64,7 @@ All paths after the original root are relative to the receiving project root. Ma
 
 ## Next action
 
-Legacy `draft-baseline` confirmation or publication approval prompts, routine finding queues and next-operation menus are history only. Retain open finding IDs and genuine decisions. List questions only for required author input. For pending baseline work in `revise-draft`, point to source review and automatic saving. Respect explicit pauses and scope limits. Preserve unverified approvals and prioritize recovery of interrupted approved writes.
+Legacy `draft-baseline` confirmation or publication approval prompts, routine finding queues and next-operation menus are history only. Treat legacy `revision-plan` prompts for plan, batch or file approval the same way. Retain open finding IDs and genuine decisions. List questions only for required author input. For pending baseline work in `revise-draft`, point to source review and automatic saving. Respect explicit pauses and scope limits. Preserve unverified approvals and prioritize recovery of interrupted approved writes.
 
 - Exact action and operation, or completion / pause reason:
 - Recommended skill, advisory only, if applicable:

@@ -23,10 +23,10 @@ flowchart TD
     GATES -->|实际阻塞| BLOCK["blocked<br/>说明原因，停止依赖工作"]
   end
 
-  subgraph RULES["四个修订策略的修改路径｜计划草案自动生成，具体修改由作者决定；无修改跳过须证据齐全、无相关 open 项和待处理修改，并记录理由"]
+  subgraph RULES["四个修订策略的修改路径｜自动采用修订计划，具体修改由作者决定；无修改跳过须证据齐全、无相关 open 项和待处理修改，并记录理由"]
     direction LR
     CHECK["当前证据支持的相关<br/>open 发现项与已有决定"] --> DRAFT["自动纳入 revision-plan<br/>保留 ID，不代替作者接受"]
-    DRAFT --> PLAN["按需确认创作取舍<br/>取得所需计划及文件范围批准"]
+    DRAFT --> PLAN["授权范围内自动选择文件、安排批次<br/>直接准备首条候选"]
     PLAN --> FIT["上下文适配检查"]
     FIT --> SELECT["逐项审阅正文修改候选<br/>允许反馈、拆分、部分接受"]
     SELECT --> MERGE["合并复读选中内容"]
@@ -127,9 +127,9 @@ flowchart TD
 
   class START,RF0,RD0,RI0,RR0,WF0 startEnd;
   class ROUTE,READ,ENTRY,ROUTEBACK,STATE,GATES,ENDPOINT,BLOCK,RDSTOP,RFV,RIV,RRV,WFV,RDC,RIC,RRDONE,WFR,WF8 control;
-  class RUN,WORK,RECORD,DRAFT,FIT,MERGE,WRITE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
+  class RUN,WORK,RECORD,DRAFT,PLAN,FIT,MERGE,WRITE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
   class CHECK,RD9,RF9,RI9,RR7,RR8,WF3 evidence;
-  class WAIT,PLAN,SELECT,EDIT,SCOPE,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;
+  class WAIT,SELECT,EDIT,SCOPE,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;
 
   style COMMON fill:#FAFAFA,stroke:#78909C,stroke-width:1.5px
   style RULES fill:#FAFAFA,stroke:#78909C,stroke-width:1.5px

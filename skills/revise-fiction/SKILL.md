@@ -36,7 +36,7 @@ For each diagnostic callee, supply the operation identifier, destination report 
 | `structure` | `story-structure`, Audit mode over the full selected scope |
 | `characters` | `character-archetypes` plus `fiction-workshop` Character Consultant and Continuity Tracker |
 | `revision-plan` | Draft proposed batches for current open findings and accepted work using the shared plan template |
-| `chapter-revision` | `fiction-workshop`, scoped to the approved plan |
+| `chapter-revision` | `fiction-workshop`, scoped to the current revision plan |
 | `prose` | `prose-mechanics`, audits 1-18 in their upstream order; AI-Isms stays in the next operation |
 | `ai-cleanup` | Follow `<setup-skill-root>/assets/references/avoid-ai-writing-adapter.md` |
 | `final-review` | `author-review` with `review_mode=final` |
@@ -49,7 +49,7 @@ For manuscript changes, first obtain a diagnosis without editing. Read `<setup-s
 
 A restore requires separate explicit approval naming the backup ID and files. Run `author-project` with `record-restore`, which preserves the current text in a safety backup before restoring. Never treat an earlier edit approval as restore approval.
 
-Story Bible changes require author confirmation and remain consistent with the approved plan. Their writes use a separate `edit` approval with operation `story-bible`; plan or Story Bible decisions do not authorize the write. `author-project` handles state and backups only; it never supplies creative content.
+Story Bible changes require author confirmation and remain consistent with the current revision plan. Their writes use a separate `edit` approval with operation `story-bible`; plan or Story Bible decisions do not authorize the write. `author-project` handles state and backups only; it never supplies creative content.
 
 ## Reports and shared state
 

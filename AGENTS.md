@@ -39,7 +39,7 @@ After changing `scripts/` or any hashed asset under `skills/setup-author-toolkit
 
 ### Implementation and host independence
 
-Before changing author gates, planning or recovery, read the [Author decision loop](skills/revise-fiction/references/state-and-findings.md#author-decision-loop). The author owns creative intent and changes to it. Within the authorized scope, the agent automatically analyzes, verifies, rebuilds derived artifacts and drafts plans. Record progress and continue in the same turn, including after a decision. Ask only for creative choices, concrete edit candidates, scope changes or required authorization.
+Before changing author gates, planning or recovery, read the [Author decision loop](skills/revise-fiction/references/state-and-findings.md#author-decision-loop). The author owns creative intent and changes to it. Within the authorized scope, the agent automatically analyzes, verifies, rebuilds derived artifacts and drafts plans. Within authorized revision, adopt the verified `revision-plan` and proceed directly to concrete candidates. Record progress and continue in the same turn, including after a decision. Ask only for creative choices, concrete edit candidates, scope changes or required authorization.
 
 Give each capability one authoritative implementation. Semantic skills elicit and record author choices and own editorial judgment, manuscript reading and synthesis, and operation sequencing; installed CLIs own deterministic validation and shared-state transactions. When a CLI implements an operation, remove the equivalent model-executed procedure and its skill-operation entry; do not maintain a manual alternative. Skills compose CLIs rather than reimplementing them.
 

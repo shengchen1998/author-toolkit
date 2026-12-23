@@ -161,7 +161,7 @@ test("planning carries current open findings across revision strategies without 
     readFile(path.join(root, "references", "context-fit.md"), "utf8"),
   ]);
   assert.match(terms, /^\| `author decision loop` \| .*plan drafts automatically.*same turn after an explicit decision/m);
-  assert.match(terms, /^\| `revision-plan` \| .*every relevant in-scope `open` finding supported by current evidence.*`structure`.*`diagnostics`.*`characters`.*neither author acceptance nor `edit` approval/m);
+  assert.match(terms, /^\| `revision-plan` \| .*every relevant in-scope `open` finding supported by current evidence.*`structure`.*`diagnostics`.*`characters`.*automatically adopt the verified plan and files within authorized bounds.*neither author acceptance nor `edit` approval/m);
   assert.match(terms, /^\| `no-edit skip` \| .*current evidence.*no accepted finding or confirmed request requires an edit.*no relevant current in-scope `open` finding/m);
   assert.match(terms, /^\| Pending action `status` \| .*next authorized operation.*pause or end of authorized work.*no question.*`blocked`/m);
   assert.match(contextFit, /every revision strategy.*relevant in-scope `open` findings supported by current evidence.*recommendation as a proposal, not as author intent/);

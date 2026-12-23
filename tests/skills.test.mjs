@@ -1873,7 +1873,7 @@ test("full-book, incremental and request routes plan open issues without silentl
   assert.match(full, /Carry current `open` findings directly into `characters` and planning/);
   assert.match(full, /carry `open` findings into planning.*Story Bible changes through its confirmation and write gates/);
   assert.match(full, /complete required evidence and no eligible open finding or outstanding edit.*no-edit skip/);
-  assert.match(full, /Return a requested plan draft without an approval prompt.*explicit plan and file scope approval unless already current/);
+  assert.match(full, /For plan-only work deliver the draft and end.*automatically adopt the verified plan and in-scope files/);
   assert.match(full, /concrete manuscript candidate for each planned edit, including a single `open` finding/);
   assert.match(full, /no open structural findings.*unstable character fact.*block `prose` unless the author explicitly approves a `prose-override`/);
   for (const entry of [increment, request]) {
@@ -1883,7 +1883,8 @@ test("full-book, incremental and request routes plan open issues without silentl
     assert.match(planning, /Automatically draft .*all relevant current in-scope `open` findings/);
     for (const stage of ["structure", "diagnostics", "characters"]) assert.ok(planning.includes(`\`${stage}\``));
     assert.match(planning, /Preserve IDs and decisions.*never implies acceptance or triggers `decide`/);
-    assert.match(entry, /explicit plan and file authorization before candidate review/);
+    assert.match(entry, /`chapter-revision` \| Automatically adopt the verified plan within the (authorized work set|confirmed request).*directly to candidate review.*#findings-and-planning.*apply only approved/);
+    assert.doesNotMatch(entry, /explicit plan and file authorization before candidate review/);
     assert.match(entry, /no-edit skip.*only with current evidence, no relevant current `open` finding.*no required edit/);
   }
   assert.match(request, /automatically draft the request plan.*explicit confirmation of the request plan and review boundary before committing to revision/);
@@ -1900,15 +1901,20 @@ test("revision plans separate decisions from exact write approvals", async () =>
   ]);
   assert.match(state, /Only `edit` and `restore` approvals authorize writes/);
   assert.match(state, /actual operation, exact paths, actions, and input versions/);
-  assert.match(template, /\| Batch \| Operation \| Files \| Intended changes \| Plan approval ID \| Edit approval ID \| Backup ID \|/);
+  assert.equal(template.match(/\| Batch \| Operation \| Files \| Intended changes \| Edit approval ID \| Backup ID \|/g)?.length, 2);
+  assert.doesNotMatch(template, /Plan approval ID|Author approval ID|Plan changes after approval/);
+  assert.match(template, /`proposed`.*directly to `in_progress` for candidate review.*`approved` for exact `edit` approval/);
   assert.match(template, /## Story Bible batches/);
   assert.match(template, /automatic `draft-baseline` refreshes as dependencies outside these write batches/);
   assert.match(state, /Automatic `draft-baseline` updates create no approval rows/);
   assert.match(state, /Every report, coverage unit, synthesis, plan and review depending on the previous version/);
   assert.match(template, /never the plan's `revision-plan` operation or `plan` approval type/);
   for (const text of [fictionGates, draftGates]) {
-    assert.match(text, /Plan approval does not supply the separate `edit` approval/);
+    assert.match(text, /#findings-and-planning.*--operation chapter-revision --status in_progress.*first ready candidate in the same turn/);
+    assert.match(text, /Inputs:\*\* Current revision plan/);
+    assert.doesNotMatch(text, /approved (revision )?plan|explicit (approval of the )?plan and file scope/i);
   }
+  assert.match(operations, /automatic adoption of a revision plan create no approvals/);
   assert.match(operations, /an `edit` approval ID for the write's actual operation/);
 });
 
@@ -2108,6 +2114,7 @@ test("routing and both handoff directions recheck legacy waits while honoring re
   assert.match(ask, /Omit the request/);
   for (const text of [ask, shared, template]) {
     assert.match(text, /legacy `draft-baseline` confirmation or publication approval prompts, routine finding queues and next-operation menus.*history only/i);
+    assert.match(text, /legacy `revision-plan` prompts for plan, batch or file approval/);
     assert.match(text, /first unfinished/i);
     assert.match(text, /`revise-draft`.*source review and automatic saving/);
     assert.match(text, /explicit pauses and scope limits/i);
@@ -2183,6 +2190,11 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   const checks = await readFile(path.join(root, "skills/author-review/references/checklists.md"), "utf8");
   const intentInputs = checks.split("### Intent input checks (caller only)\n")[1]?.split("\n## ")[0];
   assert.match(intentInputs, /Before dispatch, resume or collection/);
+  for (const text of [intentInputs, review, checks, handoff]) {
+    assert.match(text, /current revision plan/);
+    assert.doesNotMatch(text, /approved (revision )?plan/i);
+  }
+  assert.match(checks, /recorded author decisions in the plan.*undecided proposals as context only/);
   assert.match(intentInputs, /no-edit skip.*current evidence for every path, subcheck and synthesis.*no relevant `open` finding.*no outstanding edit/);
   assert.match(intentInputs, /expressly limited the review to checks that do not require a plan/);
   assert.match(intentInputs, /missing required plan blocks.*Never create a plan or seek approval solely to run a review/);
@@ -2875,7 +2887,9 @@ test("revise-draft resumes diagnostic queues at the next operation and plans und
   assert.match(loop, /match tracker IDs to current reports or reusable coverage/);
   assert.match(loop, /every revision strategy, automatically include all relevant current in-scope `open` findings/);
   assert.match(loop, /open finding, missing required evidence or outstanding edit precludes a no-edit skip/);
-  assert.match(loop, /Neither inclusion nor plan approval accepts findings or authorizes edits/);
+  assert.match(loop, /Automatically adopt the verified revision plan.*batch order and file selection within the confirmed scope and authorized work/);
+  assert.match(loop, /`Work performed` without requesting plan or file approval or creating a `plan` approval row/);
+  assert.match(loop, /Adoption neither accepts findings nor authorizes edits.*`open` findings unchanged without `decide`/);
   assert.match(characters, /register coverage, refresh the review brief and verify with `check\.mjs --full` in order/);
   assert.match(characters, /Keep new findings `open`.*--operation revision-plan --status in_progress --session-note-stdin --digest.*when planning is in scope/);
 
@@ -2890,9 +2904,12 @@ test("revise-draft resumes diagnostic queues at the next operation and plans und
   assert.match(plan, /Map every included ID to a batch or an explicit author deferral/);
   assert.match(template, /every revision strategy.*every relevant current in-scope `open` finding.*`Author decision`, enter `—` until the author explicitly decides/);
   assert.match(plan, /plan-only work deliver the draft with alternatives and end/);
-  assert.match(plan, /explicit approval of the plan and file scope before `chapter-revision`.*Reuse current authorization/);
-  assert.match(plan, /plan approval leave undecided findings `open` without `decide`/);
-  assert.match(plan, /Plan approval does not supply the separate `edit` approval/);
+  assert.match(draft, /legacy wait for plan or file approval.*#5-revision-plan/);
+  assert.match(loop, /new or resumed `revision-plan` work.*#revision-plan-transition/);
+  const transition = state.split("## Revision plan transition\n")[1]?.split("\n## ")[0];
+  assert.match(transition, /legacy `revision-plan` wait.*as history.*explicit limits, pauses and decisions.*reuse a current plan or rebuild affected batches automatically.*first unfinished authorized item/);
+  assert.match(transition, /set-pending --operation chapter-revision --status in_progress --session-note-stdin --digest.*first ready.*concrete edit proposal.*same turn/);
+  assert.match(transition, /creative conflict or scope change only when it blocks the next item/);
   assert.match(chapter, /each planned `open` finding.*concrete manuscript candidate, including single-item batches/);
   assert.match(chapter, /Rejecting wording alone leaves the finding undecided/);
   assert.match(chapter, /Keep the finding `open` after candidate acceptance until the accepted fix is applied and verified by current evidence/);
@@ -3140,7 +3157,7 @@ test("per-item concrete edit proposals enforce three-way choices, partial accept
   assert.match(concreteProposals, /Separate content selection from final exact edit approval:/);
   assert.match(concreteProposals, /combine only the accepted edits into the exact file candidate, complete the combined context-fit replacement read, and then request one explicit `edit` approval for the exact resulting operation, scope, paths, actions, and input versions/);
 
-  assert.match(authorApprovals, /per-item content selection chooses accepted candidates within a batch; neither authorizes a write/);
+  assert.match(authorApprovals, /Neither automatic plan adoption nor per-item content selection authorizes a write/);
   assert.match(authorApprovals, /combine only the accepted edits, complete the combined context-fit replacement read, and obtain a separate `edit` approval for its actual operation, exact paths, actions, and input versions/);
   assert.match(authorApprovals, /When partial acceptance, rejection, or batch splitting reduces or divides a planned batch, bind the `edit` approval only to the accepted sub-batch/);
 
@@ -3158,7 +3175,7 @@ test("per-item concrete edit proposals enforce three-way choices, partial accept
     assert.ok(aiCleanup, `${label}: 8. AI cleanup`);
 
     assert.match(plan, /cross-item dependencies so `chapter-revision` can review concrete rewrites one item at a time and split or partially accept a batch cleanly/, label);
-    assert.match(plan, /leaves individual concrete rewrites open to per-item acceptance, rewrite with feedback, rejection, deferral, or batch splitting during `chapter-revision`/, label);
+    assert.match(plan, /automatically adopt the verified plan and in-scope files.*first ready candidate in the same turn/, label);
 
     assert.match(chapter, /without dumping all rewrites at once, review one active edit item at a time, and present explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) rather than a binary all-or-nothing prompt unless the author explicitly requests batch handling/, label);
     assert.match(chapter, /Support partial acceptance, partial rejection, and batch splitting—recording rejected or deferred finding decisions or split sub-batches, surfacing dependency conflicts, and rewriting feedback items with a repeated context-fit check/, label);
@@ -3172,7 +3189,7 @@ test("per-item concrete edit proposals enforce three-way choices, partial accept
     assert.match(aiCleanup, /accepted rewrite(?:s)? (?:has|have) exact `edit` approval/, label);
   }
 
-  assert.match(planTemplate, /not as a single binary all-or-nothing edit approval/);
+  assert.match(planTemplate, /automatically adopt the verified batches within the authorized scope.*first ready candidate/);
   assert.match(planTemplate, /concrete edit proposals default to one active item at a time with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) unless the author explicitly requests batch handling/);
   assert.match(planTemplate, /split deferred items into explicit sub-batches \(for example `B1a` \/ `B1b`\).*surface dependency conflicts, and combine only the accepted edits for the combined context-fit replacement read/);
   assert.match(planTemplate, /batch splits or partial rejections\/deferrals during `chapter-revision`/);

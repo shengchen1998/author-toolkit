@@ -33,7 +33,7 @@ For each diagnostic callee, supply the operation identifier, destination report 
 | `diagnostics` | Diagnose every work-set chapter and its transitions and dependencies; compose current local coverage for the full target scope |
 | `characters` | Recheck affected current arcs, continuity, knowledge states, timeline, and world facts on work-set paths; compose character coverage for the full target scope |
 | `revision-plan` | Automatically draft work-set batches from accepted findings and all relevant current in-scope `open` findings, including `diagnostics`, `characters` and applicable `structure`. Preserve IDs and decisions. Inclusion never implies acceptance or triggers `decide` |
-| `chapter-revision` | Require explicit plan and file authorization before candidate review; apply only approved work-set edits with current hashes and backups |
+| `chapter-revision` | Automatically adopt the verified plan within the authorized work set and proceed directly to candidate review per [Findings and planning](../revise-fiction/references/state-and-findings.md#findings-and-planning); apply only approved work-set edits with current hashes and backups |
 | `prose` | Run requested audits on work-set text; compose matching full local coverage units and a new full-target synthesis |
 | `ai-cleanup` | Run requested detection or approved rewrites on work-set text; compose language coverage and operation coverage for the full target scope |
 | `current-scope-review` | Run `author-review` with `review_mode=current-scope` over the full confirmed target scope and all three perspectives |

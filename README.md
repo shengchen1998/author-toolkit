@@ -418,12 +418,14 @@ A quick run looks like this:
 All four revision strategies automatically include every relevant in-scope `open`
 finding supported by current evidence in `revision-plan`, including findings from
 `structure`, `diagnostics` and `characters` as applicable. The agent keeps finding
-IDs and previous decisions. Neither inclusion nor plan approval counts as accepting
-a finding or authorizing a write. Drafting the plan needs no approval. When committing to a creative direction,
-batches or file scope requires your approval, the agent asks for that commitment
-before proceeding. You still review the candidate text and separately approve
-the exact write. Rejecting one wording leaves the underlying issue open unless
-you decide otherwise.
+IDs and previous decisions. Within the confirmed scope and authorized work,
+the agent chooses the files and batch order and adopts the plan automatically.
+It shows the first ready candidate in the same turn, even when resuming an old
+plan approval prompt. If you asked only for a plan, it delivers the plan and stops.
+
+You decide creative conflicts and scope changes when needed, review the candidate
+text and separately approve the exact write. Planning leaves undecided findings
+open. Rejecting one wording leaves the underlying issue open unless you decide otherwise.
 
 ### `write-fiction`: incremental creation
 
@@ -506,9 +508,8 @@ The mirrored nine operations are:
    The agent summarizes the findings, leaves new `DIAG` findings `open` by
    default and proceeds directly to `characters` in a regular revision.
 4. `characters`: Review current character arcs and continuity in the target scope.
-5. `revision-plan`: Draft batches from both audits and previous decisions. Flag
-   incompatible alternatives for your judgment and obtain any required plan and
-   file scope approval before committing to edits.
+5. `revision-plan`: Automatically organize both audits and previous decisions
+   into batches and proceed directly to candidate review within the agreed scope.
 6. `chapter-revision`: By default, decide on each proposed manuscript edit once
    you see the candidate text. The agent requests separate `edit` approval for
    your selections and backs up the files before writing.

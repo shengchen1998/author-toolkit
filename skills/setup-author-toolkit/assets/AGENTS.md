@@ -12,7 +12,7 @@ Stop shared work: missing `.author-toolkit/project.json` (show `setup-author-too
 
 ## Run creation or revision from shared state
 
-Follow the active strategy's startup check, bounded reading routes, and stable operation gates. Apply `<setup-skill-root>/../revise-fiction/references/state-and-findings.md#author-decision-loop` on entry and resume. Recheck inputs and legacy waits; resume the first unfinished authorized step. Automate analysis, verification, derived artifacts and plan drafts. Advance in the same turn after brief updates or decisions. Honor pauses and limits; end analysis-only work with results.
+Follow the active strategy's startup check, bounded reading routes, and stable operation gates. Apply `<setup-skill-root>/../revise-fiction/references/state-and-findings.md#author-decision-loop` on entry and resume. Recheck legacy waits. Resume authorized work in the same turn. In revision, automatically adopt the verified `revision-plan` and present the first ready candidate. Honor pauses and limits; end analysis-only work with results.
 
 ## Keep author decisions explicit
 
