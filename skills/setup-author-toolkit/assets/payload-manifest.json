@@ -184,7 +184,7 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "21e5ad5eec5a9156bd3b94d59f20289c5db46bd1f92ce92151d391b84fbcbfc0"
+      "sha256": "84e66f647ef311ec059a8042b29806a8c7d43409ee4445c68deaa198b37dfbbb"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
@@ -376,7 +376,7 @@
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "6bf1a430b87be237f03aee7b954504df50d46e669a40d1c487bb5e4283ea70f8"
+      "sha256": "ac1331dbd9111d04e76ab1a5dcd2d89112c40dbc38f66e60e477dbd9bca81de9"
     },
     {
       "path": "scripts/project-digest.mjs",

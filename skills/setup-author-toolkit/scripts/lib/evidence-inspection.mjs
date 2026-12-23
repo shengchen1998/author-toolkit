@@ -116,6 +116,50 @@ export function selectLatestReports(records, bounded) {
   return { latestReport, auditCount: latestByAudit.size, paths };
 }
 
+function reportScopeId(envelope) {
+  return envelope?.engine?.notes?.match(/(?:^|\s)scope_id=([^\s;]+)/)?.[1];
+}
+
+function inputMismatches(scope, selectedScopeId, reports, selectedReports, units) {
+  if (scope?.scope_id !== selectedScopeId) return null;
+  const hashes = new Map(scope.files.map((file) => [file.path, file.sha256]));
+  const operations = new Set();
+  const items = [];
+  let count = 0;
+  const compare = (artifact, inputs) => {
+    const seen = new Set();
+    for (const { path, sha256 } of inputs) {
+      const current = hashes.get(path);
+      if (!current || !/^[0-9a-f]{64}$/i.test(sha256) || current === sha256.toLowerCase() || seen.has(path)) continue;
+      seen.add(path);
+      operations.add(artifact.operation);
+      count += 1;
+      if (items.length < 12) items.push({ ...artifact, input_path: path, reason: "current_scope_sha256_mismatch" });
+    }
+  };
+  const sourcePaths = new Map();
+  for (const unit of units.values()) {
+    const source = unit.source_report;
+    if (selectedReports.has(source) || reports.get(source)?.stage !== unit.operation) continue;
+    if (!sourcePaths.has(source)) sourcePaths.set(source, new Set());
+    const paths = sourcePaths.get(source);
+    for (const input of unit.paths) paths.add(input.path);
+  }
+  for (const [path, envelope] of reports) {
+    if (reportScopeId(envelope) !== selectedScopeId) continue;
+    const paths = sourcePaths.get(path);
+    if (!selectedReports.has(path) && !paths) continue;
+    const inputs = envelope.inputs.filter((input) => input.version_type === "sha256" && (!paths || paths.has(input.path)))
+      .map((input) => ({ path: input.path, sha256: input.version }));
+    compare({ path, operation: envelope.stage }, inputs);
+  }
+  for (const [path, unit] of units) {
+    if (reports.get(unit.source_report)?.stage !== unit.operation) continue;
+    compare({ path, operation: unit.operation, source_report: unit.source_report }, unit.paths);
+  }
+  return { count, operations: [...operations].sort(), items, omitted_count: count - items.length };
+}
+
 export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, details = false } = {}) {
   const projectRoot = projectRootFromManifest(manifestPath);
   const selectedScopeId = scopeId ?? manifest.current_scope?.scope_id;
@@ -128,6 +172,13 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   const reportEnvelopes = new Map();
   const coverageUnits = [];
   const linkedReports = new Set();
+  const selectedReports = new Set();
+  const validReports = new Map();
+  const indexedUnits = new Map();
+  const linkReport = (report, selected = true) => {
+    linkedReports.add(report);
+    if (selected) selectedReports.add(report);
+  };
   const check = (relativePath, result) => {
     checks.push({
       path: relativePath,
@@ -159,7 +210,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     }
     const parsed = validateMarkdownReport(markdown);
     const result = evidenceStages.has(parsed.envelope?.stage) ? validateEvidenceReport(markdown) : parsed;
-    check(relativePath, result);
+    if (check(relativePath, result)) validReports.set(relativePath, parsed.envelope);
     if (parsed.envelope) {
       reportEnvelopes.set(relativePath, parsed.envelope);
       const record = { path: relativePath, envelope: parsed.envelope };
@@ -180,7 +231,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   const indexPath = path.posix.join(manifest.paths.reports, "coverage-index.json");
   try {
     const index = await readJson(indexPath);
-    check(indexPath, validateCoverageIndex(index));
+    const currentIndex = check(indexPath, validateCoverageIndex(index)) && index.scope_id === selectedScopeId;
     if (index.scope_id !== selectedScopeId) {
       check(`${indexPath}#scope`, failure(`coverage index scope_id must be ${selectedScopeId}`));
     }
@@ -188,7 +239,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     const indexUnitKeys = new Set();
     const validatedUnits = new Set();
     for (const [entryIndex, entry] of (Array.isArray(index.entries) ? index.entries : []).entries()) {
-      if (entry.synthesis_report) linkedReports.add(entry.synthesis_report);
+      if (entry.synthesis_report) linkReport(entry.synthesis_report, currentIndex);
       for (const [unitIndex, reference] of (Array.isArray(entry.units) ? entry.units : []).entries()) {
         const key = `${entry.operation}\0${reference.unit_id}`;
         if (indexUnitKeys.has(key)) {
@@ -202,8 +253,13 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
         let unit;
         try {
           unit = await readJson(reference.path);
-          if (!validatedUnits.has(reference.path)) check(reference.path, validateCoverageUnitSchema(unit));
-          validatedUnits.add(reference.path);
+          if (!validatedUnits.has(reference.path)) {
+            const valid = check(reference.path, validateCoverageUnitSchema(unit));
+            if (valid && currentIndex && unit.unit_id === reference.unit_id && unit.operation === entry.operation) {
+              indexedUnits.set(reference.path, unit);
+            }
+            validatedUnits.add(reference.path);
+          }
         } catch (error) {
           check(reference.path, failure(error.message));
           continue;
@@ -240,9 +296,9 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     const job = { ...record };
     const pathLabel = job.path;
     delete job.path;
-    check(pathLabel, validateReviewJob(job));
+    const validJob = check(pathLabel, validateReviewJob(job));
     for (const report of [...job.chunks, ...job.volumes, job.book].map((unit) => unit.report)) {
-      if (report) linkedReports.add(report);
+      if (report) linkReport(report, validJob);
     }
     if (job.perspective !== "fresh") continue;
     const readerPath = job.reviewer_state_path;
@@ -274,12 +330,11 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     } catch {
       continue;
     }
-    const scope = envelope?.engine?.notes?.match(/(?:^|\s)scope_id=([^\s;]+)/)?.[1];
-    if (scope !== selectedScopeId) continue;
+    if (reportScopeId(envelope) !== selectedScopeId) continue;
     scopedReports.push({ path: relativePath, envelope });
   }
   const latest = selectLatestReports(scopedReports, manifest.evidence_retention?.mode === "bounded");
-  for (const reportPath of latest.paths) linkedReports.add(reportPath);
+  for (const reportPath of latest.paths) linkReport(reportPath);
   for (const relativePath of [...linkedReports].sort()) {
     if (typeof relativePath === "string") await readReport(relativePath, true);
   }
@@ -325,6 +380,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   return {
     valid: checks.every((result) => result.valid),
     scope_id: selectedScopeId,
+    input_mismatches: inputMismatches(manifest.current_scope, selectedScopeId, validReports, selectedReports, indexedUnits),
     selection: {
       latest_report: latest.latestReport?.path ?? null,
       latest_reports_by_stage_and_audit: latest.auditCount,

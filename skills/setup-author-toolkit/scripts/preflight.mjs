@@ -55,7 +55,9 @@ latest immutable reports by stage and audit, reports linked by those artifacts,
 latest review jobs by mode and perspective, and fresh reader-state. An absent
 review brief or coverage index and zero selected review jobs are non-blocking
 not_applicable checks. Present invalid artifacts, missing linked artifacts, and
-a selected scope with no immutable evidence report remain failures. It performs
+a selected scope with no immutable evidence report remain failures. For the
+current scope, it lists non-blocking manuscript SHA-256 mismatches in selected
+reports and indexed units (evidence.input_mismatches in JSON). It performs
 no writes, generates no missing artifacts, and does not infer evidence currency,
 operation completion, or current-draft revision convergence. It cannot be
 combined with --digest.
@@ -475,6 +477,14 @@ function outputText(result, selection) {
     const failures = evidence.checks.filter((check) => !check.valid);
     console.log(`Evidence validation: ${evidence.checks.length} checks, ${failures.length} failures${notApplicable.length > 0 ? `, ${notApplicable.length} not applicable` : ""}; scope ${evidence.scope_id ?? "not selected"}`);
     console.log(`Evidence selection: ${evidence.selection?.latest_reports_by_stage_and_audit ?? 0} latest stage/audit reports; ${evidence.selection?.linked_reports ?? 0} linked reports; ${evidence.selection?.review_jobs ?? 0} review jobs`);
+    const mismatches = evidence.input_mismatches;
+    if (mismatches?.count) {
+      console.log(`Non-blocking evidence input mismatches: ${mismatches.count} (${mismatches.operations.join(", ")})`);
+      for (const item of mismatches.items) {
+        console.log(`- ${item.operation}: ${concise(item.path)}: ${concise(item.input_path)} SHA-256 differs from current scope`);
+      }
+      if (mismatches.omitted_count) console.log(`- ... ${mismatches.omitted_count} more evidence input mismatches`);
+    }
     for (const check of notApplicable) console.log(`Evidence not applicable: ${check.path}`);
     for (const check of failures) {
       console.log(`Blocking evidence error: ${check.path}: ${errorDetails(check.errors)}`);
