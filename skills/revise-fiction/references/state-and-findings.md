@@ -100,7 +100,7 @@ Before dispatch, allocate the complete planned batch per prefix via `author-proj
 
 Within the same `stage` and finding `audit`, check tracker and prior reports by stable ID, then technique, file, quotation or overlapping passage and issue. Reuse the same issue's ID and original `technique` and `issue` (whitespace-normalized). If `stage` or finding `audit` differs, use a new ID and link the prior ID and decision in the report body. Give distinct issues new IDs even at the same location. For reviews apply [Review brief and decision reuse](#review-brief-and-decision-reuse).
 
-An `open` finding absent from an equivalent complete rerun becomes `stale`, not `resolved`, unless the author accepted the fix and the new text verifies it; preserve the prior reason when recording that status through `author-project` with `decide`. New findings enter as `open`.
+An undecided finding absent from an equivalent complete rerun becomes `stale`, not `resolved`. Preserve its prior reason when marking it stale. Retain author decisions; `resolved` requires an accepted fix verified against the new text. New findings enter as `open`.
 
 ## Review brief and decision reuse
 
@@ -131,7 +131,7 @@ Keep a `resolved` or `dismissed` status and its original reason on repeats. Pres
 
 ## Living tracker
 
-Reconcile identities and prior decisions first. Ingest every report, including clean ones, via `author-project record-findings` or `scaffold-report.mjs --record-findings` for single-report publication. The CLI atomically upserts findings and one Audit runs row per report path. New IDs enter as `open`; reused IDs retain status, reason and timestamp while location and current report may change. Refresh the review brief when applicable. Manual insertion of findings and manual table changes are recovery-only and require validation. Use `decide` only for actual decisions or stale reasons, never for automatic plan inclusion.
+Reconcile identities and prior decisions first. Ingest every report, including clean ones, via `author-project record-findings` or `scaffold-report.mjs --record-findings` for single-report publication. The CLI atomically upserts findings and one Audit runs row per report path. New IDs enter as `open`; reused IDs retain status, reason and timestamp while location and current report may change. Refresh the review brief when applicable. Manual insertion of findings and manual table changes are recovery-only and require validation. For affected `stale` IDs after ingestion or on resume, apply [Revalidating stale findings](#revalidating-stale-findings) before dependent gates. Plan inclusion alone never triggers `decide`.
 
 Use only these finding statuses:
 
@@ -143,13 +143,21 @@ Use only these finding statuses:
 | `dismissed` | The author judged it inapplicable or intentional; record the reason |
 | `stale` | Its input or scope changed, or an equivalent rerun no longer observes it without verified resolution |
 
-For each status change, record it on that one existing finding row through `author-project` with `decide`, supplying the exact lowercase status from the table above and the author's explicit decision or the stale reason:
+Use `author-project` with `decide` on one existing row for an explicit author decision, invalidation or verified restoration of an undecided finding:
 
 ```bash
-node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <status> --reason <decision-or-stale-reason> [--report <project-relative-path-of-the-current-immutable-report>] [--updated-at <UTC-timestamp>]
+node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <status> --reason <decision-or-evidence-reason> [--report <project-relative-path-of-the-current-immutable-report>] [--updated-at <UTC-timestamp>]
 ```
 
-The transaction changes only that row's `Status`, `Updated` (current UTC time unless `--updated-at` supplies one), `Decision or stale reason` (the actual decision or stale reason), and, only when `--report` is given, `Current report` (project-relative path of the current immutable report); it never creates a row. A reason containing a pipe or backtick is stored in a code span; a reason that cannot round-trip through one tracker cell, such as a line break or a backslash immediately before its closing code-span delimiter, is an argument error (exit 2). Then run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>`, whose project validation includes the tracker check, refresh the review brief through `author-project` with `review-brief`, and record the decision in the session note. Keep historical report paths in the Audit runs table. Unknown future plot, an unwritten ending, and other open creative choices belong in baseline open questions; they become findings only when they cause a concrete problem in existing text.
+Use the exact lowercase status and a reason that fits one tracker cell. The transaction updates only `Status`, `Updated`, `Decision or stale reason` and, with `--report`, `Current report`. Then run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>`, refresh `review-brief` and log evidence under `Work performed` or decisions under `Author decisions` in the session note. Keep historical report paths in Audit runs. Unknown future plot and unwritten endings belong in baseline open questions unless they cause a concrete issue in existing text.
+
+## Revalidating stale findings
+
+After ingestion or on resume, reconcile `stale` IDs against current evidence before planning, evidence or plan reuse, a no-edit skip, stability checks or current-draft revision convergence. Limit this check to findings relevant to the authorized work. Ingestion preserves status even when it updates `Current report`.
+
+1. Verify that a current immutable report actually observes the same ID and issue. Check `stage`, finding `audit`, normalized technique and issue, location and context, target scope, paths, hashes, requested subchecks and dependencies. For reused local coverage verify the unit and source report against the target. An absent issue or outdated evidence cannot restore `open`.
+2. Check prior tracker reasons, linked reports and session history. Preserve every author decision, including acceptance for later work and deferral. Reopening a decided finding requires an explicit author decision. If evidence or decision history conflicts or provenance is uncertain, reconcile first; block dependent work, skips, stability and current-draft revision convergence while unresolved.
+3. Only for a verified recurrence on a previously undecided `stale` row, recheck that row and automatically run `findings.mjs decide --manifest <manifest> --finding-id <ID> --status open --report <current-report> --reason <evidence-reason>`. Cite the current scope, report and versions and the prior invalidation. Follow [Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions) for validation and brief refresh. Log this evidence update under `Work performed`, not `Author decisions`. Include the same ID in applicable planning; it remains undecided.
 
 ## Author decision loop
 
@@ -162,9 +170,9 @@ The agent owns analysis and derived artifacts; the author owns creative intent a
 
 ### Findings and planning
 
-In every revision strategy, automatically include all relevant in-scope `open` findings supported by current evidence (including `structure`, `diagnostics` and `characters`) alongside accepted work and confirmed requests in `revision-plan`. Match tracker IDs to current reports or reusable coverage and retain decisions. Recheck before plan reuse or a no-edit skip: any such open finding, missing required evidence or outstanding edit precludes the skip.
+Before planning, reuse or skips, match tracker IDs to current reports or reusable coverage. For affected `stale` IDs apply [Revalidating stale findings](#revalidating-stale-findings). In every revision strategy, automatically include all relevant current in-scope `open` findings (including `structure`, `diagnostics` and `characters`), accepted work and confirmed requests in `revision-plan`. Any such open finding, missing required evidence or outstanding edit precludes a no-edit skip.
 
-Treat recommendations as proposals. Neither inclusion nor plan approval accepts findings or authorizes edits. Draft automatically; resolve creative conflicts and obtain required plan and file scope approval before committing to creative work. Leave undecided findings `open` without `decide`. Apply the table only to explicit author decisions; an accepted fix stays `open` until applied and verified. Open findings block current-draft revision convergence.
+Treat recommendations as proposals. Neither inclusion nor plan approval accepts findings or authorizes edits. Draft automatically; resolve creative conflicts and obtain required plan and file scope approval before committing to creative work. Planning leaves `open` findings unchanged without `decide`. Apply the table only to explicit author decisions; an accepted fix stays `open` until applied and verified. Open findings block current-draft revision convergence.
 
 | Author decision on a finding | `findings.mjs decide --status` |
 |---|---|
@@ -234,7 +242,7 @@ Chunk reports and their syntheses retain report v2 and finding v2. Creation oper
 
 ## Current-draft revision convergence
 
-For a confirmed target scope, the target scope has reached current-draft revision convergence only when all of these conditions hold after the latest manuscript change:
+For affected `stale` IDs, apply [Revalidating stale findings](#revalidating-stale-findings) first. A confirmed target scope has reached current-draft revision convergence only when all of these conditions hold after the latest manuscript change:
 
 - Intake and draft-baseline identify the target scope's current ordered paths, hashes, exclusions, and labeled facts and unknowns.
 - Diagnostics, characters, prose, and AI cleanup have current full local coverage units for every target-scope path and each subcheck applicable to its language and the requested pass, with a composed coverage index and new full-target synthesis for every affected operation. Unchanged local units may come from a previous scope only under the reuse rules above.

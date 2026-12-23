@@ -84,7 +84,7 @@ Each report upserts one `Audit runs` row keyed by project-relative path (`stage`
 
 ## Recording finding decisions
 
-Record only explicit finding decisions or evidenced stale reasons. Ingestion, plan inclusion and candidate selection alone never supply a disposition:
+Record explicit decisions or evidence changes: invalidation to `stale`, or restoration of previously undecided rows to `open` only under [Revalidating stale findings](../../revise-fiction/references/state-and-findings.md#revalidating-stale-findings). Ingestion, planning and candidate selection alone never supply a disposition:
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <open|resolved|deferred|dismissed|stale> --reason <text> [--report <report-path>] [--updated-at <UTC-timestamp>]
@@ -94,7 +94,7 @@ node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.a
 
 The finding ID must already exist in `Findings`; `decide` never creates a row and refuses IDs present only in `Finding history`. It modifies only `Status`, `Updated`, `Decision or stale reason`, and (if `--report` given) `Current report`, leaving all other content byte-identical. JSON output returns `finding_id`, `previous_status`, `status`, `updated`, `report`, and `reason`.
 
-Does not reconcile semantic identity, check reopen rules, judge currency, or refresh brief/cache/sessions. After success, run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>` (`--tracker` is only for `--review-brief` or `--report`), refresh [Review brief](#review-brief), note the decision in the session note, and refresh the navigation cache.
+Does not reconcile semantic identity, check reopen rules, judge currency, or refresh brief/cache/sessions. After success, run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>` (`--tracker` is only for `--review-brief` or `--report`), refresh [Review brief](#review-brief), log evidence changes under `Work performed` or actual decisions under `Author decisions` in the session note, and refresh the navigation cache.
 
 ## Intake inventory
 
