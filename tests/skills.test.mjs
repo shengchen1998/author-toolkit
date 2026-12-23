@@ -2938,7 +2938,12 @@ test("revise-draft revisits both audit gates after review and structural edits, 
   assert.match(loop, /After structural `chapter-revision` edits, re-enter at step 1 before dependent batches or `prose`.*#stale-propagation.*every change/);
   assert.match(loop, /1\. Recheck the confirmed scope.*#automatic-baseline-publication.*missing or affected `draft-baseline`.*changed baseline hash invalidates all dependents/);
   assert.match(loop, /2\. .*`diagnostics` → `characters`.*both pass by reuse.*#strategy-switching-and-evidence-reuse.*#coverage-units-and-synthesis/);
-  assert.match(section("Strategy switching and evidence reuse"), /full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match/);
+  const switching = section("Strategy switching and evidence reuse");
+  assert.match(switching, /End completed work with the result.*Route only when the author explicitly selects a next goal or requests a switch/);
+  assert.match(switching, /reconcile interrupted writes or commits first.*At a stable operation gate, show only the matching strategy's exact command and await explicit invocation/);
+  assert.match(switching, /expansion after creation to `revise-increment`.*current-draft revision convergence.*creation to `write-fiction`, full-book revision to `revise-fiction` and requested edits to `revise-request`/);
+  assert.doesNotMatch(switching, /offer `(?:write-fiction|revise-)/i);
+  assert.match(switching, /full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match/);
   assert.match(loop, /Run only missing or invalidated checks.*affected full-target synthesis.*update the coverage index.*without republishing/);
   assert.match(loop, /3\. Reconcile IDs and author decisions.*#finding-identity-across-reruns.*#revalidating-stale-findings/);
   assert.match(loop, /`revision-plan` → `chapter-revision`.*every relevant current in-scope `open` finding from review and audits.*outstanding accepted or requested edits/);
