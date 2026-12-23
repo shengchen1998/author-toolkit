@@ -15,7 +15,7 @@ The calling strategy owns shared writes and applies the [Author decision loop](.
 An isolated reviewer (including a separate-session handoff) follows only its assigned review task and permitted inputs. The caller handles preparation, reconciliation and shared writes. In standalone use, return drafts outside shared project state until the author requests incorporation.
 
 1. Resolve the project root from the supplied project root, review job, or review handoff. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory. Read `../author-project/SKILL.md` and `../author-project/references/read-operations.md`, then run its `read` and `status` procedures separately. If it reports an incomplete toolkit installation, stop and report the missing installed files; do not deploy contracts into the project. Do not run other skills from a reviewer or subagent.
-2. Read the controlled workflow terminology in `<setup-skill-root>/assets/references/terminology.md`, [`references/checklists.md`](references/checklists.md) including its review-mode applicability rules, and [`references/chunked-review.md`](references/chunked-review.md) before planning, resuming, or collecting a review. Read [Report envelope](../revise-fiction/references/state-and-findings.md#report-envelope) and [Finding identity across reruns](../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns); state-write instructions remain the caller's responsibility.
+2. Before planning, resuming or collecting, read `<setup-skill-root>/assets/references/terminology.md`, [checklists](references/checklists.md) including review-mode applicability and caller-only intent input checks, and [chunked review](references/chunked-review.md). Read [Report envelope](../revise-fiction/references/state-and-findings.md#report-envelope) and [Finding identity across reruns](../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns); state-write instructions remain the caller's responsibility.
 3. Select the review mode and its output identity:
 
 | Review mode | Report directory under `paths.reports` | Report v2 `stage` | Handoff subdirectory under `paths.handoffs` |
@@ -32,7 +32,7 @@ An isolated reviewer (including a separate-session handoff) follows only its ass
 
 | Perspective | Permitted inputs |
 |---|---|
-| Intent and consistency | Manuscript, Story Bible, current `draft-baseline.md` as manuscript evidence when supplied, approved revision plan, and intent checklist |
+| Intent and consistency | Manuscript, Story Bible (required for `final`, otherwise as applicable), current `draft-baseline.md` as evidence when supplied, intent checklist and applicable approved revision plan or reason for omission (verified no-edit skip or expressly limited review) |
 | Writing standards | Manuscript and writing standards checklist only, plus [`references/chinese-writing-standards.md`](references/chinese-writing-standards.md) for Chinese work; exclude previous self-assessments, Story Bible, draft-baseline and other baselines, plans, and prior review reports |
 | Fresh reader | Actual manuscript units in sequence, target reader description, fresh-reader questions, and only its own reader-state after the first unit; exclude all other review and baseline inputs |
 

@@ -6,9 +6,21 @@ Give each reviewer only its assigned checklist and the permitted inputs listed i
 
 For `final` mode, evaluate every applicable item against the complete book. For `current-scope` mode, evaluate only what the confirmed scope contains. Mark checks that require a complete book `skipped` in the report's `Review coverage` section with the reason `outside current scope`. These include the ending and resolution, complete plot beats and chapter order, full character arcs and payoff chains, whole-book revision-plan coverage, and satisfaction of promises that require later chapters. For `request` mode, evaluate only the declared changed and dependency-affected passages and their necessary local context. Also mark findings that require unread text outside those units `skipped` with the reason `outside request review`; do not infer whole-book or full-target reader experience from them. Evaluate local causality, continuity, prose, comprehension, and reader response only where the supplied text supports them. Mark applicable but incompletely reviewed local coverage `partial`. Never infer missing chapters or describe a current-scope review as a whole-book final review.
 
+### Intent input checks (caller only)
+
+Before dispatch, resume or collection, verify which case applies to this review:
+
+- An approved revision plan applies to the requested pass. Supply it for the applicable checks.
+- The active strategy recorded a no-edit skip for `revision-plan` and `chapter-revision`. Verify current evidence for every path, subcheck and synthesis required for that skip, with no relevant `open` finding in the planning inputs and no outstanding edit.
+- The author expressly limited the review to checks that do not require a plan. Report only that coverage.
+
+In the latter two cases, pass only the reason for omitting the plan. A missing required plan blocks the dependent checks. Never create a plan or seek approval solely to run a review.
+
 ## Intent and consistency
 
-Inputs: manuscript, Story Bible, current `draft-baseline.md` as manuscript evidence when supplied, and approved revision plan.
+Inputs: manuscript, Story Bible (required for `final`, when applicable otherwise), current `draft-baseline.md` as manuscript evidence when supplied, and the applicable approved revision plan or the caller's reason for omitting it.
+
+For a verified no-edit skip or expressly limited review without a plan, mark only plan-dependent checks `skipped` for that reason in `Review coverage`. Apply every other check supported by the review mode and permitted inputs. Disclose missing required evidence as a gap.
 
 ### Premise and reader contract
 
@@ -21,7 +33,7 @@ Inputs: manuscript, Story Bible, current `draft-baseline.md` as manuscript evide
 - Do major turns, the ending, subplots, and chapter order match the approved Story Bible and plan where applicable? Treat `draft-baseline.md` as a description of the text; check discrepancies against the manuscript.
 - Does each planned structural finding have its approved resolution in the manuscript?
 - Are causes, stakes, setups, and payoffs consistent with the Story Bible?
-- Has an edit introduced an unapproved structural contradiction or gap?
+- Has an edit introduced a structural gap, contradicted the Story Bible or created a new inconsistency elsewhere?
 
 ### Characters and world
 
@@ -33,8 +45,7 @@ Inputs: manuscript, Story Bible, current `draft-baseline.md` as manuscript evide
 ### Revision plan coverage
 
 - Is every accepted finding ID mapped to a completed, deferred, or dismissed result as the plan records?
-- Did an approved change create a new inconsistency elsewhere?
-- Are there manuscript changes that contradict the approved plan or Story Bible without a recorded author decision?
+- Are there manuscript changes that contradict the approved plan without a recorded author decision?
 
 ## Writing standards
 
