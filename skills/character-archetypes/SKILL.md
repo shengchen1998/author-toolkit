@@ -72,7 +72,9 @@ Load only the reference file matching the currently invoked mode. Do not preload
 
 ## Stopping Points
 
-Each mode ends with its result: a reasoned pairing, cliché list, drift flags or cast balance report. Briefly report progress and continue remaining authorized checks in the same turn, including after a decision. Honor pauses and scope limits. End analysis-only work with results; changing a character or adopting a pairing requires author intent.
+Deliver the requested work in full: a reasoned pairing, cliché list, drift flags or cast balance report. Continue remaining authorized checks in the same turn, including after a decision. Honor pauses and scope limits. End analysis-only work with results; changing a character or adopting a pairing requires author intent.
+
+For standalone replies, use plain language. Highlight the character evidence, its effect and any limits needed to interpret the result. Omit routine progress; give technical details only on request or to resolve a problem. End with the result or the current question or options. In shared work return the complete output to the caller for its author decision loop.
 
 ## Finding Format
 

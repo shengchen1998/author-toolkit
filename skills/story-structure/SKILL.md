@@ -65,7 +65,9 @@ Load only the reference file matching the currently invoked mode, plus `landmark
 
 ## Stopping Points
 
-Each mode ends with the requested map or flagged-beat report. Briefly report progress and continue remaining authorized work in the same turn, including after a decision. Honor pauses and scope limits. End analysis or planning alone with results; adopting a structural change requires author intent.
+Deliver the requested map or flagged-beat report in full. Continue remaining authorized work in the same turn, including after a decision. Honor pauses and scope limits. End analysis or planning alone with results; adopting a structural change requires author intent.
+
+For standalone replies, use plain language. Highlight what the beat does for the reader and any limits needed to interpret the result. Omit routine progress; give technical details only on request or to resolve a problem. End with the result or the current question or options. In shared work return the complete output to the caller for its author decision loop.
 
 ## Finding Format
 

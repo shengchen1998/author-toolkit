@@ -103,5 +103,5 @@ When line editing a chapter:
 
 When delivering line edits:
 - Group similar observations and explain the principle once.
-- For requested fixes, check each candidate in context, including repeated instances. Follow the Editing Workflow: shared revision uses the caller's conditional authorization from explicit acceptance; standalone writes require separate approval.
+- For requested fixes, check each candidate in context, including repeated instances. Follow the Editing Workflow: shared revision puts the caller's conditional authorization from explicit acceptance in the accept option; standalone writes require separate approval.
 - Preserve author voice—edit toward their style, not yours
