@@ -1456,38 +1456,30 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     siblingDoctor.stdout,
     /Sibling revise-draft: 5 required files\nSibling revise-draft failures: 0/,
   );
-  const diagnosticsContRoute = spawnSync(
-    process.execPath,
-    [
-      ...nodeArgs,
-      path.join(installedSetup, "scripts", "markdown-sections.mjs"),
-      "--route",
-      "revise-draft:diagnostics-cont",
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(diagnosticsContRoute.status, 0, diagnosticsContRoute.stderr);
-  assert.ok(
-    diagnosticsContRoute.stdout.includes(
-      `<!-- source: ${path.resolve(installedSetup, "..", "author-project/references/operations.md")} -->`,
-    ),
-  );
-  assert.match(diagnosticsContRoute.stdout, /^## Coverage index$/m);
-  assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Recording finding decisions$/m);
-  assert.ok(
-    diagnosticsContRoute.stdout.includes(
-      `<!-- source: ${path.resolve(installedSetup, "..", "fiction-workshop/SKILL.md")} -->`,
-    ),
-  );
-  assert.match(diagnosticsContRoute.stdout, /^## Editorial Personas$/m);
-  assert.match(diagnosticsContRoute.stdout, /^## Finding Format$/m);
-  assert.doesNotMatch(diagnosticsContRoute.stdout, /^## Session Continuity$|^## Stopping Points$/m);
-  assert.ok(
-    diagnosticsContRoute.stdout.includes(
-      `<!-- source: ${path.resolve(installedSetup, "..", "setup-author-toolkit/assets/references/workflow-reporting.md")} -->`,
-    ),
-  );
-  assert.match(diagnosticsContRoute.stdout, /## Diagnostic boundary/);
+  for (const route of ["revise-draft:diagnostics-cont", "revise-draft:diagnostics-new"]) {
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [...nodeArgs, path.join(installedSetup, "scripts", "markdown-sections.mjs"), "--route", route],
+      { encoding: "utf8" },
+    );
+    assert.equal(status, 0, stderr);
+    for (const source of [
+      "author-project/references/operations.md",
+      "fiction-workshop/SKILL.md",
+      "setup-author-toolkit/assets/references/workflow-reporting.md",
+    ]) {
+      assert.ok(stdout.includes(`<!-- source: ${path.resolve(installedSetup, "..", source)} -->`));
+    }
+    assert.match(stdout, /^## Coverage index$/m);
+    assert.doesNotMatch(stdout, /^## Recording finding decisions$/m);
+    assert.match(stdout, /^## Editorial Personas$/m);
+    assert.match(stdout, /^## Finding Format$/m);
+    assert.doesNotMatch(stdout, /^## Session Continuity$|^## Stopping Points$/m);
+    assert.match(stdout, /## Diagnostic boundary/);
+    assert.match(stdout, /Keep new findings `open` for `revision-plan` by default/);
+    assert.match(stdout, /record the next operation choice in `pending_action\.reason` and the session note/);
+    assert.doesNotMatch(stdout, /first `?open`? finding/i);
+  }
 
   const baselinePubContRoute = spawnSync(
     process.execPath,
