@@ -523,7 +523,7 @@ The nine operations are:
 
 ### `revise-draft`: current-draft revision
 
-The mirrored nine operations are:
+The nine operations are listed in the order you first encounter them:
 
 1. `intake`: Clarify the current scope and use the same registered project.
 2. `draft-baseline`: Establish the available manuscript, its input versions, and
@@ -533,7 +533,7 @@ The mirrored nine operations are:
    The agent summarizes the findings, leaves new `DIAG` findings `open` by
    default and proceeds directly to `characters` in a regular revision.
 4. `characters`: Review current character arcs and continuity in the target scope.
-5. `revision-plan`: Automatically organize both audits and previous decisions
+5. `revision-plan`: Automatically organize findings, requests and previous decisions
    into batches and proceed directly to candidate review within the agreed scope.
 6. `chapter-revision`: Review the candidate text. The agent follows the
    [accepted edits](#what-accepting-an-edit-means) through the combined check,
@@ -564,11 +564,30 @@ then validates the result against the confirmed scope and manuscript versions.
 Once the edits are verified and the updated versions are confirmed, the agent
 refreshes the baseline where required and returns to the requested work.
 
+When you authorize revision with `revise-draft`, the default workflow revisits
+`diagnostics` → `characters` at two points:
+
+- **After `current-scope-review`**, if edits remain or earlier coverage is
+  missing or stale, the agent rechecks the scope, refreshes `draft-baseline`
+  as needed and visits both audits before `revision-plan`. The plan includes
+  every relevant current `open` finding in scope from the review and specialist
+  audits, preserving finding IDs and your decisions.
+- **After structural changes in `chapter-revision`**, the agent rechecks both
+  audits before `prose`. It returns to `revision-plan` if work remains on the
+  chapters and proceeds to `prose` once the text is stable.
+
+On each visit, the agent [reuses matching full local coverage units](#coverage-units-and-chunked-review),
+runs only missing or invalidated checks and rebuilds affected syntheses. Other
+edits can also invalidate evidence. After edits, the agent restores affected
+coverage and repeats the review on the latest text before assessing current-draft
+revision convergence. It follows the same [write rules](#what-accepting-an-edit-means),
+never repeats completed batches and reports what prevents further progress.
+
 All four revision user entries share the character capability. The draft,
 incremental, and request-driven paths require current arcs and continuity; the
 whole-book gate requires additional subchecks for complete arcs and book-level
-continuity. A draft engagement may enter directly at `prose` or `ai-cleanup`. If
-the request ends at analysis, the agent reports the results and stops there.
+continuity. You can enter directly at `prose` or `ai-cleanup`. Analysis-only
+and review-only requests end with results and gaps.
 A no-edit skip for `revision-plan` and `chapter-revision` requires a recorded
 reason, all required evidence, no relevant current `open` findings and no
 outstanding accepted or requested edits. A direct entry or narrowed requested pass does not by itself
