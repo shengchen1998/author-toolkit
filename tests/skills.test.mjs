@@ -1183,7 +1183,8 @@ test("revision strategies share one project and keep distinct evidence gates", a
   for (const text of [fiction, draft, increment, fictionGates, draftGates]) {
     assert.match(text, /\[Author decision loop\]\(/);
   }
-  assert.match(reporting, /author decision loop identified by that state reference/);
+  assert.match(reporting, /caller follows the author decision loop.*#author-decision-loop/);
+  assert.match(reporting, /#revalidating-stale-findings.*`stale` ID recurs or its history is unclear/);
   assert.match(state, /## Author decision loop/);
   assert.match(state, /creative choice, concrete manuscript candidate review, scope confirmation or change, or another explicit authorization/);
   assert.match(state, /ask one question.*only the selected item is active/);
@@ -1809,7 +1810,7 @@ test("shared and standalone prose advance verified audits with findings and stop
   for (const strategy of ["revise-fiction", "revise-draft", "revise-increment", "revise-request"]) {
     assert.match(continuation, new RegExp(`\`${strategy}\``));
     const entry = await readFile(path.join(root, `skills/${strategy}/SKILL.md`), "utf8");
-    assert.match(entry, /`prose-mechanics`/);
+    assert.match(entry, strategy === "revise-fiction" ? /\[operation gate\]\(references\/stage-gates\.md\) before each operation/ : /`prose-mechanics` audit continuation/);
     assert.doesNotMatch(entry, /clean-audit continuation/i);
   }
   for (const gates of [fictionGates, draftGates]) {
@@ -2513,7 +2514,8 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
   assert.match(bothPublicationRoutes, /No author confirmation or publication approval is required/);
   assert.match(bothPublicationRoutes, /--session-note-stdin --digest/);
   assert.match(bothDiagnosticsRoutes, /workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
-  assert.match(bothDiagnosticsRoutes, /claiming current-draft revision convergence \/ hitting strict execution failure—not for ordinary operation reports/);
+  assert.match(bothDiagnosticsRoutes, /claiming current-draft revision convergence or hitting strict execution failure/);
+  assert.match(bothDiagnosticsRoutes, /on demand only when claiming current-draft revision convergence \(not for ordinary operation reports\)/);
 
   assert.match(project, /\| `next-finding-id` \|[^\n]*#finding-allocation-and-ingestion/);
   assert.match(project, /\| `record-findings` \|[^\n]*#finding-allocation-and-ingestion/);

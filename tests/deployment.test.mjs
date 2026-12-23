@@ -73,6 +73,108 @@ test("setup runtime check rejects a stale payload manifest without rewriting it"
   assert.equal(await readFile(manifestPath, "utf8"), staleManifest);
 });
 
+test("installed draft routes advance verified scope-1 diagnostics through characters to planning with open findings", async (t) => {
+  const output = path.join(root, ".test-output");
+  await mkdir(output, { recursive: true });
+  const project = await mkdtemp(path.join(output, "draft-transition-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const skills = path.join(root, "skills");
+  const run = (name, args, input) => {
+    const script = path.join(skills, "setup-author-toolkit", "scripts", `${name}.mjs`);
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", input });
+    assert.equal(result.status, 0, `${name}: ${result.stderr || result.stdout}`);
+    return result.stdout;
+  };
+  const projectArgs = ["--project-root", project];
+  const manifest = ["--manifest", path.join(project, ".author-toolkit/project.json")];
+  const scope = ["--scope-id", "scope-1"];
+  const file = "manuscript/1.md";
+  const text = "Lee locked the door. Lee was suddenly outside.\n";
+  run("scaffold-project", [...projectArgs, "--language", "en", "--manuscript-root", "manuscript"]);
+  run("install-entry-files", projectArgs);
+  await writeFile(path.join(project, file), text);
+  run("record-scope", [...manifest, ...scope, "--description", "One chapter", "--status", "proposed", "--file", file]);
+  const { current_scope: confirmed } = JSON.parse(run("record-scope", [...manifest, ...scope, "--confirm"]));
+  assert.equal(confirmed.status, "confirmed");
+  const template = await readFile(path.join(skills, "revise-draft/assets/draft-baseline-template.md"), "utf8");
+  const proposal = ".author-toolkit/proposals/scope-1-draft-baseline.md";
+  await mkdir(path.dirname(path.join(project, proposal)), { recursive: true });
+  await writeFile(path.join(project, proposal), template
+    .replace("- Scope ID:", "- Scope ID: scope-1")
+    .replace("- Input versions:", `- Input versions: ${file} sha256:${confirmed.files[0].sha256}`)
+    .replace("### Premise and current conflict", `### Premise and current conflict\n\n- [O-001] Lee locked the door. (\`${file}:1\`)`)
+    .replace("\n\n## Open questions", "\n| O-001 | — | — | keep | — |\n\n## Open questions"));
+  run("validate", [...projectArgs, "--draft-baseline", proposal]);
+  run("writes", ["publish-baseline", ...manifest, "--proposal", proposal]);
+
+  const gates = path.join(skills, "revise-draft/references/stage-gates.md");
+  const section = (heading) => run("markdown-sections", ["--file", gates, "--section", heading]);
+  const reports = [];
+  for (const [stage, next, id, technique, issue] of [
+    ["diagnostics", "characters", "DIAG-001", "transition", "The exit is abrupt."],
+    ["characters", "revision-plan", "CHAR-001", "motivation", "Lee's motive is unclear."],
+  ]) {
+    const body = path.join(project, ".author-toolkit/body.md");
+    const envelope = path.join(project, ".author-toolkit/envelope.json");
+    await writeFile(body, `# ${stage}\n\n${issue}\n\n## Language coverage\n\nfull (en)\n`);
+    await writeFile(envelope, JSON.stringify({
+      audit: stage,
+      skill: { name: "fiction-workshop" },
+      engine: { name: "conversational", version: "unknown", degraded: false, notes: `operation_coverage=full; subchecks=${technique}; Language coverage: full (en).` },
+      findings: [{ id, audit: stage, technique, location: { file, scope: "line", line: 1 }, severity: "suggestion", issue, recommendation: `Clarify ${technique}.`, confidence: "judgment" }],
+    }));
+    const report = JSON.parse(run("scaffold-report", [...manifest, ...scope, "--preset", stage, "--body", body,
+      "--envelope", envelope, "--output-dir", `reports/${stage}`, "--dependency", "draft-baseline.md", "--record-findings", "--json"]));
+    reports.push(report.path);
+    run("coverage-index", [...manifest, "--scaffold-unit", "--source-report", report.path, "--subcheck", technique,
+      "--unit-id", `${stage}-1`, "--unit-out", `reports/coverage/${stage}.json`, "--register"]);
+    run("review-brief", projectArgs);
+    if (stage === "diagnostics") {
+      run("set-pending", [...projectArgs, ...scope, "--operation", stage, "--status", "awaiting_author",
+        "--reason", "Continue, skip or hand off?", "--artifact", report.path, "--digest"]);
+      const { projection } = JSON.parse(run("check", [...projectArgs, "--digest", "--json"]));
+      assert.equal(projection.pending_action.status, "awaiting_author");
+    }
+    const route = stage === "diagnostics"
+      ? run("markdown-sections", ["--route", "revise-draft:diagnostics-new"]).split("### Both diagnostics routes\n")[1]?.split("\n## ")[0]
+      : section("4. Characters");
+    const transition = route.match(/--operation [a-z-]+ --status [a-z_]+ --session-note-stdin --digest/)?.[0];
+    assert.equal(transition, `--operation ${next} --status in_progress --session-note-stdin --digest`);
+    const check = JSON.parse(run("check", [...projectArgs, "--full", "--json"]));
+    assert.equal(check.valid, true);
+    assert.equal(check.evidence.input_mismatches.count, 0);
+    const note = `# Session Note: ${next}
+
+- Operation: ${next}
+- Active plan: none
+- Work performed: Verified ${stage}, ${id} open.
+- Author decisions: none
+- Artifacts:
+  - Reports: ${reports.join(", ")}
+  - Backups: none
+  - Other: reports/coverage-index.json, reports/review_brief.md
+- Open questions: none
+- Stale propagation: none
+- Next action: Run ${next}.
+`;
+    const result = JSON.parse(run("set-pending", [...projectArgs, ...scope, ...transition.split(" "),
+      "--reason", `Verified ${stage}; run ${next}.`, ...reports.flatMap((item) => ["--artifact", item]),
+      "--artifact", "reports/coverage-index.json", "--artifact", "reports/review_brief.md"], note));
+    assert.equal(result.pending_action.scope_id, "scope-1");
+    assert.equal(result.pending_action.operation, next);
+    assert.equal(result.pending_action.status, "in_progress");
+    assert.ok(result.pending_action.artifacts.includes(result.session_note.path));
+    assert.ok(reports.every((item) => result.pending_action.artifacts.includes(item)));
+    assert.equal(await readFile(path.join(project, result.session_note.path), "utf8"), note);
+    assert.ok((await readFile(path.join(project, "PROJECT_STATE.md"), "utf8")).includes(`Pending action: \`${next}\` (in_progress)`));
+  }
+  assert.match(section("5. Revision plan"), /Automatically draft.*current in-scope `open` finding.*`diagnostics` and `characters`/);
+  const tracker = await readFile(path.join(project, "audit-tracker.md"), "utf8");
+  assert.match(tracker, /^\| DIAG-001 .*\| open \|/m);
+  assert.match(tracker, /^\| CHAR-001 .*\| open \|/m);
+  assert.equal(await readFile(path.join(project, file), "utf8"), text);
+});
+
 test("setup carries self-contained preflight, validation, state, intake, range, and installation CLIs", async (t) => {
   await mkdir(path.join(root, ".test-output"), { recursive: true });
   const temporaryRoot = await mkdtemp(path.join(root, ".test-output", "setup-cli-"));
