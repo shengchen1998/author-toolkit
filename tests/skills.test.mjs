@@ -109,8 +109,8 @@ test("setup assumes the five strategy entries are installed", async () => {
 
   assert.match(setupStep, /Assume these entries are installed; do not check their host visibility or ask the author to confirm it/);
   assert.match(setupStep, /`ask-author` as the optional "help me choose" routing entry/);
-  assert.match(setupStep, /automatically performs authorized analysis, verification and derived work/);
-  assert.match(setupStep, /End with the available routes and any blockers\. Leave invocation to the author/);
+  assert.match(setupStep, /By default, briefly state readiness in the author's language and show only the applicable next entry for the project and goal/);
+  assert.match(setupStep, /Compare all five only on request, distinguishing eligible and blocked entries\. Leave invocation to the author/);
   assert.match(setup, /reuse that command syntax for these entries/);
   assert.match(readyRule, /installation and project state pass, and all selected paths are registered\./);
   assert.match(readyRule, /Assume the five strategy entries are installed without checking or reporting their host visibility/);
@@ -170,13 +170,12 @@ test("new-project setup passes selected roots and optional titles explicitly", a
   assert.match(newSetup, /always passing the selected manuscript root explicitly, including the default `manuscript\/`/);
   assert.match(newSetup, /add `--title <project-title>` only when the author supplied a title/);
   assert.doesNotMatch(newSetup, /`--manuscript-root <selected-project-relative-path>` when supplied/);
-  assert.match(newSetup, /Use the author's stated language for subsequent author-visible progress and summaries, defaulting to the selected language when no preference is stated/);
+  assert.match(newSetup, /Use the author's stated language for progress and summaries, defaulting to the selected language/);
   assert.match(newSetup, /preserve machine identifiers, enum values, and verbatim CLI output/);
-  assert.match(newSetup, /Finish this selection step with a dedicated author-visible progress message naming the `new` branch, selected language and manuscript root, selected shared-state paths, and the upcoming scaffold, `AGENTS.md` and `CLAUDE.md` installation, and create-only `START_HERE.md`/);
-  assert.match(newSetup, /Continue to scaffold after sending the update, without waiting for an additional confirmation/);
-  const progress = newSetup.indexOf("Finish this selection step with a dedicated author-visible progress message");
-  const scaffold = newSetup.indexOf("2. Run `node <setup-skill-root>/scripts/setup-report.mjs capture");
-  assert.ok(progress >= 0 && progress < scaffold, "New-project setup must report selected paths before scaffolding");
+  assert.match(newSetup, /if several plausible roots or manuscript paths exist, present the choices and let the author select one/);
+  assert.match(newSetup, /Mention the language or manuscript root only when useful to check a selection/);
+  assert.match(newSetup, /Once paths are clear, continue to scaffold without a progress recap or additional confirmation\.\n2\. Run .*--kind scaffold/);
+  assert.doesNotMatch(newSetup, /dedicated author-visible progress message/);
 });
 
 test("deterministic initialization and semantic skills have one implementation each", async () => {
@@ -260,6 +259,19 @@ test("author-facing entries use host-independent skill invocation", async () => 
       assert.match(text, /Use the same setup command forms as `revise-fiction`/);
     }
   }
+});
+
+test("ask-author checks the full project context and returns just the requested status or route", async () => {
+  const ask = await readFile(path.join(root, "skills/ask-author/SKILL.md"), "utf8");
+  assert.match(ask, /run its `read`, `validate`, and `status` procedures separately/);
+  assert.match(ask, /Check internally:[\s\S]*current scope ID and confirmation, pending action[\s\S]*all stale or blocked evidence and reasons; approval, backup, commit, restore and missing-path errors/);
+  assert.match(ask, /tracker, latest session, scope, inputs and evidence for the first unfinished authorized step/);
+  assert.match(ask, /Summarize where work stands in plain language.*Separate project failures from blockers affecting only specific work; explain impact and recovery/);
+  assert.match(ask, /technical details only on request or as needed to resolve a problem.*Skip progress recaps and artifact lists/);
+  assert.match(ask, /End with the current question or options only when a choice is needed/);
+  assert.match(ask, /Show only applicable routes.*give its command without a choice prompt/);
+  assert.match(ask, /If missing, show only `setup-author-toolkit`.*then stop/);
+  assert.doesNotMatch(ask, /Display:\s+- current scope ID/);
 });
 
 test("project instructions defer detailed routing and write procedures", async () => {
@@ -646,7 +658,7 @@ test("setup and routine navigation keep operational history listings bounded", a
   }
   assert.match(setup, /Resolve `<setup-skill-root>` directly and use only this procedure's commands and linked files for installation-payload discovery, navigation, and verification; do not enumerate skill or payload directories\./);
   assert.match(existingSetup, /For an existing v3\.1 manifest, run `node <setup-skill-root>\/scripts\/setup-report\.mjs capture --report-store <report-store> --kind initialize -- --project-root <project-root>` for the bounded projection/);
-  assert.match(setup, /Leave payload verification to doctor\/check and treat `assets\/payload-manifest\.json` as their machine-readable input\. Read the toolkit version from the captured doctor\/check JSON when needed, and use the rendered setup report for the author-facing payload summary\./);
+  assert.match(setup, /Leave payload verification to doctor\/check and treat `assets\/payload-manifest\.json` as their machine-readable input\. Read the toolkit version from the captured doctor\/check JSON when needed\./);
   assert.doesNotMatch(setup, /print `payload-manifest\.json`/);
   assert.doesNotMatch(setup, /inspect-root\.mjs/);
   assert.match(newSetup, /at most 12 candidate manuscript paths with an omitted count/);
@@ -728,15 +740,15 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /every non-reusable navigation-cache result/);
   assert.match(setup, /setup-report\.mjs render --report-store <report-store>/);
   const setupFinalCheck = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind check -- --project-root <project-root> --diagnose");
-  const setupProgress = setup.indexOf("End this step with an author-visible progress message that reports the captured final check's installation, project-state, and requested strategy-gate results and that report rendering is next.");
-  assert.match(setup, /Include it immediately before the rendering tool calls in the same response\./);
-  assert.match(setup, /It requires no author confirmation/);
-  assert.match(setup, /Sending this message is the completion condition for this step/);
   const setupRender = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs render --report-store <report-store>");
-  assert.ok(setupFinalCheck >= 0 && setupFinalCheck < setupProgress && setupProgress < setupRender, "Setup must report final-check results before rendering");
-  assert.match(setup, /The author-facing response consists of the rendered report verbatim, followed by the strategy routing and scope explanation below/);
-  assert.match(setup, /Preserve the report's emitted language, order, headings, fields, status values, and explanatory text/);
-  assert.match(setup, /write the appended routing explanation in the author's language/);
+  assert.ok(setupFinalCheck >= 0 && setupFinalCheck < setupRender, "Setup renders after the diagnostic check");
+  assert.match(setup, /Proceed directly to rendering once the final check is captured, even on a reported project or gate failure/);
+  assert.match(setup, /Keep progress to material changes or delays.*cause, affected work and recovery step.*technical details only on request or as needed for recovery/);
+  assert.match(setup, /End with the result or the current choice, without repeating progress or appending a command log/);
+  assert.match(setup, /Keep the full rendered report as internal evidence in this session/);
+  assert.match(setup, /Show the full report verbatim only on request, preserving its language, order, headings, fields, status values and explanations/);
+  assert.match(setup, /If rendering fails, clean up the report store, report the error, and stop/);
+  assert.doesNotMatch(setup, /author-visible progress message|author-facing response consists of the rendered report verbatim/);
   assert.match(readme, /It reports any non-reusable\s+navigation-cache state/);
   assert.match(zhReadme, /setup 报告所有非可复用的导航缓存状态/);
 
@@ -903,7 +915,7 @@ test("setup discloses only the selected project branch", async () => {
   assert.doesNotMatch(existingSetup, /author-project\/SKILL\.md|author-project\/references\/|read-operations\.md/);
   assert.doesNotMatch(newSetup, /author-project\/SKILL\.md|author-project\/references\//);
   assert.doesNotMatch(newSetup, /--author-project-root/);
-  assert.match(newSetup, /Register the detected or author-supplied language directly and report it in the final setup output/);
+  assert.match(newSetup, /Register the detected or author-supplied language directly/);
   assert.match(newSetup, /only when exactly one unomitted candidate exists/);
   assert.match(newSetup, /lexicographically first direct manuscript file with strict UTF-8 decoding and at most 300 Unicode code points without reading the whole manuscript/);
   assert.match(newSetup, /A non-unique or empty candidate selection returns no text; invalid UTF-8 is an explicit file-path error/);
@@ -924,17 +936,16 @@ test("new-project setup defines every strategy-entry status", async () => {
   ]);
 
   assert.match(setup, /for `write-fiction`, `revise-fiction`, `revise-request`, and `revise-increment`, apply the selected branch's routing rules for their required scopes and current-draft revision convergence/);
-  assert.match(newSetup, /When existing manuscript is registered, the final setup report must name the registered manuscript root/);
-  assert.match(newSetup, /those four entries are not currently eligible because their required base scope or previous scope has not been verified/);
-  assert.match(newSetup, /When the five strategy entries are presented in a table, include a status column and mark every row as follows/);
+  assert.match(newSetup, /Do not infer a full-manuscript base scope for `write-fiction`, `revise-fiction`, or `revise-request`, or a previous scope for `revise-increment`/);
+  assert.match(newSetup, /If the author requests a blocked entry, explain the missing base scope or previous scope/);
+  assert.match(newSetup, /Only for a requested comparison of all five entries, include a status column and mark every row as follows/);
   assert.match(newSetup, /Mark `write-fiction`, `revise-fiction`, `revise-request`, and `revise-increment` as `not currently eligible`, keeping that status in each row rather than only in surrounding prose/);
   assert.match(newSetup, /When existing manuscript is registered, mark `revise-draft` as `available` to establish the initial full-manuscript revision scope and reach current-draft revision convergence; otherwise, mark it as `not currently eligible`/);
   assert.match(newSetup, /`available` describes entry routing only and does not satisfy any operation's evidence gates/);
   assert.match(newSetup, /Do not present `final-review` as currently eligible from new-project setup/);
   assert.match(newSetup, /offer `revise-draft` to establish the full-manuscript base scope and reach current-draft revision convergence/);
   assert.match(newSetup, /For a project without manuscript, explain that no shared strategy is currently eligible and offer standalone `fiction-workshop` for initial drafting/);
-  assert.match(newSetup, /After a full-manuscript base scope reaches that state, offer `write-fiction` for a new creation batch, `revise-fiction` for requested whole-book work, or `revise-request` for revision of existing content/);
-  assert.match(newSetup, /manuscript file count alone establishes neither a full-manuscript scope nor current-draft revision convergence/);
+  assert.match(newSetup, /Manuscript file count alone establishes neither a full-manuscript scope nor current-draft revision convergence/);
 });
 
 test("convergence gates run strict execution checks without gating ordinary inspection", async () => {

@@ -29,9 +29,13 @@ test("context-fit checks judge complete proposals before author presentation", a
     /unavailable.*state the uncertainty.*never invent/is,
     /per-item proposal individually before presenting it/i,
     /repeat this check individually on every feedback-driven rewrite before re-presenting it/i,
-    /partially or fully accepted edits are combined into one write batch.*combined replacement read.*before recording exact `edit` approval/is,
-    /before review.*explicit acceptance.*conditionally authorizes/i,
-    /combined read passes without conflicts.*inputs still match.*within authorization.*without asking again/i,
+    /each item, including in requested batches, on resume and after feedback/i,
+    /short title.*passage and scope.*`issue` by ID from the verified current report.*problem and its effect in the author's language.*original and exact candidate.*context result.*tradeoff/i,
+    /omit a separate recommendation when the change is clear; keep `recommendation` in the report/i,
+    /before the decision.*conditional authorization in the accept option itself.*end with three choices: .*accept C1 and write it directly if checks pass.*revise with feedback.*reject\/defer/i,
+    /pause or final check in that option and before writing.*exact candidate.*bound internally to the operation, scope, paths, actions, and input versions/i,
+    /assemble only explicitly accepted text.*combined replacement read even for one item or a split batch/i,
+    /combined read passes without conflicts.*inputs still match.*dependencies are current.*within authorization.*no pause or requested check is pending.*records exact `edit` approval.*without asking again/i,
     /legacy selections lacking write authorization for explicit review/i,
     /if nothing was accepted, write nothing/i,
   ]) {
@@ -91,13 +95,15 @@ test("prose and AI rewrite callees use the same proposal-time check", async () =
   assert.ok(adapter.includes(referencePointer));
   assert.match(adapter, /complete the context-fit check before presenting/i);
   assert.match(adapter, /When multiple spans or rewrite items are proposed, default to one active item at a time/i);
-  assert.match(adapter, /explicit choices to accept, revise with feedback.*or reject\/defer/i);
+  assert.match(adapter, /explicit choices to accept this exact rewrite for direct writing if checks pass, revise with feedback.*or reject\/defer/i);
   assert.match(adapter, /support partial acceptance without forcing all-or-nothing approval/i);
-  assert.match(adapter, /combined replacement read when multiple accepted items share one write batch/i);
+  assert.match(adapter, /combined replacement read even for a single item or split batch/i);
   assert.match(adapter, /record exact `edit` approval for the accepted set/i);
 
   assert.ok(reporting.includes(referencePointer));
   assert.match(reporting, /context-fit check does not approve a manuscript edit/i);
+  assert.match(reporting, /summarize results and material gaps once; give technical details on request or for recovery/i);
+  assert.match(reporting, /state the write condition in each accept option.*bind decisions internally per `#revision-write-gate`/i);
   assert.match(reporting, /caller records exact `edit` approval from explicit acceptance without another prompt/i);
 });
 
@@ -105,10 +111,12 @@ test("setup entry template distinguishes candidate acceptance from a scope chang
   const agentsTemplate = await read("skills/setup-author-toolkit/assets/AGENTS.md");
   const explicitDecisions = agentsTemplate.split("## Keep author decisions explicit\n")[1];
   assert.ok(explicitDecisions);
-  assert.match(explicitDecisions, /Present concrete edit proposals one item at a time by default/i);
-  assert.match(explicitDecisions, /accept, revise with feedback, or reject\/defer/i);
-  assert.match(explicitDecisions, /partial acceptance, not bundled all-or-nothing/i);
-  assert.match(explicitDecisions, /explicit acceptance of an exact candidate conditionally authorizes its write/i);
+  assert.match(agentsTemplate, /End with results or the current choice.*Keep full records.*technical details on request or for recovery/);
+  assert.match(explicitDecisions, /exact operation, scope, paths, actions, and input versions\. Bind these internally/);
+  assert.match(explicitDecisions, /default to one item; allow partial acceptance/i);
+  assert.match(explicitDecisions, /End with: accept this edit and write if checks pass, revise with feedback, or reject\/defer/i);
+  assert.match(explicitDecisions, /Honor final checks.*`edit` approval only for explicitly accepted text after a clean combined read within authorization on unchanged inputs/);
+  assert.match(explicitDecisions, /Authors confirm initial scope and membership, order or exclusion changes/);
   assert.match(explicitDecisions, /verified version-only update of the same scope/i);
 });
 
