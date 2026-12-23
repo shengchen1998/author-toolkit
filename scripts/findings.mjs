@@ -33,12 +33,13 @@ function usage() {
 Allocate IDs from all tracker and immutable-report history. Record a complete
 report batch under the shared write lock as one finding batch upsert, atomically
 writing finding rows and audit run rows while preserving author decisions and
-timestamps. Record one author decision on an existing finding row under the
-same lock, changing only that row's Status, Updated, and Decision or stale
-reason cells, plus its Current report when --report is given. decide does not
-refresh the review brief, the navigation cache, or session notes. Relative
---report paths resolve against the manifest's project root; absolute paths are
-preserved.`);
+timestamps. New findings enter as open. Use decide only for an explicit author
+decision or a stale reason, never for automatic inclusion in planning. It updates
+one existing finding row under the same lock, changing only that row's Status,
+Updated, and Decision or stale reason cells, plus its Current report when
+--report is given. decide does not refresh the review brief, the navigation
+cache, or session notes. Relative --report paths resolve against the manifest's
+project root; absolute paths are preserved.`);
 }
 
 function options(args) {

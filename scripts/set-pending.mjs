@@ -23,8 +23,14 @@ function usage() {
     [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
     [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin] [--digest]
 
-pending_action has no completed status; completed-operation stopping points
-stay on the current --operation with --status awaiting_author.
+At transitions, use the next authorized --operation with --status in_progress.
+Use awaiting_author for a required author decision and blocked for a blocker.
+pending_action has no completed status: at an explicit pause or the end of
+requested work, keep the current --operation with --status awaiting_author
+and explain the pause or end in --reason.
+Record --reason, persistent --artifact paths and --digest with the session note
+(--session-note-stdin or --session-note-file). Match its Operation to --operation.
+On recovery, reuse an existing note via --artifact instead of duplicating it.
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
 and linked from the manifest. Existing legacy manifests are not migrated.

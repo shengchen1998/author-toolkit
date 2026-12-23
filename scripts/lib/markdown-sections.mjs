@@ -136,6 +136,7 @@ export const READING_ROUTES = Object.freeze({
       preamble: true,
       sections: Object.freeze([
         "Task-based reading",
+        "Author decision loop",
         "Scope and input currency",
         "Stale propagation",
         "Pending actions and session writes",
