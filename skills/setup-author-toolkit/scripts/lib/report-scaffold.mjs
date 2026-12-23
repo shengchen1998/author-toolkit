@@ -634,9 +634,8 @@ export async function writeScaffoldedReport({
   const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
   const autoId = envelope.report_id === undefined;
 
-  const writeAndVerifyReport = async () => {
+  const writeAndVerifyReport = async (history = []) => {
     const stamp = compactUtcTimestamp(result.envelope.created_at, "created_at");
-    const history = autoId || autoFilename ? await reportFindingIdentities(projectRoot, manifest.paths.reports) : [];
     if (!autoId && history.some((record) => record.envelope.report_id === result.envelope.report_id)) {
       throw reportError(`duplicate report ID: ${result.envelope.report_id}`);
     }
@@ -692,20 +691,25 @@ export async function writeScaffoldedReport({
   if (recordFindings || autoId || autoFilename) {
     const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
     recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
-      if (!recordFindings) return writeAndVerifyReport();
-      const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
-      if (
-        !validateManifest(recordedManifest).valid ||
-        JSON.stringify(recordedManifest) !== JSON.stringify(manifest)
-      ) {
-        throw new Error("project manifest changed before finding recording; reread it before retrying");
+      if (recordFindings) {
+        const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
+        if (
+          !validateManifest(recordedManifest).valid ||
+          JSON.stringify(recordedManifest) !== JSON.stringify(manifest)
+        ) {
+          throw new Error("project manifest changed before finding recording; reread it before retrying");
+        }
       }
-      await writeAndVerifyReport();
+      const lockedHistory = autoId || autoFilename
+        ? await reportFindingIdentities(projectRoot, manifest.paths.reports)
+        : undefined;
+      await writeAndVerifyReport(lockedHistory);
+      if (!recordFindings) return null;
       try {
         return await recordReportFindings(
           { manifest: resolvedManifestPath, reports: [target] },
           manifest,
-          { locked: true },
+          { locked: true, lockedHistory },
         );
       } catch (error) {
         await rollbackCreatedReport(target, resolvedDestination, error, removeFile);

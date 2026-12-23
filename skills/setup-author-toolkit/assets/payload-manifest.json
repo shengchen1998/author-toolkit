@@ -176,7 +176,7 @@
     },
     {
       "path": "scripts/lib/digest.mjs",
-      "sha256": "fd6c09a9f20415245a8f6c4e0b8142d4189a109abb35ba0f0691f1b8ff4e09d8"
+      "sha256": "559ef660df401cb3450b6ddd836a859978443ec76de858a97d4dba070b6cef84"
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
@@ -188,7 +188,7 @@
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
-      "sha256": "d4654b28ddc36b2d07718632cce98f866ec2dcb363e7427db051f5e27fb5e13d"
+      "sha256": "4ad2d1c284e8028bb01c79a310987b1e00ea101f11d750a9c879c4a79ec5077b"
     },
     {
       "path": "scripts/lib/execution-receipts.mjs",
@@ -212,7 +212,7 @@
     },
     {
       "path": "scripts/lib/finding-recording.mjs",
-      "sha256": "d8c01b8645a6b363c446376440c3d7b2f171e7d774a88a68aab59cc62862ddfb"
+      "sha256": "c9f40536e6da535491ff7d4341dd2366d046b0cc1922e3a90cba57b8cb54178b"
     },
     {
       "path": "scripts/lib/findings.mjs",
@@ -252,7 +252,7 @@
     },
     {
       "path": "scripts/lib/pending-artifacts.mjs",
-      "sha256": "b299750b1b0aa10efa4439907ee1cc837fcba9a11224cc058d48a6cc2a2cf8ec"
+      "sha256": "2f31b8a52d49346aee3f6cb5b25a05e13739763fdd5ec104410ad7ec75a6dbf1"
     },
     {
       "path": "scripts/lib/project-files.mjs",
@@ -276,7 +276,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "5db9bcd14be8ff3ec61b608586833d3e2d29572692fb9de6b11f6c3a1d1ec13e"
+      "sha256": "48500c57891c1fd85ab61be38ce29afe59dbfd37495c34b3b1f872ae766e38e5"
     },
     {
       "path": "scripts/lib/review-brief.mjs",

@@ -6,7 +6,7 @@ import { writeJsonAtomic } from "./atomic-json.mjs";
 import { inspectProjectEvidence, latestReviewJobs, readProjectReviewJobs, selectLatestReports } from "./evidence-inspection.mjs";
 import { reportFindingIdentities } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
-import { PENDING_ARTIFACT_INDEX, refreshPendingForEvidence } from "./pending-artifacts.mjs";
+import { pendingArtifactPaths, refreshPendingForEvidence } from "./pending-artifacts.mjs";
 import { inspectProjectManifest } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { syncTrackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
@@ -118,19 +118,14 @@ async function plan(projectRoot, state, operation) {
   const { manifest, tracker, reports } = state;
   const scopeId = manifest.current_scope?.scope_id;
   const protectedPaths = new Set([manifest.paths.audit_tracker]);
-  const pendingPaths = new Set();
   const blocked = [];
   const keep = (value) => {
     const safe = portable(projectRoot, value);
     if (safe) protectedPaths.add(safe);
   };
   trackerReportPaths(tracker, projectRoot, protectedPaths);
-  if (manifest.pending_action) {
-    for (const artifact of manifest.pending_action.artifacts ?? []) pendingPaths.add(artifact);
-    if (manifest.pending_action.artifact_index) {
-      const pending = JSON.parse(await readFile(path.join(projectRoot, PENDING_ARTIFACT_INDEX), "utf8"));
-      for (const artifact of pending.artifacts ?? []) pendingPaths.add(artifact);
-    }
+  for (const artifact of await pendingArtifactPaths(projectRoot, manifest.pending_action)) {
+    keep(path.posix.normalize(artifact));
   }
   const indexPath = path.join(projectRoot, manifest.paths.reports, "coverage-index.json");
   let index = null;
@@ -262,9 +257,7 @@ async function plan(projectRoot, state, operation) {
       collectReportReferences(job, projectRoot, protectedPaths);
     }
   }
-  const replaceablePending = manifest.pending_action?.status === "awaiting_author" && manifest.pending_action.operation === operation;
-  const deletable = [...new Set(candidates.filter((candidate) =>
-    !protectedPaths.has(candidate) && !(pendingPaths.has(candidate) && !replaceablePending)))];
+  const deletable = [...new Set(candidates.filter((candidate) => !protectedPaths.has(candidate)))];
   if (blocked.length) return {
     mode: manifest.evidence_retention?.mode ?? "preserved",
     operation: operation ?? null,

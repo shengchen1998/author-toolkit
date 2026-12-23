@@ -13,7 +13,7 @@ import { resolveProjectInput } from "./state-files.mjs";
 import { validateTrackerFindingIds, validateTrackerV3Markdown } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 
-export async function recordFindings(selection, manifest, { locked = false } = {}) {
+export async function recordFindings(selection, manifest, { locked = false, lockedHistory } = {}) {
   const manifestPath = path.resolve(selection.manifest);
   const projectRoot = projectRootFromManifest(manifestPath);
   const resolvedReports = (selection.reports ?? []).map((report) =>
@@ -36,7 +36,9 @@ export async function recordFindings(selection, manifest, { locked = false } = {
     if (!trackerValidation.valid) {
       throw new Error(trackerValidation.errors.map((error) => error.message).join("; "));
     }
-    const history = await reportFindingIdentities(projectRoot, recordedManifest.paths.reports);
+    const history = locked && lockedHistory !== undefined
+      ? lockedHistory
+      : await reportFindingIdentities(projectRoot, recordedManifest.paths.reports);
     const bounded = recordedManifest.evidence_retention?.mode === "bounded";
     const reportsRoot = path.resolve(projectRoot, recordedManifest.paths.reports);
     const reports = [];

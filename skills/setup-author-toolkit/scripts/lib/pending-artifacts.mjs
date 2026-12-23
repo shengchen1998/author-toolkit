@@ -126,6 +126,12 @@ export async function readPendingArtifactIndex(projectRoot) {
   return JSON.parse(await readFile(path.join(projectRoot, PENDING_ARTIFACT_INDEX), "utf8"));
 }
 
+export async function pendingArtifactPaths(projectRoot, pending) {
+  return pending?.artifact_index
+    ? (await readPendingArtifactIndex(projectRoot)).artifacts
+    : pending?.artifacts ?? [];
+}
+
 export function preparePendingAction(manifest, values, updatedAt) {
   const artifacts = [...new Set(values.artifacts ?? [])];
   for (const artifact of artifacts) {
@@ -274,10 +280,11 @@ export async function refreshPendingForEvidence({ projectRoot, manifestPath, ope
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const pending = manifest.pending_action;
   if (pending?.status !== "awaiting_author" || pending.operation !== operation) return manifest;
-  if (!(pending.artifacts ?? []).some((artifact) => artifacts.includes(artifact))) return manifest;
+  const current = await pendingArtifactPaths(projectRoot, pending);
+  if (!current.some((artifact) => artifacts.includes(artifact))) return manifest;
   const prepared = preparePendingAction(manifest, {
     ...pending,
-    artifacts: [...new Set([...pending.artifacts ?? [], ...artifacts])],
+    artifacts: [...current, ...artifacts],
   }, updatedAt);
   await writeAtomic(manifestPath, prepared.manifest);
   if (prepared.index) await writeAtomic(path.join(projectRoot, PENDING_ARTIFACT_INDEX), prepared.index);

@@ -8,7 +8,7 @@ import { inspectProjectManifest } from "./project-inspection.mjs";
 import { selectProjectReviewJobs } from "./evidence-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { splitTrackerRow, TRACKER_STATUSES } from "./tracker.mjs";
-import { readPendingArtifactIndex } from "./pending-artifacts.mjs";
+import { pendingArtifactPaths } from "./pending-artifacts.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
 import { code, concise, manifestNavigationFields } from "./navigation-fields.mjs";
@@ -48,7 +48,9 @@ function relativePath(value) {
 
 async function latestFile(projectRoot, directory, extension, excludedPaths = new Set(), auditTimes) {
   if (!relativePath(directory)) return null;
-  let latest = null;
+  const contenders = [];
+  let latestSecond = Number.NEGATIVE_INFINITY;
+  let fallback = null;
   async function visit(relativeDirectory) {
     let entries;
     try {
@@ -61,24 +63,39 @@ async function latestFile(projectRoot, directory, extension, excludedPaths = new
       const relative = path.posix.join(relativeDirectory, entry.name);
       if (entry.isDirectory()) await visit(relative);
       else if (entry.isFile() && entry.name.endsWith(extension) && !excludedPaths.has(relative)) {
-        const absolute = path.resolve(projectRoot, relative);
         let time = filenameTime(entry.name);
         const timestamp = auditTimes?.get(relative);
-        if (auditTimes && !time) {
-          try {
-            time = reportTime({ path: relative, envelope: extractReportEnvelope(await readFile(absolute, "utf8")) });
-          } catch (error) {
-            if (error.code !== "ERR_REPORT_ENVELOPE") throw error;
-          }
-        }
         if (Number.isFinite(timestamp)) time = { timestamp, sequence: time?.sequence ?? 1 };
-        const candidate = { path: relative, time, mtimeMs: time ? undefined : (await stat(absolute)).mtimeMs };
-        if (!latest || compareArtifactFiles(candidate, latest) > 0) latest = candidate;
+        if (!time) {
+          const candidate = { path: relative, mtimeMs: (await stat(path.resolve(projectRoot, relative))).mtimeMs };
+          if (!fallback || compareArtifactFiles(candidate, fallback) > 0) fallback = candidate;
+          continue;
+        }
+        const second = Math.floor(time.timestamp / 1000);
+        if (second < latestSecond) continue;
+        if (second > latestSecond) contenders.length = 0;
+        latestSecond = second;
+        contenders.push({ path: relative, time });
       }
     }
   }
   await visit(directory);
-  return latest?.path ?? null;
+  if (!contenders.length) return fallback?.path ?? null;
+  if (auditTimes && contenders.length > 1) {
+    const latestTime = contenders.reduce((max, file) => Math.max(max, file.time.timestamp), -Infinity);
+    for (const candidate of contenders) {
+      if (Number.isFinite(auditTimes.get(candidate.path)) &&
+          (candidate.time.timestamp < latestTime || candidate.time.sequence > 1)) continue;
+      const markdown = await readFile(path.resolve(projectRoot, candidate.path), "utf8");
+      try {
+        const envelope = extractReportEnvelope(markdown);
+        candidate.time = reportTime({ path: candidate.path, envelope }) ?? candidate.time;
+      } catch (error) {
+        if (error.code !== "ERR_REPORT_ENVELOPE") throw error;
+      }
+    }
+  }
+  return contenders.reduce((latest, file) => compareArtifactFiles(file, latest) > 0 ? file : latest).path;
 }
 
 function findingCounts(tracker) {
@@ -99,8 +116,8 @@ function fallbackReport(tracker) {
 }
 
 async function pendingArtifacts(pending, projectRoot) {
-  const artifacts = pending?.artifacts ?? [];
-  const total = pending?.artifact_index ? (await readPendingArtifactIndex(projectRoot)).artifacts.length : artifacts.length;
+  const artifacts = await pendingArtifactPaths(projectRoot, pending);
+  const total = artifacts.length;
   if (total === 0) return "none recorded";
   const visible = artifacts.slice(0, 2).map(code).join(", ");
   const remainder = total > 2 ? `, + ${total - 2} more; see ${code(pending.artifact_index ?? ".author-toolkit/project.json")}` : "";

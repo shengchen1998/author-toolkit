@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { timestampWarnings } from "../scripts/lib/artifact-time.mjs";
+import { refreshPendingForEvidence } from "../scripts/lib/pending-artifacts.mjs";
 import { syncTrackerFindingHistory, trackerFindingHistory } from "../scripts/lib/tracker-history.mjs";
 import { createEvidenceFixture } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
@@ -14,9 +15,9 @@ const stamp = "2026-12-19T010203Z";
 const setup = path.join(root, "skills/setup-author-toolkit");
 const clock = `import { mock } from 'node:test'; mock.timers.enable({ apis: ['Date'], now: ${Date.parse(now)} });`;
 
-function cli(name, args, input, status = 0) {
+function cli(name, args, input, status = 0, preload = "") {
   const result = spawnSync(process.execPath, [
-    "--import", `data:text/javascript,${encodeURIComponent(clock)}`,
+    "--import", `data:text/javascript,${encodeURIComponent(clock + preload)}`,
     path.join(setup, "scripts", `${name}.mjs`), ...args,
   ], { encoding: "utf8", input });
   assert.equal(result.status, status, result.stderr || result.stdout);
@@ -46,6 +47,75 @@ async function project(t) {
   return { projectRoot, report, pending, envelope };
 }
 
+function limitHistoryReads(limit, suffix = "/reports/current-scope-review/intent-r1.md") {
+  return `
+    import fs from 'node:fs/promises';
+    import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.readFile;
+    let count = 0;
+    fs.readFile = async (file, ...args) => {
+      if (String(file).endsWith(${JSON.stringify(suffix)}) && ++count > ${limit}) {
+        throw new Error('excessive history reads');
+      }
+      return read(file, ...args);
+    };
+    syncBuiltinESMExports();
+  `;
+}
+
+test("retention protects inline and indexed pending notes even with a later historical session", async (t) => {
+  const { projectRoot, pending } = await project(t);
+  const roots = ["--project-root", projectRoot];
+  const args = [...roots, "--operation", "diagnostics"];
+  const note = "- Operation: diagnostics\n";
+  cli("set-pending", [...pending, "--updated-at", "2026-12-19T01:15:03Z"], note);
+  const inline = cli("set-pending", pending, note).session_note.path;
+  const other = ["story-bible.md", "audit-tracker.md", "reports/coverage-index.json", "reports/review_brief.md",
+    "manuscript/chapter-01.md", "manuscript/chapter-02.md", "manuscript/chapter-03.md"];
+  const indexed = cli("set-pending", [...pending, ...[inline, ...other].flatMap((file) => ["--artifact", file])], note);
+  assert.equal(indexed.artifact_count, 9);
+  assert.ok(!indexed.pending_action.artifacts.includes(indexed.session_note.path));
+  const plan = cli("evidence-retention", args);
+  for (const file of [inline, indexed.session_note.path]) {
+    assert.ok(!plan.candidates.includes(file), file);
+    assert.ok(plan.protected_paths.includes(file), file);
+  }
+  cli("evidence-retention", [...args, "--enable", "--apply"]);
+  await refreshPendingForEvidence({
+    projectRoot,
+    manifestPath: path.join(projectRoot, ".author-toolkit/project.json"),
+    operation: "diagnostics",
+    artifacts: ["reports/coverage-index.json", "reports/current-scope-review/intent-r2.md"],
+    updatedAt: now,
+  });
+  const index = JSON.parse(await readFile(path.join(projectRoot, indexed.pending_action.artifact_index), "utf8"));
+  assert.deepEqual(index.artifacts.slice(8), [indexed.session_note.path, "reports/current-scope-review/intent-r2.md"]);
+  for (const file of [inline, indexed.session_note.path]) assert.equal(await readFile(path.join(projectRoot, file), "utf8"), note);
+  assert.equal(cli("check", [...roots, "--full", "--json"]).valid, true);
+});
+
+test("digest breaks explicit timestamp ties across directories by auto ID, reading only tied reports", async (t) => {
+  const { projectRoot, report, pending } = await project(t);
+  const write = (dir) => cli("scaffold-report", [...report, "--output-dir", dir, "--created-at", now]);
+  const older = write("reports/z");
+  const latest = write("reports/a");
+  assert.equal(path.basename(older.path), path.basename(latest.path));
+  assert.equal(latest.report_id, `${older.report_id}-002`);
+  cli("set-pending", pending, "Note\n");
+  const digest = await readFile(path.join(projectRoot, "PROJECT_STATE.md"), "utf8");
+  assert.ok(digest.includes(`Latest report: \`${latest.path}\``));
+  const roots = ["--project-root", projectRoot];
+  assert.equal(cli("check", [...roots, "--full", "--json"]).evidence.selection.latest_report, latest.path);
+  assert.deepEqual(cli("evidence-retention", [...roots, "--operation", "diagnostics"]).candidates, [older.path]);
+  cli("set-pending", pending, "Another note\n", 0, limitHistoryReads(0));
+});
+
+test("auto allocation and locked ingestion read retained history only once", async (t) => {
+  const { report } = await project(t);
+  const published = cli("scaffold-report", [...report, "--output-dir", "reports/diagnostics"], undefined, 0, limitHistoryReads(1));
+  assert.deepEqual(published.record_findings.audit_runs.inserted, [published.path]);
+});
+
 test("same-second installed reports and sessions preserve UTC, latest pointers and bounded retention", async (t) => {
   const { projectRoot, report, pending } = await project(t);
   const roots = ["--project-root", projectRoot];
@@ -65,7 +135,7 @@ test("same-second installed reports and sessions preserve UTC, latest pointers a
   const note = "- Operation: diagnostics\n- Next action: ";
   const old = cli("set-pending", pending, `${note}First\n`);
   await utimes(path.join(projectRoot, old.session_note.path), new Date(), new Date("2030-01-01"));
-  const latest = cli("set-pending", pending, `${note}Second\n`);
+  const latest = cli("set-pending", pending, `${note}Second\n`, 0, limitHistoryReads(0, third.path));
   assert.equal(latest.session_note.path, `sessions/${stamp}-002_diagnostics.md`);
   assert.deepEqual(latest.pending_action.artifacts, [latest.session_note.path]);
   assert.equal(latest.pending_action.updated_at, now);
