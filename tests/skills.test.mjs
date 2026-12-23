@@ -547,7 +547,7 @@ test("draft baseline source fidelity produces an auditable review before publica
   assert.match(freshContextPass, /When a scope exceeds ~8–10 assertions, split the independent Source-fidelity pass into ascending ID batches of ~8–10 assertions rather than a single oversized pass\./);
   assert.match(freshContextPass, /When read-only subagent capability is available and authorized, use one new, non-resume read-only subagent per batch \(in parallel when supported, or sequentially otherwise\) as the independent reviewer rather than same-context review/);
   assert.match(freshContextPass, /If that route is unavailable or fails, use another genuinely fresh context when one can be obtained/);
-  assert.match(freshContextPass, /Perform the same pass in the current context only when no fresh context can be obtained—applying \[source-fidelity reviewer prompt\]\(\.\.\/assets\/source-fidelity-reviewer-prompt\.md\) directly—and disclose the concrete reason no fresh context could be obtained in the invocation summary/);
+  assert.match(freshContextPass, /Perform the same pass in the current context only when no fresh context can be obtained—applying \[source-fidelity reviewer prompt\]\(\.\.\/assets\/source-fidelity-reviewer-prompt\.md\) directly—and tell the author why a fresh context was unavailable.*Record that limitation in the session note/);
   assert.doesNotMatch(freshContextPass, /a read-only subagent may perform this pass/);
   assert.match(freshContextPass, /Whenever the read-only subagent can read files directly, pass the confirmed-scope manuscript file paths rather than inlining full manuscript text and restrict it to reading only those listed manuscript paths; inline manuscript excerpts only when direct file reading is unavailable\./);
   assert.match(freshContextPass, /The independent reviewer returns only the per-ID review table data rows \(no Markdown header row and no `\| --- \|` separator row\)/);
@@ -584,7 +584,7 @@ test("draft baseline source fidelity produces an auditable review before publica
   assert.match(validationRef, /`…` or `\.\.\.` separates nonempty fragments that must match in order/);
   assert.match(validationRef, /A path and lines without a quotation remain valid/);
   assert.match(validationRef, /does not establish assertion atomicity, support from free-form citations or paraphrases/);
-  assert.match(baselineGate, /The source-fidelity review, including its required fresh-context pass or, only when no fresh context can be obtained, its same-context fallback with the concrete reason disclosed in the invocation summary, and installed draft-baseline validator pass before publication/);
+  assert.match(baselineGate, /The source-fidelity review, including its required fresh-context pass or, only when no fresh context can be obtained, its same-context fallback with the concrete reason disclosed to the author and recorded in the session note, and installed draft-baseline validator pass before publication/);
   assert.match(baselineGate, /evaluates the baseline against the manuscript, rather than the manuscript against the baseline/);
   assert.match(baselineGate, /Every final assertion ID has exactly one review row/);
   assert.match(baselineGate, /every move ID occurs in its named destination/);
@@ -1187,10 +1187,10 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(reporting, /#revalidating-stale-findings.*`stale` ID recurs or its history is unclear/);
   assert.match(state, /## Author decision loop/);
   assert.match(state, /creative choice, concrete manuscript candidate review, scope confirmation or change, or another explicit authorization/);
-  assert.match(state, /ask one question.*only the selected item is active/);
+  assert.match(state, /ask one question with relevant evidence and tradeoffs/);
   assert.match(state, /discussion alone does not advance the queue or approve work/);
   assert.match(state, /explicitly request batch handling/);
-  assert.match(state, /mention once that the author can reply by ID with several decisions/);
+  assert.match(state, /For batches, mention once before the options that the author can reply by ID with several decisions/);
   assert.match(state, /advance in the same turn.*Respect narrower requests and pauses.*End analysis-only work with results and gaps/);
   assert.match(draftGates, /independent drafts before publishing and ingesting findings/);
   assert.match(state, /Keep nonblocking unknowns labeled as unknown/);
@@ -1225,8 +1225,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(afterScopeConfirmationPointer, /After explicit scope confirmation, in the same `\/revise-draft` activation \(including a same-chat author reply to the scope gate\) when the before-confirmation route remains complete and unchanged in context/);
   assert.match(afterScopeConfirmationPointer, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:first-scope-after-cont`/);
   assert.match(afterScopeConfirmationPointer, /\[First scope same-invocation continuation\]\(references\/stage-gates\.md#first-scope-same-invocation-continuation\)/);
-  assert.match(afterScopeConfirmationPointer, /That single-hop route command is this step's completion condition/);
-  assert.match(afterScopeConfirmationPointer, /send any confirmation receipt in the same turn as that call/);
+  assert.match(afterScopeConfirmationPointer, /Run that single-hop route command in the same turn; the call completes this step/);
   for (const [heading, anchor] of [
     ["Direct entry and skips", "direct-entry-and-skips"],
     ["Strategy switching and evidence reuse", "strategy-switching-and-evidence-reuse"],
@@ -1248,7 +1247,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.ok(resumedScopeGate);
   assert.match(resumedScopeGate, /`projection\.current_scope\.status` is `proposed`/);
   assert.match(resumedScopeGate, /operation `intake`, status `awaiting_author`, and the same `scope_id`/);
-  assert.match(resumedScopeGate, /With no new author decision and no known missing session note, present the exact recorded scope for confirmation and stop after the successful startup check/);
+  assert.match(resumedScopeGate, /With no new author decision and no known missing session note, use the concise first scope prompt below for that exact record and stop after the successful startup check/);
   assert.match(resumedScopeGate, /do not rerun `intake-inventory`, `record-scope`, the session-note write, `set-pending`, or another navigation-cache refresh/);
   assert.match(resumedScopeGate, /When the author has just confirmed that exact record after restarting `\/revise-draft`, resuming in a new session, or otherwise lacking the complete before-confirmation route in context/);
   assert.match(resumedScopeGate, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:first-scope-after-new`/);
@@ -1438,7 +1437,7 @@ test("revise-draft baseline publication uses bounded automatic evidence routes",
     ["Set pending", projectOperations, "set-pending"],
     ["Pending actions and session writes", stateReference, "pending-actions-and-session-writes"],
     ["Revision loop", "stage-gates.md", "revision-loop"],
-    ["Reports and invocation summary", "../SKILL.md", "reports-and-invocation-summary"],
+    ["Reports and stopping points", "../SKILL.md", "reports-and-stopping-points"],
   ];
   const publicationLinks = [...publicationRoute.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map((match) => {
     const target = match[2].match(/^(?:(.*\.md))?#([a-z0-9-]+)$/);
@@ -1478,7 +1477,7 @@ test("revise-draft baseline publication uses bounded automatic evidence routes",
     "After the review and validation pass",
     "writes.mjs publish-baseline",
     "Apply [Stale propagation]",
-    "Give one short progress update",
+    "with the saved path, version, reason and session note",
     "--operation diagnostics --status in_progress",
     "revise-draft:diagnostics-cont",
     "revise-draft:diagnostics-new",
@@ -1743,16 +1742,15 @@ test("revise-draft first scope separates mechanical scope proposal from semantic
   assert.ok(afterScopeConfirmation);
   assert.match(beforeScopeConfirmation, /Use only the inventory results, `projection\.language`, and author-supplied choices to propose scope membership, reading order, and exclusions/);
   assert.match(beforeScopeConfirmation, /defer manuscript-content reads and semantic intake fields until after explicit scope confirmation/);
-  assert.match(beforeScopeConfirmation, /End the read-only phase with an author-visible progress message/);
-  assert.match(beforeScopeConfirmation, /reports the actual inventory coverage, the proposed scope ID and its membership, reading order, and exclusions, and the pending `intake` operation with `awaiting_author` status/);
-  assert.match(beforeScopeConfirmation, /List every upcoming write in that message: `record-scope` and `set-pending --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`, creating the session note, recording `pending_action`, and refreshing the navigation cache in one invocation\)/);
-  assert.match(beforeScopeConfirmation, /Include it immediately before those write calls in the same response\./);
-  assert.match(beforeScopeConfirmation, /It requires no author confirmation/);
-  assert.match(beforeScopeConfirmation, /Sending this message is the completion condition for the read-only phase/);
+  assert.doesNotMatch(beforeScopeConfirmation, /author-visible progress message|List every upcoming write|Sending this message/);
+  assert.match(beforeScopeConfirmation, /record the gate as `awaiting_author`.*`pending_action.reason`.*Record actual inventory coverage and the scope ID in the session note/);
+  assert.match(beforeScopeConfirmation, /first scope prompt and on resume.*one concise inventory result.*included files in reading order, exclusions and any gaps/);
+  assert.match(beforeScopeConfirmation, /Resolve ambiguous or truncated paths against the recorded scope.*Keep hashes, internal statuses and command details in the records/);
   const inventory = beforeScopeConfirmation.indexOf("complete the read-only `intake` inventory");
-  const progress = beforeScopeConfirmation.indexOf("End the read-only phase with an author-visible progress message");
-  const record = beforeScopeConfirmation.indexOf("After that report, record the proposed scope");
-  assert.ok(inventory >= 0 && inventory < progress && progress < record, "First-scope intake must report inventory coverage before recording scope");
+  const record = beforeScopeConfirmation.indexOf("record the proposed scope through `author-project` with `record-scope`");
+  const pending = beforeScopeConfirmation.indexOf("record the gate as `awaiting_author`");
+  const prompt = beforeScopeConfirmation.indexOf("End by asking whether to confirm this scope or change it");
+  assert.ok(inventory >= 0 && inventory < record && record < pending && pending < prompt, "Persist the proposal and pending decision before asking once");
   assert.match(afterScopeConfirmation, /read the confirmed-scope manuscript as needed to complete chapter identifiers, language coverage, and other semantic intake fields/);
   assert.match(draftGates, /For a first scope, pre-confirmation work is limited to the mechanical inventory and scope proposal/);
   assert.match(draftGates, /After scope confirmation, read the confirmed-scope manuscript as needed/);
@@ -2517,13 +2515,13 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
   assert.match(firstScopeBothRoutes, /Read `paths\.story_bible` \(when registered and present\) in the same first parallel read batch alongside the two templates\./);
   assert.match(
     draft,
-    /Finish each invocation with the current operation and scope, actual coverage, stale evidence, artifact paths, approvals or backups, unknowns, current-draft revision convergence status and blockers, and the exact next action\./,
+    /Record internally the current operation and scope, actual coverage, stale evidence, artifact paths, approvals and backups, unknowns, current-draft revision convergence status and blockers, and the exact next action\./,
   );
   assert.match(bothDiagnosticsRoutes, /\[Pending actions and session writes\]\(\.\.\/\.\.\/revise-fiction\/references\/state-and-findings\.md#pending-actions-and-session-writes\)/);
   for (const section of [firstScopeBothRoutes, bothPublicationRoutes]) {
     assert.match(
       section,
-      /finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\)/i,
+      /return the result per \[Reports and stopping points\]\(\.\.\/SKILL\.md#reports-and-stopping-points\)/i,
     );
   }
   assert.match(bothPublicationRoutes, /No author confirmation or publication approval is required/);
@@ -2862,7 +2860,7 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
     assert.ok(index > previousStep, `Diagnostics completion checklist step missing or out of order: ${step}`);
     previousStep = index;
   }
-  assert.match(bothDiagnosticsRoutes, /Summarize current `open` findings briefly.*same turn without a next-operation question/);
+  assert.match(bothDiagnosticsRoutes, /Summarize current `open` findings in the session note.*same turn without a next-operation question/);
   assert.match(bothDiagnosticsRoutes, /already covered or outside the request, advance to the first unfinished authorized operation/);
   assert.doesNotMatch(bothDiagnosticsRoutes, /stop for the author's explicit next operation|Summarize and stop:/);
 });
@@ -2940,7 +2938,12 @@ test("revise-draft revisits both audit gates after review and structural edits, 
   assert.match(loop, /After structural `chapter-revision` edits, re-enter at step 1 before dependent batches or `prose`.*#stale-propagation.*every change/);
   assert.match(loop, /1\. Recheck the confirmed scope.*#automatic-baseline-publication.*missing or affected `draft-baseline`.*changed baseline hash invalidates all dependents/);
   assert.match(loop, /2\. .*`diagnostics` → `characters`.*both pass by reuse.*#strategy-switching-and-evidence-reuse.*#coverage-units-and-synthesis/);
-  assert.match(section("Strategy switching and evidence reuse"), /full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match/);
+  const switching = section("Strategy switching and evidence reuse");
+  assert.match(switching, /End completed work with the result.*Route only when the author explicitly selects a next goal or requests a switch/);
+  assert.match(switching, /reconcile interrupted writes or commits first.*At a stable operation gate, show only the matching strategy's exact command and await explicit invocation/);
+  assert.match(switching, /expansion after creation to `revise-increment`.*current-draft revision convergence.*creation to `write-fiction`, full-book revision to `revise-fiction` and requested edits to `revise-request`/);
+  assert.doesNotMatch(switching, /offer `(?:write-fiction|revise-)/i);
+  assert.match(switching, /full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match/);
   assert.match(loop, /Run only missing or invalidated checks.*affected full-target synthesis.*update the coverage index.*without republishing/);
   assert.match(loop, /3\. Reconcile IDs and author decisions.*#finding-identity-across-reruns.*#revalidating-stale-findings/);
   assert.match(loop, /`revision-plan` → `chapter-revision`.*every relevant current in-scope `open` finding from review and audits.*outstanding accepted or requested edits/);
@@ -3110,7 +3113,7 @@ test("revise-draft disclosure, automatic transitions, setup deduplication and CL
     readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
   ]);
 
-  assert.match(draft, /after scope confirmation, finish `intake`, automatically derive and save `draft-baseline`, give a brief progress update and continue into `diagnostics` in the same turn/);
+  assert.match(draft, /after scope confirmation, finish `intake`, automatically derive and save `draft-baseline` and continue into `diagnostics` in the same turn/);
   assert.match(draft, /Advance automatically through `characters` into `revision-plan` with current in-scope `open` findings/);
   assert.match(draft, /After each verified operation or decision.*next authorized operation `in_progress`.*execute it in the same turn/);
   assert.match(draft, /`blocked` for actual blockers.*`awaiting_author` for real decisions or an end or pause.*reason and no question/);
@@ -3191,28 +3194,35 @@ test("four revision strategies derive exact write approval from informed candida
 
   assert.doesNotMatch(decisionLoop, /A coherent scope or edit batch is one decision/);
   assert.match(decisionLoop, /A coherent scope or single-item proposal is one decision/);
-  assert.match(decisionLoop, /A findings table or planned edit queue supplies context while only the selected item is active/);
-  assert.match(concreteProposals, /#revision-write-gate.*before presenting even one edit or resuming a selection/);
-  assert.match(concreteProposals, /Explain up front: explicit acceptance conditionally authorizes writing the exact candidate.*automatic version-only scope refresh/);
-  assert.match(concreteProposals, /One active edit item by default:.*without drafting all rewrites up front/);
-  assert.match(concreteProposals, /single candidate.*each item in an author-requested batch.*on resume and after feedback/);
-  assert.match(concreteProposals, /read each linked finding's `issue` by ID.*`Current report`.*current evidence/);
-  assert.match(concreteProposals, /author's language.*paraphrase.*preserve.*cause and effect/i);
-  assert.match(concreteProposals, /finding ID, edit action or expected benefit cannot replace/);
-  assert.match(concreteProposals, /in order:.*specific problem.*its effect.*recommendation.*original text.*exact candidate.*benefits and tradeoffs.*checked local context.*authorization details.*three-way choices/);
-  assert.match(concreteProposals, /Explicit three-way choices:.*even in requested batches/);
-  assert.match(concreteProposals, /\*\*accept\*\* this candidate, \*\*revise \/ rewrite with feedback\*\*.*repeat the context-fit check.*or \*\*reject \/ defer\*\*/);
+  assert.match(decisionLoop, /Use natural language.*only what the author needs to understand the result, decide or act.*material limits, risks and blockers/);
+  assert.match(decisionLoop, /Keep full records of validation, scope, versions, approvals, backups, coverage, evidence and sessions; preserve machine output/);
+  assert.match(decisionLoop, /technical details only on request or as needed to resolve an exception.*skip routine or repeated ones/);
+  assert.match(decisionLoop, /End with the result when no action is needed.*current question or options.*no queue or invocation summary/);
+  assert.match(concreteProposals, /context-fit\.md.*#revision-write-gate.*before presenting even one edit or resuming a selection/);
+  assert.match(concreteProposals, /Default to one active item.*draft other candidates only as needed.*active item and queue internally in `pending_action\.reason` and the session note/);
+  assert.match(concreteProposals, /single candidate.*each item in an author-requested batch.*on resume and after feedback.*present in order/);
+  const steps = concreteProposals.match(/^\d+\. .+$/gm);
+  assert.equal(steps?.length, 4);
+  assert.match(steps[0], /Short title.*Locate the change.*candidate, finding or batch IDs when helpful/);
+  assert.match(steps[1], /Issue first.*Read each linked finding's `issue` by ID.*`Current report`.*current evidence/);
+  assert.match(steps[1], /specific problem and its effect in the author's language.*preserve cause and effect.*paraphrasing/);
+  assert.match(steps[1], /ID, edit action or benefit cannot replace.*Omit a separate recommendation when the fix is obvious.*retain `recommendation` in the report/);
+  assert.match(steps[2], /verbatim original text and exact candidate.*concrete result.*context.*repetition, continuity or flow.*then the tradeoff/);
+  assert.match(steps[3], /End with three choices:.*Accept C1.*write this exact change directly if the combined checks pass \/ Revise with feedback \/ Reject or defer.*conditional write notice before the decision/);
+  assert.match(concreteProposals, /After feedback repeat the context-fit check and re-present.*Rejecting wording alone leaves the finding open/);
   assert.match(concreteProposals, /`dismissed` or `deferred` through `author-project` with `decide`; split off edit-only deferrals/);
-  assert.match(concreteProposals, /Partial acceptance, rejection, and batch splitting:.*Combine only the accepted edits.*dependency conflicts/);
+  assert.match(concreteProposals, /partial acceptance and batch splitting.*Combine only the accepted edits.*dependency conflicts/);
   assert.match(concreteProposals, /If none are accepted, record the outcome without approval or write/);
-  assert.match(concreteProposals, /clean combined replacement read.*record exact `edit` approval from the explicit decisions without asking again/);
 
   const gate = state.split("## Revision write gate\n")[1]?.split("\n## ")[0];
   assert.ok(gate);
   assert.match(gate, /Only for `chapter-revision`, `prose` and `ai-cleanup`.*including direct entries and narrowed requested passes/);
-  assert.match(gate, /Before review.*Accepting authorizes writing exactly the accepted changes.*#concrete-edit-proposals/);
-  assert.match(gate, /Before asking.*authorization details.*operation, confirmed scope, paths, actions and input versions/);
-  assert.match(gate, /Tie each explicit decision to the notice, candidate ID and exact version shown/);
+  assert.match(gate, /Before the decision.*#concrete-edit-proposals.*exact change and its scope recognizable.*affected paths and actions.*risk/);
+  assert.match(gate, /conditional write authorization in the accept option itself.*接受 C1，检查通过后直接写入 \/ 按反馈修改 \/ 拒绝或推迟.*without a separate preamble/);
+  assert.match(gate, /Adapt it for a requested final check or pause: writing must wait/);
+  assert.match(gate, /Internally bind each candidate to its operation, confirmed scope, exact paths, actions and input versions before asking/);
+  assert.match(gate, /Save the binding, notice, candidate ID, exact version shown, limits, pauses and requested checks in the session note.*link each explicit decision to that record.*durable, versioned reference/);
+  assert.doesNotMatch(`${decisionLoop}\n${gate}`, /show the authorization details|Explain up front|List remaining items|After a verified text-only write I'll refresh/);
   assert.match(gate, /assemble only explicitly accepted edits.*combined context-fit replacement read even for a single item or split sub-batch/);
   assert.match(gate, /current versions and dependencies, no conflict or unresolved intent, no expansion.*no outstanding pause or requested final check/);
   assert.match(gate, /Honor a pause.*requested final check and obtain explicit approval/);
@@ -3244,10 +3254,10 @@ test("four revision strategies derive exact write approval from informed candida
 
     for (const operation of [chapter, prose, aiCleanup]) {
       assert.match(operation, /#revision-write-gate.*through .*scope refresh/, label);
-      assert.match(operation, /Explain conditional authorization before review.*record exact `edit` approval.*combined context-fit/i, label);
-      assert.doesNotMatch(operation, /before requesting exact `edit` approval|obtain explicit confirmation of the updated scope/, label);
+      assert.match(operation, /conditional accept option for each candidate.*record exact `edit` approval.*combined context-fit/i, label);
+      assert.doesNotMatch(operation, /before requesting exact `edit` approval|obtain explicit confirmation of the updated scope|Explain conditional authorization before review/, label);
     }
-    assert.match(chapter, /one active item at a time by default.*three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\), partial acceptance and batch splitting/, label);
+    assert.match(chapter, /#concrete-edit-proposals.*partial acceptance and batch splitting/, label);
     assert.match(chapter, /Every planned batch \(or split sub-batch\) is completed for its accepted edits, split with rejected or deferred items explicitly recorded, or explicitly deferred/, label);
     assert.match(prose, /accepted fixes have exact `edit` approvals, backups, and execution receipts/, label);
     assert.match(aiCleanup, /second(?:-pass)? detection/, label);
@@ -3255,7 +3265,7 @@ test("four revision strategies derive exact write approval from informed candida
   }
 
   assert.match(planTemplate, /automatically adopt the verified batches within the authorized scope.*first ready candidate/);
-  assert.match(planTemplate, /concrete edit proposals default to one active item at a time with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) unless the author explicitly requests batch handling/);
+  assert.match(planTemplate, /Concrete edit proposals and Revision write gate for each item, including in requested batches.*end each proposal with the three choices.*conditional write authorization in the accept option/);
   assert.match(planTemplate, /split deferred items into explicit sub-batches \(for example `B1a` \/ `B1b`\).*surface dependency conflicts, and combine only the accepted edits for the combined context-fit replacement read/);
   assert.match(planTemplate, /batch splits or partial rejections\/deferrals during `chapter-revision`/);
 
@@ -3265,20 +3275,23 @@ test("four revision strategies derive exact write approval from informed candida
     ["revise-increment", increment],
     ["revise-request", request],
   ]) {
-    assert.match(
-      skill,
-      /For multi-item concrete edit proposals, review one active item at a time by default \(queuing remaining items as context\) with three-way choices—accept, revise\/rewrite with feedback, or reject\/defer—supporting partial acceptance and batch splitting unless the author explicitly requests batch handling\./,
-      label,
-    );
+    assert.match(skill, /#author-decision-loop/, label);
+    assert.match(skill, /#concrete-edit-proposals.*one active item by default and each item in requested batches.*on resume or after feedback/, label);
+    assert.match(skill, /Record internally.*scope.*coverage.*approvals and backups/i, label);
+    assert.doesNotMatch(skill, /Finish each invocation with|report progress briefly|Explain up front|queuing remaining items as context/, label);
     assert.ok(gate.includes(`\`${label}\``), label);
     assert.match(skill, /`chapter-revision`, `prose` and `ai-cleanup`.*#revision-write-gate.*from first proposal through recovery/, label);
-    assert.match(skill, /Explain up front that explicit acceptance conditionally authorizes the exact write/, label);
+    assert.match(skill, /State conditional write authorization in each accept option/, label);
     assert.match(skill, /clean combined context-fit check.*record `edit` approval for only the accepted subset without asking again.*`record-backup` and `complete-write`/, label);
     assert.match(skill, /--verify --propose-scope --auto-confirm-scope.*#revision-scope-after-edits.*Honor requested final checks and pauses/, label);
     assert.doesNotMatch(skill, /Separate per-item content selection|explicit .*post-edit scope confirmation/, label);
   }
   assert.match(draftGates.split("## Direct entry and skips\n")[1]?.split("\n## ")[0], /#revision-write-gate.*direct fixes and rewrites/);
-  assert.match(planTemplate, /explicit acceptance conditionally authorizes.*without another prompt.*Return changed or conflicting candidates for review/);
+  assert.match(planTemplate, /clean, unchanged accepted subset within authorized bounds.*without another prompt.*link candidate IDs, paths, actions and input versions.*Return changed or conflicting candidates for review/);
+  assert.match(fictionGates, /included chapters in order, exclusions and any changes.*explicit author confirmation before `--confirm`/);
+  assert.match(increment, /explicit author confirmation.*obtain confirmation for new or expanded work.*included chapters in order, exclusions.*revision or rechecking/);
+  assert.match(request, /included chapters in order and exclusions.*explicit author confirmation.*affected passages, review boundary.*explicit confirmation of the request plan and review boundary/);
+  assert.doesNotMatch(draftGates, /Give one short progress update|finish the invocation summary|report progress briefly/);
 });
 
 test("revision scope refresh requires verified execution and leaves exceptional cases for recovery or confirmation", async () => {

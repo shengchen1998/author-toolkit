@@ -331,8 +331,12 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     if (/:(?:baseline-pub|diagnostics)-/.test(route)) {
       assert.match(apiOutput, /\[Revision loop\]\(#revision-loop\)/, route);
     }
-    if (apiOutput.includes("## Author decision loop\n")) {
-      assert.match(apiOutput, /#revision-write-gate.*explicit acceptance conditionally authorizes/, route);
+    if (route.endsWith("-new") || route.endsWith("-before")) {
+      const loop = apiOutput.split("## Author decision loop\n")[1]?.split("\n## ")[0];
+      assert.ok(loop, route);
+      assert.match(loop, /Author-facing replies:.*preserve machine output.*current question or options.*no queue or invocation summary/, route);
+      assert.match(loop, /#revision-write-gate.*before presenting even one edit or resuming a selection/, route);
+      assert.match(loop, /End with three choices:.*Accept C1.*write this exact change directly if the combined checks pass/, route);
     }
 
     let cursor = 0;
