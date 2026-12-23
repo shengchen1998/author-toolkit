@@ -52,7 +52,7 @@ function assertHelpResult(scriptName, args) {
 test("hasHelpFlag matches --help and -h only before --", () => {
   assert.equal(hasHelpFlag(["--help"]), true);
   assert.equal(hasHelpFlag(["-h"]), true);
-  assert.equal(hasHelpFlag(["stage-baseline", "--help"]), true);
+  assert.equal(hasHelpFlag(["publish-baseline", "--help"]), true);
   assert.equal(hasHelpFlag(["--manifest", "project.json", "-h"]), true);
   assert.equal(hasHelpFlag(["capture", "--help", "--", "--json"]), true);
 
@@ -104,7 +104,7 @@ test("multi-subcommand CLIs print usage and exit 0 for <subcommand> --help and -
     "writes.mjs": [
       "next-approval-id",
       "record-approval",
-      "stage-baseline",
+      "publish-baseline",
       "record-backup",
       "complete-write",
       "record-execution",

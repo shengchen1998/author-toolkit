@@ -160,10 +160,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.match(
     writesHelp.stdout,
-    /writes\.mjs stage-baseline --manifest FILE --proposal PATH/,
+    /writes\.mjs publish-baseline --manifest FILE --proposal PATH \[--json\]/,
   );
-  assert.match(writesHelp.stdout, /- <updated_at> \(<approval_id>\): <confirmation>/);
-  assert.match(writesHelp.stdout, /do not repeat the\s+timestamp or approval ID in --confirmation/);
+  assert.doesNotMatch(writesHelp.stdout, /stage-baseline|--confirmation/);
+  assert.match(writesHelp.stdout, /\.author-toolkit\/baseline-history\//);
   assert.match(writesHelp.stdout, /content_file/);
   assert.match(writesHelp.stdout, /--cleanup-inputs/);
   assert.match(writesHelp.stdout, /--verify/);
@@ -324,6 +324,35 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     /  summary: observed=1, review_rows=1 \(keep=1, revise=0, move_inferred=0, move_unknown=0\)/,
   );
   assert.match(projectDraftBaselineValidation.stdout, /6 checks, 0 failures/);
+
+  const baselineRoot = path.join(temporaryRoot, "baseline-project");
+  await cp(path.join(root, "examples", "fiction-revision-en"), baselineRoot, { recursive: true });
+  const baselineManifest = path.join(baselineRoot, ".author-toolkit", "project.json");
+  const { current_scope: baselineScope } = JSON.parse(await readFile(baselineManifest, "utf8"));
+  const proposal = `.author-toolkit/proposals/${baselineScope.scope_id}-draft-baseline.md`;
+  await mkdir(path.dirname(path.join(baselineRoot, proposal)), { recursive: true });
+  await writeFile(path.join(baselineRoot, proposal), (await readFile(projectDraftBaseline, "utf8")).replace(
+    "# Draft Baseline",
+    [
+      "# Draft Baseline",
+      "- Status: proposed",
+      `- Scope ID: ${baselineScope.scope_id}`,
+      `- Input versions: ${baselineScope.files.map((file) => `${file.path} sha256:${file.sha256}`).join("; ")}`,
+      "- Updated at:",
+    ].join("\n"),
+  ).replace("The meeting lasts three days.", "The log records 23:10."));
+  const publication = spawnSync(process.execPath, [
+    ...nodeArgs, path.join(installedSetup, "scripts", "writes.mjs"), "publish-baseline",
+    "--manifest", baselineManifest, "--proposal", proposal, "--json",
+  ], { encoding: "utf8" });
+  assert.equal(publication.status, 0, publication.stderr);
+  assert.equal(JSON.parse(publication.stdout).target, "draft-baseline.md");
+  assert.match(await readFile(path.join(baselineRoot, "draft-baseline.md"), "utf8"), /^- Status: derived$/m);
+  const derivedValidation = spawnSync(process.execPath, [
+    ...nodeArgs, path.join(installedSetup, "scripts", "validate.mjs"),
+    "--project-root", baselineRoot, "--draft-baseline", "draft-baseline.md",
+  ], { encoding: "utf8" });
+  assert.equal(derivedValidation.status, 0, derivedValidation.stderr);
 
   const warningDraftBaseline = path.join(temporaryRoot, "warning-draft-baseline.md");
   await writeFile(
@@ -1806,7 +1835,8 @@ test("setup branch references are included in the authoritative payload manifest
   assert.ok(paths.has("scripts/lib/markdown-sections.mjs"));
   assert.ok(paths.has("scripts/lib/approval-records.mjs"));
   assert.ok(paths.has("scripts/lib/finding-recording.mjs"));
-  assert.ok(paths.has("scripts/lib/stage-baseline.mjs"));
+  assert.ok(paths.has("scripts/lib/publish-baseline.mjs"));
+  assert.equal(paths.has("scripts/lib/stage-baseline.mjs"), false);
   assert.ok(paths.has("scripts/lib/tmp-cleanup.mjs"));
 });
 

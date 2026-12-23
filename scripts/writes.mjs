@@ -9,14 +9,13 @@ import {
   completeWrite,
   explainBackupIndex,
   prepareApprovalRecord,
-  prepareStageBaseline,
   projectRootFromManifest,
+  publishBaseline,
   reconcileExecutions,
   recordApproval,
   recordBackup,
   recordExecution,
   resolveProjectInput,
-  stageBaseline,
   validateManifest,
 } from "./lib/index.mjs";
 import { readJson } from "./lib/state-files.mjs";
@@ -25,7 +24,7 @@ import { withProjectWriteLock } from "./lib/write-lock.mjs";
 const OPERATIONS = [
   "next-approval-id",
   "record-approval",
-  "stage-baseline",
+  "publish-baseline",
   "record-backup",
   "complete-write",
   "record-execution",
@@ -48,10 +47,6 @@ const SINGLE_VALUE_OPTIONS = {
   "--status": "status",
   "--updated-at": "updatedAt",
   "--proposal": "proposal",
-  "--confirmation": "confirmation",
-  "--target": "target",
-  "--content-out": "contentOut",
-  "--batch-out": "batchOut",
 };
 
 function argumentError(message) {
@@ -67,9 +62,7 @@ function usage() {
     --type TYPE --operation ID --scope-id ID --path PATH [--path PATH]...
     --reason TEXT [--status approved|deferred|cancelled|superseded]
     [--supersede ID]... [--updated-at TIMESTAMP]
-  node scripts/writes.mjs stage-baseline --manifest FILE --proposal PATH
-    --confirmation TEXT [--target PATH] [--approval-id ID] [--updated-at TIMESTAMP]
-    [--content-out PATH] [--batch-out PATH]
+  node scripts/writes.mjs publish-baseline --manifest FILE --proposal PATH [--json]
   node scripts/writes.mjs record-backup --manifest FILE --operation ID
     --scope-id ID --approval-id ID --batch FILE [--backup-id ID]
     [--recorded-at TIMESTAMP]
@@ -87,18 +80,12 @@ consecutive unused approval IDs for an uppercase PREFIX from the tracker's
 Approvals table. record-approval validates and atomically appends one approval
 row to the tracker's Approvals table under the shared write lock, marking any
 named --supersede approval rows superseded and updating only their Status and
-Updated cells. stage-baseline is read-only with respect to authoritative project
-state (without acquiring the write lock): it validates the confirmed current
-scope, proposed draft-baseline file, target existence/hash, and unused approval
-ID, transforms and validates the confirmed baseline Markdown, and atomically
-writes only the staged confirmed content and a reusable publication batch JSON
-strictly inside <project-root>/.author-toolkit/.tmp/ for subsequent
-record-approval, record-backup, and complete-write --verify --cleanup-inputs.
-Omitting --approval-id allocates the next unused EDIT-NNN ID and omitting
---updated-at uses the current UTC timestamp. stage-baseline automatically
-formats the appended history entry as
-"- <updated_at> (<approval_id>): <confirmation>", so do not repeat the
-timestamp or approval ID in --confirmation.
+Updated cells. publish-baseline validates a project-relative proposed baseline,
+its source-fidelity review, citations and confirmed current scope versions under
+the shared write lock. It atomically publishes only draft-baseline.md at the
+project root with Status: derived and a UTC timestamp, preserving prior versions
+under .author-toolkit/baseline-history/<sha256>.md. It returns target, scope_id,
+action, output_sha256 and updated_at as JSON without an approval or receipt.
 Each backup batch file entry requires path, action, and
 input_sha256, and may also include optional publication fields (content,
 content_file, output_sha256) so one publication batch JSON can be reused for
@@ -136,7 +123,8 @@ function options(args) {
   const result = { evidence: [], paths: [], supersede: [] };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (argument === "--write") result.write = true;
+    if (argument === "--json") result.json = true;
+    else if (argument === "--write") result.write = true;
     else if (argument === "--explain") result.explain = true;
     else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (argument === "--verify") result.verify = true;
@@ -165,20 +153,10 @@ function hasApprovalOnlyFlags(selection) {
   );
 }
 
-function hasStageBaselineOnlyFlags(selection) {
-  return (
-    selection.proposal !== undefined ||
-    selection.confirmation !== undefined ||
-    selection.target !== undefined ||
-    selection.contentOut !== undefined ||
-    selection.batchOut !== undefined
-  );
-}
-
 function validateArguments(operation, selection) {
   if (!selection.manifest || !OPERATIONS.includes(operation)) {
     throw argumentError(
-      "expected next-approval-id PREFIX, record-approval, stage-baseline, record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE",
+      "expected next-approval-id PREFIX, record-approval, publish-baseline, record-backup, complete-write, record-execution, check-index, or reconcile-executions, plus --manifest FILE",
     );
   }
   if (selection.cleanupInputs && operation !== "complete-write") {
@@ -190,10 +168,8 @@ function validateArguments(operation, selection) {
   if (selection.verify && operation !== "complete-write") {
     throw argumentError(`${operation} does not accept --verify`);
   }
-  if (hasStageBaselineOnlyFlags(selection) && operation !== "stage-baseline") {
-    throw argumentError(
-      `${operation} does not accept --proposal, --confirmation, --target, --content-out, or --batch-out`,
-    );
+  if ((selection.proposal !== undefined || selection.json) && operation !== "publish-baseline") {
+    throw argumentError(`${operation} does not accept --proposal or --json`);
   }
   if (operation === "next-approval-id") {
     if (typeof selection.prefix !== "string" || !/^[A-Z][A-Z0-9]*$/.test(selection.prefix)) {
@@ -243,15 +219,13 @@ function validateArguments(operation, selection) {
     }
     return prepareApprovalRecord(selection);
   }
-  if (operation === "stage-baseline") {
+  if (operation === "publish-baseline") {
     if (
-      selection.type !== undefined ||
-      selection.paths.length > 0 ||
-      selection.reason !== undefined ||
-      selection.status !== undefined ||
-      selection.supersede.length > 0 ||
+      !selection.proposal ||
+      hasApprovalOnlyFlags(selection) ||
       selection.operation !== undefined ||
       selection.scopeId !== undefined ||
+      selection.approvalId !== undefined ||
       selection.batch !== undefined ||
       selection.backupId !== undefined ||
       selection.commit !== undefined ||
@@ -260,11 +234,9 @@ function validateArguments(operation, selection) {
       selection.write ||
       selection.explain
     ) {
-      throw argumentError(
-        "stage-baseline accepts only --manifest, --proposal, --confirmation, and optional --target, --approval-id, --updated-at, --content-out, --batch-out",
-      );
+      throw argumentError("publish-baseline accepts only --manifest FILE --proposal PATH [--json]");
     }
-    return prepareStageBaseline(selection);
+    return null;
   }
   if (hasApprovalOnlyFlags(selection)) {
     throw argumentError(`${operation} does not accept --type, --path, --reason, --status, --supersede, or --updated-at`);
@@ -412,11 +384,8 @@ try {
         ...prepared,
       }, manifest);
       console.log(JSON.stringify(result, null, 2));
-    } else if (operation === "stage-baseline") {
-      const result = await stageBaseline({
-        manifest: selection.manifest,
-        ...prepared,
-      });
+    } else if (operation === "publish-baseline") {
+      const result = await publishBaseline({ manifest: selection.manifest, proposal: selection.proposal });
       console.log(JSON.stringify(result, null, 2));
     } else {
       const projectRoot = projectRootFromManifest(selection.manifest);

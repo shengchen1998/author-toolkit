@@ -71,7 +71,7 @@ test("all .mjs files under scripts/ and tests/ use the node: prefix for Node bui
     ...await collectMjsFiles(path.join(root, "tests"), "tests"),
   ];
   assert.ok(files.includes("scripts/writes.mjs"));
-  assert.ok(files.includes("scripts/lib/stage-baseline.mjs"));
+  assert.ok(files.includes("scripts/lib/publish-baseline.mjs"));
   assert.ok(files.includes("tests/code-style.test.mjs"));
   assert.ok(files.every((file) => !file.startsWith("skills/setup-author-toolkit/")));
 

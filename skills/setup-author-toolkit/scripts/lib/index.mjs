@@ -40,10 +40,7 @@ export {
   recordBackup,
   recordExecution,
 } from "./write-operations.mjs";
-export {
-  prepareStageBaseline,
-  stageBaseline,
-} from "./stage-baseline.mjs";
+export { publishBaseline } from "./publish-baseline.mjs";
 export {
   canReuseCoverageUnit,
   validateCoverageIndex,

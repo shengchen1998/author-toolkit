@@ -148,11 +148,11 @@ export async function validatePendingArtifactIndex(manifest, manifestPath, suppl
   return { valid: errors.length === 0, errors };
 }
 
-export async function validateScopeCurrency(manifest, manifestPath) {
+export async function validateScopeCurrency(manifest, manifestPath, { exactInventory = false } = {}) {
   const projectRoot = projectRootFromManifest(manifestPath);
   if (
     !manifest.current_scope ||
-    isUninitializedProjectTemplate(manifest)
+    (!exactInventory && isUninitializedProjectTemplate(manifest))
   ) {
     return { valid: true, errors: [], projectRoot };
   }
@@ -193,6 +193,17 @@ export async function validateScopeCurrency(manifest, manifestPath) {
     );
     const actualPaths = inventory.files.map((file) => file.path);
     const recordedPaths = new Set(manifest.current_scope.files.map((file) => file.path));
+    if (exactInventory) {
+      if (recordedPaths.size !== manifest.current_scope.files.length) {
+        errors.push(scopeError("/current_scope/files", "duplicate current-scope manuscript path"));
+      }
+      const inventoryPaths = new Set(actualPaths);
+      for (const filePath of recordedPaths) {
+        if (!inventoryPaths.has(filePath)) {
+          errors.push(scopeError("/current_scope/files", `scope file is outside manuscript inventory: ${filePath}`));
+        }
+      }
+    }
     for (const filePath of actualPaths) {
       if (!recordedPaths.has(filePath)) {
         errors.push(

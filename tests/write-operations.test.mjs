@@ -996,8 +996,8 @@ test("writes CLI rejects --cleanup-inputs on every subcommand except complete-wr
       "--path", "manuscript/chapter-01.md", "--reason", "Test.", "--cleanup-inputs",
     ],
     [
-      "stage-baseline", "--manifest", project.manifestPath,
-      "--proposal", "reports/proposal.md", "--confirmation", "Confirmed.", "--cleanup-inputs",
+      "publish-baseline", "--manifest", project.manifestPath,
+      "--proposal", "reports/proposal.md", "--cleanup-inputs",
     ],
     [
       "record-backup", "--manifest", project.manifestPath, "--operation", "chapter-revision",
@@ -1317,8 +1317,8 @@ test("writes CLI rejects --verify on every subcommand except complete-write with
       "--path", "draft-baseline.md", "--reason", "Test.", "--verify",
     ],
     [
-      "stage-baseline", "--manifest", project.manifestPath,
-      "--proposal", "reports/proposal.md", "--confirmation", "Confirmed.", "--verify",
+      "publish-baseline", "--manifest", project.manifestPath,
+      "--proposal", "reports/proposal.md", "--verify",
     ],
     [
       "record-backup", "--manifest", project.manifestPath, "--operation", "draft-baseline",
@@ -1852,7 +1852,7 @@ test("complete-write --verify exits 1 while printing complete JSON on strict exe
   );
 });
 
-test("stage-baseline -> set-pending -> record-approval -> record-backup -> complete-write --cleanup-inputs --verify succeeds end-to-end", async (t) => {
+test("a legacy staged baseline batch can finish with an exact approval, backup and verified receipt", async (t) => {
   const project = await fixture(t, { approvals: false });
   const proposalRel = "reports/draft-baseline/proposal.md";
   const proposalPath = path.join(project.projectRoot, proposalRel);
@@ -1907,20 +1907,19 @@ test("stage-baseline -> set-pending -> record-approval -> record-backup -> compl
   ].join("\n");
   await writeFile(proposalPath, proposalMarkdown, "utf8");
 
-  const stagedRes = run([
-    "stage-baseline",
-    "--manifest", project.manifestPath,
-    "--proposal", proposalRel,
-    "--confirmation", "Author confirmed draft baseline end-to-end.",
-    "--updated-at", "2026-12-12T17:00:00Z",
-  ]);
-  assert.equal(stagedRes.status, 0, stagedRes.stderr);
-  const staged = JSON.parse(stagedRes.stdout);
-  assert.equal(staged.operation, "draft-baseline");
-  assert.equal(staged.scope_id, scopeId);
-  assert.equal(staged.target, "draft-baseline.md");
-  assert.ok(staged.content_file.startsWith(".author-toolkit/.tmp/"));
-  assert.ok(staged.batch_file.startsWith(".author-toolkit/.tmp/"));
+  const staged = {
+    approval_id: "EDIT-001",
+    target: "draft-baseline.md",
+    content_file: ".author-toolkit/.tmp/legacy-baseline.md",
+    batch_file: ".author-toolkit/.tmp/legacy-batch.json",
+  };
+  await mkdir(path.join(project.projectRoot, ".author-toolkit", ".tmp"), { recursive: true });
+  const confirmed = proposalMarkdown.replace("Status: proposed", "Status: confirmed")
+    .replace("16:00:00Z", "17:00:00Z") + "\n- 2026-12-12T17:00:00Z (EDIT-001): Author confirmed draft baseline end-to-end.\n";
+  await writeFile(path.join(project.projectRoot, staged.content_file), confirmed);
+  await writeFile(path.join(project.projectRoot, staged.batch_file), JSON.stringify({
+    files: [{ path: staged.target, action: "create", input_sha256: null, content_file: staged.content_file }],
+  }));
 
   const tmpSessionNoteRel = ".author-toolkit/.tmp/draft-baseline-session.md";
   await writeFile(
