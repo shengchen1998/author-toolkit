@@ -719,8 +719,11 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   upserts finding rows and one Audit runs row per report, including clean reports.
   It preserves existing author decisions and timestamps and makes repeated report
   imports idempotent rather than requiring manually appended Markdown rows.
-  `decide` records one explicit author decision on an existing finding row under
-  the same lock, changing only that row's `Status`, `Updated`,
+  `decide` records an explicit author decision, a stale reason or evidence of
+  revalidation. After ingestion, the agent restores a `stale` ID to `open` only
+  when a current report verifies the same issue and history confirms no author
+  decision. This records evidence, not acceptance. Under the same lock,
+  `decide` changes only the existing row's `Status`, `Updated`,
   `Decision or stale reason`, and, when `--report` is given, `Current report`; it
   never creates a row and leaves the review brief, navigation cache, and session
   note to the caller. `writes.mjs record-approval` validates and atomically
