@@ -127,9 +127,11 @@ Key relationship: Tension with Handler (wants to trust, can't fully)
 
 3. **Check context fit:** Load `references/context-fit.md` and complete it before presenting candidates for every concrete edit, including scene rewrites and cross-persona changes.
 
-4. **Propose Changes:** For shared revision, first follow the caller's [Revision write gate](../revise-fiction/references/state-and-findings.md#revision-write-gate) and explain that explicit acceptance conditionally authorizes the exact write. Present specific, surgical edit proposals one active item at a time by default (unless the author requests batch review) with a brief "why" and the checked local context. Offer explicit choices to accept, revise with feedback (rechecking context fit on each rewrite), or reject/defer, and support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits after the applicable approval and backup checks.
+4. **Propose Changes:** Present one active item at a time by default unless the author requests batch review. For each item, including on resume and after feedback, recheck context. Use a short heading and identify the passage. Explain the problem and its effect in the author's language, using the current `issue` for any linked finding. Show the original and exact candidate together. Give a concrete context observation (e.g. repeated action or continuity on rereading) and the tradeoff. Skip a separate recommendation when the change is clear. End with choices to accept, revise with feedback, or reject/defer. Support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits after the applicable approval and backup checks.
 
-5. **Implement:** Recheck the combined selection in context. In shared work return it to the caller for publication. For standalone writes obtain explicit approval for the exact change, paths, actions and input versions, back up affected files and recheck inputs before writing. Stop on mismatch. Verify the result and link to the file.
+   For shared revision, use the caller's [Revision write gate](../revise-fiction/references/state-and-findings.md#revision-write-gate) from the first proposal. Read each linked `issue` by ID from the current report. Explain in the accept option that explicit acceptance conditionally authorizes the exact write after checks. For `write-fiction`, selection covers staging only. Standalone acceptance selects wording only.
+
+5. **Implement:** Recheck the combined selection in context. In shared work return it to the caller for the applicable approval and publication steps. In standalone work identify affected passages and file actions; resolve any version ambiguity first. For standalone writes obtain explicit approval for the exact change, paths, actions and input versions, back up affected files and recheck inputs before writing. Stop on mismatch. Verify the result and link to the file.
 
 ### Role-Specific Guidance
 
@@ -205,7 +207,9 @@ Apply only the checks relevant to the request. Correct gaps within scope and ide
 
 ## Stopping Points
 
-Complete each authorized pass, verify its results and draft any requested plans. Briefly report progress and move to the next authorized pass in the same turn, including after a decision. End analysis, planning or brainstorming alone with results. A report is not permission to rewrite.
+Complete each authorized pass, verify its results and draft any requested plans. Move to the next authorized pass in the same turn, including after a decision. End analysis, planning or brainstorming alone with results. A report is not permission to rewrite.
+
+Deliver the requested work in full. For standalone replies, use plain language and include only what the author needs to understand the result, decide or act. Omit routine progress; give technical details only on request or to resolve a problem. End with the result or the current question or options. In shared work return the complete output to the caller for its author decision loop.
 
 Honor pauses and scope limits. Ask only for a necessary creative choice, concrete candidate review, scope change or required authorization. For a blocker or context interruption, preserve the exact unfinished work under Session Continuity.
 

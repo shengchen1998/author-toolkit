@@ -116,9 +116,9 @@ See `references/` for detailed guidance on each mode.
 
 3. **Invoke Mode:** Load the relevant reference. Finish each requested check and report recommendations. Diagnosis alone ends here.
 
-4. **Review candidates:** For requested changes, check each proposal in context. Present one at a time unless batch review was requested. Offer accept, revise with feedback (recheck the rewrite), or reject/defer. Allow partial acceptance.
+4. **Review candidates:** Present one at a time unless batch review was requested. For each item, including on resume and after feedback, recheck the exact rewrite in context. Use a short heading and identify the passage. Explain the problem and its effect in the author's language, using the current `issue` for any linked finding. Show the original and exact candidate together. Give a concrete context observation (e.g. repetition or a missing step in the reader's reasoning) and the tradeoff. Skip a separate recommendation when the change is clear. End with choices to accept, revise with feedback, or reject/defer. Allow partial acceptance. Standalone acceptance selects wording only.
 
-5. **Implement:** Recheck accepted edits together. Obtain separate approval for the exact result, paths, actions and input versions. Back up affected files, recheck inputs before writing, stop on mismatch and verify targeted changes.
+5. **Implement:** Recheck accepted edits together. Show the affected passages and file actions; resolve any version ambiguity first. Obtain separate approval for the exact result, paths, actions and input versions. Back up affected files, recheck inputs before writing, stop on mismatch and verify targeted changes.
 
 ---
 
@@ -185,7 +185,9 @@ Apply the checks relevant to the request. Correct gaps within scope and identify
 
 ## Stopping Points
 
-Select modes from the request. Finish each authorized check, verify its results and draft requested plans. Briefly report progress and continue in the same turn, including after a decision. End analysis or planning alone with findings, options or a draft plan.
+Select modes from the request. Finish each authorized check, verify its results and draft requested plans. Continue in the same turn, including after a decision. End analysis or planning alone with findings, options or a draft plan.
+
+Deliver the requested work in full. For standalone replies, use plain language and include only what the author needs to understand the result, decide or act. Omit routine progress; give technical details only on request or to resolve a problem. End with the result or the current question or options.
 
 Honor pauses and scope limits. Ask only for a necessary creative choice, concrete candidate review, scope change or required authorization. For a blocker or context interruption, record the precise unfinished step in the session note.
 
