@@ -12,7 +12,7 @@ This skill owns state, paths, validation, backup records, execution receipts, an
 
 ## Operations
 
-Accept one operation per invocation:
+Accept one operation per invocation. Return the result to the active strategy, which applies the [Author decision loop](../revise-fiction/references/state-and-findings.md#author-decision-loop) and continues authorized work in the same turn:
 
 | Operation | Required input | Result |
 |---|---|---|
@@ -24,13 +24,13 @@ Accept one operation per invocation:
 | `status --digest` | `node <setup-skill-root>/scripts/project-digest.mjs --project-root <project-root>` | Generate the bounded `PROJECT_STATE.md` navigation cache after complete project validation, with a UTC generation-time snapshot, finding counts, current-scope execution evidence, latest pointers, and the recorded next action when execution evidence permits; otherwise show the reconciliation route |
 | `next-finding-id` | Uppercase audit prefix and positive batch count | Return an unused consecutive ID block after all tracker and immutable-report history |
 | `record-findings` | Project root and one or more immutable report paths beneath the registered reports path | Under the shared write lock, validate and atomically insert or update finding rows and one Audit runs row per report while preserving author decisions |
-| `decide` | Project manifest, one existing finding ID, a tracker status, and a non-empty reason; optional current report path and UTC timestamp | Under the shared write lock, record the author's explicit decision on that one existing finding row, changing only its Status, Updated, Decision or stale reason, and, when a report is supplied, Current report cells; never create a row |
+| `decide` | Project manifest, one existing finding ID, a tracker status, and a non-empty reason; optional current report path and UTC timestamp | Record an explicit author decision, invalidation or verified restoration of a previously undecided `stale` finding to `open` on one existing row under lock |
 | `intake-inventory` | Project root or manifest path | Return every manuscript path, Unicode code-point count, SHA-256 hash, and non-manuscript exclusion as read-only JSON; reading order remains a scope decision |
 | `scaffold-report` | Project manifest, create-only report destination, human-readable body, executing skill name, and report v2 envelope or semantic fields for a stage preset | Fill the declared skill version and preset fields, default omitted findings to `findings: []`, validate the complete report before writing, and preserve existing reports |
 | `coverage-index` | Project manifest and one complete operation entry | Validate the referenced full local coverage units and reports, preserve other operations, and atomically update the living coverage index |
 | `evidence-retention` | Project root; optional operation; explicit enable and apply for migration | Preview bounded audit-evidence retention or migrate and apply it while protecting current and recovery references |
 | `review-brief` | Project root, living tracker, and optional output path | Regenerate every resolved and dismissed tracker decision with exact locations, reasons, and report paths; validate and atomically replace the disposable brief |
-| `set-pending` | Operation, status, scope ID, reason, and artifacts | Write the requested pending action without stage progression |
+| `set-pending` | Operation, status, scope ID, reason, and artifacts | Record the strategy's next authorized operation, decision, end, pause or blocker |
 | `record-scope` | Scope ID, description, ordered manuscript files, and non-manuscript exclusions for a proposal; matching scope ID for confirmation | Hash and record a proposed current scope; after explicit author confirmation, confirm only that exact unchanged record |
 | `record-approval` | Project manifest, approval ID, type, operation, scope ID, one or more portable paths, and non-empty reason; optional status (default `approved`), superseded approval IDs, and UTC timestamp | Under the shared write lock, validate and atomically append one approval row to `## Approvals` and mark any named superseded rows `superseded` while leaving all other tracker content unchanged |
 | `publish-baseline` | Project manifest and source-reviewed proposal for the confirmed current scope | Automatically save `draft-baseline.md` as derived evidence, preserving its previous version by hash |
@@ -72,4 +72,4 @@ This skill calls no other skills. Its `SKILL.md` and applicable references are t
 
 ## Completion
 
-Finish the requested operation and report the manifest path, changed fields, validation result, and any missing inputs. When recording a stopping point, write the session note from [`assets/session-note-template.md`](assets/session-note-template.md). For each shared-state operation, refresh the navigation cache once after its state writes, following [Digest](references/read-operations.md#digest). Leave creative files untouched. Setup finishes with shared project state ready for the author to choose `write-fiction`, `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request`; it does not start a skill or select an entry operation.
+Finish the requested operation and report the manifest path, changed fields, validation result, and any missing inputs. At a transition or stopping point, use [`assets/session-note-template.md`](assets/session-note-template.md) with `Operation` matching `--operation`. Reuse the existing note on recovery. For each shared-state operation, refresh the navigation cache once after its state writes, following [Digest](references/read-operations.md#digest). Leave creative files untouched. Setup finishes with shared project state ready for the author to choose `write-fiction`, `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request`; it does not start a skill or select an entry operation.

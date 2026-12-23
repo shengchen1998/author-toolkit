@@ -3,15 +3,15 @@
 - Plan ID:
 - Created or revised at:
 - Scope ID and input versions:
-- Source structure or diagnostics reports:
-- Source character reports:
+- Source structure, diagnostics and character reports:
+- Other evidence and confirmed requests:
 - Relevant Story Bible or draft-baseline versions:
 - Manuscript scope and exclusions:
 - Author approval ID and scope:
 
 ## Finding actions
 
-For `revise-draft` only, include every current `open` `diagnostics` finding. In `Author decision`, enter `—` until the author explicitly decides that finding; preserve any recorded decision. Plan approval covers the proposed work and file scope. Present individual manuscript candidates during `chapter-revision`.
+Draft automatically for every revision strategy. Include confirmed requests, accepted work and every relevant current in-scope `open` finding, including `structure`, `diagnostics` and `characters`. Link each ID to its evidence, proposed action and batch. In `Author decision`, enter `—` until the author explicitly decides that finding; preserve any recorded decision. Neither inclusion nor plan approval accepts a finding. Obtain required plan and file scope approval before committing to creative changes. Present individual manuscript candidates during `chapter-revision`.
 
 | Finding ID | Severity | Planned action | Affected files | Baseline impact | Batch | Author decision |
 |---|---|---|---|---|---|---|
