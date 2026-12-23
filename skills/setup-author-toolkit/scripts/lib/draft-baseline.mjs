@@ -145,7 +145,7 @@ function observedRows(lines) {
       subsection = true;
       continue;
     }
-    if (!subsection || !line.trim()) continue;
+    if (!line.trim() || (!subsection && !/^\s*[-*+]\s+\[O-/.test(line))) continue;
     rows.push({ index, match: line.match(/^- \[(O-\d{3,})\]\s+(\S.*)$/) });
   }
   return rows;

@@ -78,7 +78,8 @@ async function checkPaths(root, manifest, proposal) {
     if (key !== "manuscript_root") {
       await inspectPath(root, relative, { directory: !["story_bible", "audit_tracker"].includes(key) });
     } else {
-      const file = manifest.current_scope.files.some((entry) => entry.path === relative);
+      const normalized = path.posix.normalize(relative);
+      const file = manifest.current_scope.files.some((entry) => path.posix.normalize(entry.path) === normalized);
       await inspectPath(root, relative, { directory: !file });
     }
   }

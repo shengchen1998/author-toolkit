@@ -204,6 +204,44 @@ test("derived checks require reviewed citations, current scope identity, ordered
   assert.match(wrongScope.errors[0].message, /Scope ID/);
 });
 
+test("publish-baseline checks Observed assertions before the first subsection without treating instructional prose as evidence", async (t) => {
+  const { file, markdown, cli, validate } = await fixture(t);
+  const heading = "## Observed in the text";
+  const introduction = "Use path:line citations such as `missing.md:99`.";
+  const extra = "- [O-002] Unsupported `missing.md:99`";
+  const input = markdown.replace(heading, `${heading}\n\n${introduction}\n\n${extra}`);
+  await writeFile(file(proposal), input);
+  const rejected = cli();
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /missing review row for O-002/);
+  assert.match(rejected.stderr, /not a current-scope manuscript: missing\.md/);
+  await assert.rejects(readFile(file(target)), { code: "ENOENT" });
+  await writeFile(file(proposal), input.replace(extra, ""));
+  const accepted = cli();
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(validate().status, 0);
+});
+
+test("publish-baseline accepts a ./ single-file manuscript root and rejects a symlink at that path", async (t) => {
+  const { file, manifest, scope, save, cli, validate } = await fixture(t);
+  scope.files = scope.files.slice(0, 1);
+  const chapter = scope.files[0].path;
+  manifest.manuscript_root = `./${chapter}`;
+  await save();
+  await writeFile(file(proposal), baseline(scope));
+  const result = cli();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(validate().status, 0);
+  const previous = await readFile(file(target));
+  await cp(file(chapter), file("copy.md"));
+  await rm(file(chapter));
+  await symlink(file("copy.md"), file(chapter));
+  const rejected = cli();
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /non-symlink/);
+  assert.deepEqual(await readFile(file(target)), previous);
+});
+
 test("publication rejects stale inventory, missing or proposed scope, invalid manifest and a busy lock", async (t) => {
   const { file, manifest, scope, save, cli } = await fixture(t);
   const lock = file(`${manifest.paths.backups}/.writes.lock`);
