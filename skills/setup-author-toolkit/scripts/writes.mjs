@@ -118,7 +118,7 @@ differences without selecting a historical repair or changing project state.
 --cleanup-inputs is accepted only by complete-write; it removes --batch and any
 referenced content_file inputs only after successful publication and receipt
 recording, and only when each is a regular non-symlink file inside
-<project-root>/.author-toolkit/.tmp/.
+<project-root>/.author-toolkit/.tmp/. Current scope exclusions are retained.
 --verify is accepted only by complete-write; after publication and receipt
 recording, it runs post-write project validation and the strict scoped
 execution-gate check, attaches a structured verification object to JSON output,

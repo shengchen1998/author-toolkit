@@ -516,7 +516,7 @@ async function readCompletedWrite(project, selection, commit) {
     throw error;
   })) return null;
   const saved = await readExecutionEvidence(project.projectRoot, evidencePath);
-  if (saved.evidence.operation !== selection.operation || saved.evidence.scope_id !== selection.scopeId) {
+  if (saved.evidence.approval_id !== selection.approvalId || saved.evidence.operation !== selection.operation || saved.evidence.scope_id !== selection.scopeId) {
     throw writeError("preserved execution evidence does not match the requested batch identity");
   }
   const expectedFiles = selection.files.map(({ path: filePath, action, input_sha256, output_sha256 }) => ({ path: filePath, action, input_sha256, output_sha256 }));
@@ -536,11 +536,20 @@ async function readCompletedWrite(project, selection, commit) {
     throw writeError("preserved execution evidence exists but the commit journal has unverified files");
   }
   const receipt = receiptFromEvidence(saved, selection.recordedAt);
-  return { saved, receipt, pending: pendingBackupsForEvidence(project, saved.evidence) };
+  return { saved, receipt };
 }
 
-function pendingBackupsForEvidence(project, evidence) {
-  return (project.pendingBackups ?? []).filter((backup) => backup.approval_id === evidence.approval_id && backup.backup_id && evidence.backup_ids.includes(backup.backup_id));
+async function cleanupWriteInputs(project, targets) {
+  const excluded = project.manifest.current_scope?.excluded_files ?? [];
+  if (!excluded.length) return cleanupTemporaryInputs(project.projectRoot, targets);
+  const root = await realpath(project.projectRoot);
+  const retained = new Set(excluded.map((file) => path.resolve(root, file)));
+  const removable = [];
+  for (const target of targets) {
+    const resolved = await realpath(target).catch(() => null);
+    if (resolved && !retained.has(resolved)) removable.push(target);
+  }
+  return cleanupTemporaryInputs(project.projectRoot, removable);
 }
 
 async function updateCommitJournal(commit, selection, status) {
@@ -631,7 +640,7 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
   requireApproval(project, selection);
   const indexPath = path.resolve(project.projectRoot, project.manifest.paths.backups, "index.json");
   const index = await readJson(indexPath);
-  project.pendingBackups = index.pending_backups ?? [];
+
   async function finish(output, retry) {
     output.cleaned_inputs = [];
     if (selection.proposeScope) {
@@ -653,7 +662,7 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
       if (!output.scope_proposal.valid) output.verification.valid = false;
       if (!output.verification.valid) return output;
     }
-    if (selection.cleanupInputs) output.cleaned_inputs = await cleanupTemporaryInputs(project.projectRoot, cleanupTargets);
+    if (selection.cleanupInputs) output.cleaned_inputs = await cleanupWriteInputs(project, cleanupTargets);
     if (selection.verify && !selection.proposeScope) output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
     return output;
   }
@@ -688,15 +697,6 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
   project.manifest = currentProject.manifest;
   project.inspection = currentProject.inspection;
   if (pending.length === 0) throw writeError(`a pending backup is required: ${selection.approvalId}`);
-  if (resumed) {
-    const seenIds = new Set(pending.map((backup) => backup.backup_id));
-    for (const backup of resumed.pending) {
-      if (!seenIds.has(backup.backup_id)) {
-        seenIds.add(backup.backup_id);
-        pending.push(backup);
-      }
-    }
-  }
   if (pending.filter((backup) => backup.files.some((file) => file.backup_path !== null)).length === 0 && selection.files.some((file) => file.action !== "create")) {
     throw writeError(`a pending backup is required: ${selection.approvalId}`);
   }
@@ -742,7 +742,7 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
   const evidenceRelative = `${project.manifest.paths.backups.replace(/\/$/, "")}/executions/${selection.approvalId}.json`;
   const evidencePath = path.resolve(project.projectRoot, evidenceRelative);
   const evidenceSource = { path: evidenceRelative, sha256: sha256(`${JSON.stringify(evidence, null, 2)}\n`) };
-  await validateNewReceipt(project, index, receiptFromEvidence({ evidence, source: evidenceSource }, selection.recordedAt));
+  await validateNewReceipt(project, index, resumed?.receipt ?? receiptFromEvidence({ evidence, source: evidenceSource }, selection.recordedAt));
   let publicationStarted = false;
   let receiptStarted = false;
   let published;

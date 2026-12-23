@@ -1582,6 +1582,54 @@ test("complete-write --propose-scope refuses scope, input, inventory and externa
   await reject(manifest, /changed since the scope was recorded/);
 });
 
+test("complete-write refuses mismatched recovery evidence before changing pending backups or the index", async (t) => {
+  for (const mismatch of [{ approval_id: "EDIT-999" }, { backup_ids: ["other-backup"] }]) {
+    await t.test(Object.keys(mismatch)[0], async (t) => {
+      const project = await revisionFixture(t);
+      const { projectRoot, indexPath, manifest, manifestPath, approvalId } = project;
+      const interrupted = completeWithFailure(project, "complete-write-index", proposeScope);
+      assert.equal(interrupted.status, 1);
+      assert.match(interrupted.stderr, /injected failure.*preserved evidence/);
+      const evidencePath = path.join(projectRoot, manifest.paths.backups, "executions", `${approvalId}.json`);
+      const evidence = JSON.parse(await readFile(evidencePath, "utf8"));
+      const before = await readFile(indexPath, "utf8");
+      assert.equal(JSON.parse(before).pending_backups[0].approval_id, approvalId);
+      await writeFile(evidencePath, JSON.stringify({ ...evidence, ...mismatch }));
+      const retry = complete(project, [...proposeScope, "--cleanup-inputs"]);
+      assert.equal(retry.status, 1);
+      assert.equal(await readFile(indexPath, "utf8"), before, "recovery must preserve pending backups and the entire index");
+      assert.match(retry.stderr, /approval|backup|batch identity/);
+      assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), manifest);
+      assert.ok(await readFile(project.batchPath));
+    });
+  }
+});
+
+test("complete-write cleanup preserves temporary scope exclusions through explicit confirmation", async (t) => {
+  for (const input of ["batch", "content_file", "alias"]) {
+    await t.test(input, async (t) => {
+      const project = await revisionFixture(t);
+      const { manifest, manifestPath, projectRoot, contentFile } = project;
+      const batch = ".author-toolkit/.tmp/batch.json";
+      const retained = input === "content_file" ? contentFile : batch;
+      manifest.manuscript_root = ".";
+      manifest.current_scope.excluded_files.push(retained);
+      await writeFile(manifestPath, JSON.stringify(manifest));
+      if (input === "alias") {
+        await symlink(".author-toolkit/.tmp", path.join(projectRoot, "staging"));
+        project.batchPath = path.join(projectRoot, "staging/batch.json");
+      }
+      const result = complete(project, [...proposeScope, "--cleanup-inputs"]);
+      assert.equal(result.status, 0, result.stderr + result.stdout);
+      const confirmed = scopeCommand(project, ["--confirm"]);
+      assert.equal(confirmed.status, 0, confirmed.stderr);
+      assert.deepEqual(JSON.parse(result.stdout).cleaned_inputs, [retained === batch ? contentFile : batch]);
+      assert.ok(await readFile(path.join(projectRoot, retained)));
+      assert.deepEqual(JSON.parse(confirmed.stdout).current_scope.excluded_files, manifest.current_scope.excluded_files);
+    });
+  }
+});
+
 test("complete-write --propose-scope keeps evidence and inputs after interruption; recovery requires explicit record-scope", async (t) => {
   for (const failure of ["complete-write-scope", "complete-write-index"]) {
     const project = await revisionFixture(t);

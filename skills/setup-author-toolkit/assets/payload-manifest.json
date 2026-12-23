@@ -340,7 +340,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "00c8da7eae02d7f030ccf8eb5f417026d139f9bd37a722226bb2c9c0e15a796e"
+      "sha256": "ea440a2a221e17dcdb84e5820c5aeb65c365ff43e68e7076b018a1c2728187cd"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",
@@ -424,7 +424,7 @@
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "97b37a0156f3fe1680ec1c762cc63eb6e1eafc460d125a012416fc2a5c4d473e"
+      "sha256": "44630898e42eef3ce71b3b51ac2092f71c7f54d9a0e2f740121b52c8a3ff6329"
     }
   ]
 }
