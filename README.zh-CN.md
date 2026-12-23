@@ -206,7 +206,7 @@ npx skills update
    并将准确候选文本放回连续正文复读; 当多条部分或全部接受的修改合并进同一写入批次时, 请求准确 `edit` 批准前先做合并替换复读.
    这是编辑判断, 不是 lint, 也不会自动扩大修改或复核范围.
    计划, 正文写入, 创作批次验收和恢复分别需要对应批准. 计划批准只选择预期批次;
-   每次正文, 正式草稿基线或故事圣经写入都需要独立的 `edit` 批准, 仅覆盖已接受的修改, 并明确实际操作,
+   每次正文或故事圣经写入都需要独立的 `edit` 批准, 仅覆盖已接受的修改, 并明确实际操作,
    准确路径, 动作和输入版本.
 
 ### `write-fiction`: 增量创作快速路径
@@ -271,16 +271,18 @@ execution 检查, 并核对发现项, 覆盖度, 范围和输入版本; 已记�
 9. `current-scope-review`: 以三个独立视角复核目标范围, 全书不适用项记录为 `skipped`
    并说明范围理由.
 
-`revise-draft` 会先把新建或更新的基线保存为
-`.author-toolkit/proposals/<scope-id>-draft-baseline.md`, 并将路径关联到
-`pending_action.artifacts` 和会话记录. 该非权威提案不需要 `edit` 批准; 恢复会话后,
-只有范围与输入版本仍然匹配才能复用. 展示提案前, 来源保真复核为每条原子已写断言分配稳定的
-`O-NNN` ID, 逐项记录直接证据及保留、修正或重新分类处置; 移动后的条目在目标表的 `Moved assertion ID` 列保留原 `O-NNN` ID.
-应用修正和移动后, 必须通过安装的 `validate.mjs --draft-baseline` 校验. 该校验检查必需的 Observed 子节、
-最终 ID 覆盖、核对行、处置和记录位置; 断言是否足够原子化及引文是否真正支持断言仍由语义复核负责.
 首次范围确认前仅运行正文清单命令并拟议范围成员、阅读顺序、排除项和哈希; 正文内容阅读与语义
 intake 字段在作者明确确认范围后开始. 首次范围的待处理操作和会话记录均使用操作 `intake`.
-基线确认和正式基线发布仍分别遵循作者决定与独立 `edit` 批准门禁.
+
+你确认范围后, `revise-draft` 会完成接收与盘点, 对照正文核实草稿基线并自动保存.
+你无需逐条确认观察事实, 也无需确认整份草稿基线或单独批准写入. 默认情况下, agent 简要报告进度后,
+在同一次调用中直接进入局部叙事诊断 (`diagnostics`). 你也可以明确要求只生成草稿基线或随时暂停.
+校验失败时, 依赖草稿基线的工作会暂停.
+
+草稿基线区分正文已写明的事实、推断和未知事项. 独立的来源保真复核会逐条核对观察事实的依据,
+按稳定的 `O-NNN` ID 记录保留、修正或重新分类的结果. 移动后的条目在目标表的 `Moved assertion ID` 列保留原 ID.
+agent 应用修正和移动后, 根据已确认的范围与正文版本校验结果. 获批的正文修改完成后,
+待你确认更新后的范围, agent 会按需自动刷新草稿基线, 再回到原请求的工作.
 
 四个修订用户入口共用 `characters` 能力. 当前草稿, 增量与请求路径只要求当前弧线和连续性,
 完整全书门禁要求更多人物弧线和全书连续性子检查. 当前草稿任务可以直接进入 `prose` 或
@@ -379,6 +381,12 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
 - 共享运行时契约: 保留在已安装 setup 技能的 `assets/references/` 中并直接读取,
   没有 manifest 字段, 也不复制到写作项目.
 - `story-bible.md`: 记录作者意图. 已验收正文建立观察事实; 两者冲突时不能静默覆盖任一来源.
+- 项目根目录的 `draft-baseline.md` 是草稿基线唯一的自动保存位置.
+  `writes.mjs publish-baseline --manifest FILE --proposal PATH [--json]` 校验内部提案
+  `.author-toolkit/proposals/<scope-id>-draft-baseline.md`, 保存时写入 `Status: derived` 和 UTC 时间 `Updated at`.
+  替换前将上一版原样保存到 `.author-toolkit/baseline-history/<sha256>.md`.
+  `diagnostics`、`characters` 等使用草稿基线的报告通过 `--dependency draft-baseline.md` 记录依赖.
+  哈希变化会使依赖它的报告和覆盖单元失效, 受影响的综合报告需要重新评估.
 - `audit-tracker.md`: 稳定的发现项 ID, 状态, 作者决定, 共享批准记录和报告指针.
   当前范围和待处理操作仅由 manifest 保存, 新 tracker 不再复制这些字段;
   既有 tracker 的历史摘要行保持不变.
@@ -497,6 +505,12 @@ Finding v2 和 report v2 的版本保持不变, 创作操作不加入封闭的�
 tracker, 故事圣经, 报告, session notes, 备份, handoff 和适用的创作状态恢复上下文,
 并根据当前范围, 待处理操作, 证据和依赖决定下一步.
 
+如果旧会话停在草稿基线确认或写入批准环节, 继续运行 `revise-draft` 即可.
+它会按已确认的范围和正文版本核对已有提案, 对不兼容或失效的提案重新生成并复核, 然后自动保存.
+项目根目录中经核验仍有效的 `confirmed` 草稿基线可继续使用. 旧的自定义位置保留作历史记录,
+agent 会在 `draft-baseline.md` 重建草稿基线. 既有批准和执行回执均保留.
+如有获批写入中断, 先按恢复流程处理, 再刷新涉及的文件.
+
 使用其他策略时可以保留暂存稿. 返回后根据依赖指纹和当前项目状态决定重新复核还是重新规划.
 策略切换和待处理操作都不会自动发布它.
 
@@ -568,7 +582,7 @@ node scripts/preflight.mjs --project-root /path/to/writing-project
 node scripts/validate.mjs --project-root /path/to/writing-project
 node scripts/validate.mjs --manifest /path/to/.author-toolkit/project.json
 node scripts/validate.mjs --report /path/to/report.md
-node scripts/validate.mjs --draft-baseline /path/to/draft-baseline-proposal.md
+node scripts/validate.mjs --project-root /path/to/writing-project --draft-baseline draft-baseline.md
 node scripts/status.mjs --manifest /path/to/.author-toolkit/project.json --scope-id scope-001
 node scripts/writes.mjs check-index --manifest /path/to/.author-toolkit/project.json --explain
 node scripts/intake-inventory.mjs --project-root /path/to/writing-project
