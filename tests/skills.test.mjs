@@ -2944,11 +2944,22 @@ test("revise-draft revisits both audit gates after review and structural edits, 
   assert.match(loop, /Run only missing or invalidated checks.*affected full-target synthesis.*update the coverage index.*without republishing/);
   assert.match(loop, /3\. Reconcile IDs and author decisions.*#finding-identity-across-reruns.*#revalidating-stale-findings/);
   assert.match(loop, /`revision-plan` → `chapter-revision`.*every relevant current in-scope `open` finding from review and audits.*outstanding accepted or requested edits/);
-  assert.match(loop, /rebuild only affected unfinished work.*never replay executed batches.*#revision-write-gate/);
+  assert.match(loop, /Rebuild only affected unfinished work.*#revision-write-gate/);
   assert.match(loop, /With no such work, both gates passed.*no-edit skip.*#5-revision-plan.*`prose` → `ai-cleanup` → `current-scope-review`/);
   assert.match(loop, /4\. Require current coverage and full-target current-scope review after the latest edit.*recheck the triggers.*With no trigger.*#current-draft-revision-convergence-and-reports/);
   assert.match(section("Current-draft revision convergence and reports"), /#current-draft-revision-convergence.*--scope-id <target-scope-id> --require-execution/);
   assert.match(loop, /unchanged.*first unfinished step instead of cycling.*author gate.*concrete blocker as `blocked`/);
+});
+
+test("revise-draft resume verifies the final written fix and refreshes a stale plan even with no new findings", async () => {
+  const gates = await readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8");
+  const loop = gates.split("## Revision loop\n")[1]?.split("\n## ")[0];
+  const [beforeBranch, branches] = loop.split("Choose by remaining work:");
+  assert.match(beforeBranch, /3\. Reconcile IDs[\s\S]*written batches.*approvals.*backups.*execution receipts/);
+  assert.match(beforeBranch, /accepted fixes against current text and evidence.*`decide --status resolved` only for verified fixes/);
+  assert.match(beforeBranch, /even after the final batch.*stale plan.*scope.*baseline.*report.*batch results/i);
+  assert.match(beforeBranch, /Preserve original batch versions.*never replay executed batches/);
+  assert.match(branches, /With no such work.*current plan.*no-edit skip only for unedited work.*`prose`.*`current-scope-review`/);
 });
 
 test("stale IDs require evidence and decision history checks before reuse, skips or stability claims", async () => {
