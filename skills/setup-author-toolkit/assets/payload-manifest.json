@@ -4,11 +4,11 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "e0fe449b53b32d9e7221759652bda31f7e02cee6d9cf0c96c8ab21753463e655"
+      "sha256": "686641974e1306698b2e2ea6d5715dcd2bf12acac01bda0c579d880c7d07daf4"
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "726e44b381057e9fb536815360a2f4cb51f1b6f92e883b0ca00e746d2f2b885c"
+      "sha256": "a112ee5cb69ccf3e86b0f147668282eef20e4732a13080c73206f825e832da06"
     },
     {
       "path": "assets/START_HERE.md",
@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/references/context-fit.md",
-      "sha256": "425b3775bdde20ad5b16e493e548c72d28646637d40697b85890cf9cc2bb9414"
+      "sha256": "fcab9a096c185a721ac02b40daf83c891526f7cf797a61f6dc283957b138639e"
     },
     {
       "path": "assets/references/coverage-index-schema.json",
@@ -92,15 +92,15 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "5384023a9bd8b53c7659d6699d62f19337198b021db17233900a1137b75e2239"
+      "sha256": "537bed7b3c9aefe8c9068b83777dc31b2dffcd05c0dcf67d61018fe709f3ac2b"
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "47b5bfd15e4fc24539aea7acd278c8af8fec89752cb90faa4c960aa1ad97a188"
+      "sha256": "b4ccb72ee9e90e0a9ec22e06806c067e987aaf7829b76a5b02dc530b03577f48"
     },
     {
       "path": "assets/setup/existing-project.md",
-      "sha256": "3fd179f51ba7a4ea3d32f9cd52c9865f9118ac32b215b102eee8a9d15d45d55d"
+      "sha256": "e20b0e10091d1a986fde5983147d16fd609be0bb1b4ca05d310a2d2f356baded"
     },
     {
       "path": "assets/setup/new-project.md",
@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "d220b4cb89b2d382016cd628199d2d528f355aaab293d272b598bc75309dd821"
+      "sha256": "6e59e556a0dd113afb452986d7f15c40e27daa4addfc3b579d00ba8166deb320"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -236,7 +236,7 @@
     },
     {
       "path": "scripts/lib/markdown-sections.mjs",
-      "sha256": "4a3407b8d0da8df9777cd642fcbac9cc498b9754bedeff579d12eaca3f7bf8e1"
+      "sha256": "9c59b278264e80f137ec963ac000a1af6d7c11cfc6fac3605de50948b85ef93e"
     },
     {
       "path": "scripts/lib/markdown.mjs",
@@ -408,7 +408,7 @@
     },
     {
       "path": "scripts/set-pending.mjs",
-      "sha256": "af2f6c15337124c2d2d33ea47afb566c8cbd6015598e88c6c378b6962acf4430"
+      "sha256": "6d44bbf121cad6522368198bc283ca3fc04048677b15311f8e9d627f4b4eae99"
     },
     {
       "path": "scripts/setup-report.mjs",
