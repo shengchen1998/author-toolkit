@@ -14,10 +14,9 @@ Workflow for self-help and prescriptive nonfiction using narrative elements and 
 
 Book projects span weeks or months, and agent sessions do not reliably preserve context. The project's Blueprint is persistent creative state. Narrative nonfiction uses this standalone continuity model in 3.0 rather than the `revise-fiction` manifest.
 
-- **At session start:** Read `book-blueprint.md` (or whatever the project calls its blueprint) before doing any other work. Skim recent files in `sessions/` for unresolved threads.
+- **At start or resume:** Read the existing blueprint (`book-blueprint.md` or the project's equivalent) and relevant `sessions/` notes when available. Recheck current inputs and decisions; resume the first unfinished authorized step. Carry unrelated open questions as notes.
 - **At session end:** Write a brief note at `sessions/YYYY-MM-DD_topic-slug.md` summarizing what was done, decisions made, and the stopping point. Two to five sentences is enough.
-- **When foundations shift:** Update the blueprint immediately when promise, central metaphor, reader-arc stages, or reveal structure change. The blueprint is the source of truth, not a one-time template.
-- **Surface unresolved questions:** At the start of new work, list questions left open from prior sessions and ask the user which to address before continuing.
+- **When foundations shift:** Distinguish observed changes from proposed intent. Update the blueprint only after the author chooses the promise, metaphor, reader arc or reveal and authorizes the exact change.
 
 ## When to Use
 
@@ -42,7 +41,7 @@ This skill is NOT for:
 
 ## Stage 1: Foundation Building
 
-**Goal:** Establish promise, metaphor system, and transformation arc.
+**Goal:** Identify the promise, metaphor system and transformation arc needed for this request. Answer the prompts from available inputs; label inferences and gaps. Ask only for a creative choice needed now.
 
 ### Initial Questions
 
@@ -63,9 +62,9 @@ This skill is NOT for:
 
 **Twist/Reveal** (if applicable): What's revealed, setup needed, how to earn payoff
 
-Use `assets/book-blueprint-template.md` if needed.
+When foundation building is requested, draft the blueprint using `assets/book-blueprint-template.md`.
 
-**Exit condition:** Clear grasp of reader, promise, metaphor, arc.
+**Exit condition:** Each relevant element is grounded, proposed or identified as unknown.
 
 ---
 
@@ -101,13 +100,13 @@ See `references/` for detailed guidance on each mode.
 
 2. **Outline Beats:** Hook options, teaching points (2-4), stories/examples, exercises, bridge
 
-3. **Draft:** Write chapter. Use "write like you talk" voice.
+3. **Draft:** Produce a chapter candidate in the intended voice.
 
 4. **Layer Metaphor:** Present but not forced.
 
-5. **Add Exercises:** Use `references/exercise-design.md`
+5. **Design Exercises:** Use `references/exercise-design.md`; present 2–3 options with rationale. Embed only the author's selection.
 
-6. **Polish:** Check voice, pacing, reader energy
+6. **Polish:** Check voice, pacing and reader energy. Follow the Editing Workflow before writing manuscript files.
 
 ### Editing Workflow
 
@@ -115,9 +114,11 @@ See `references/` for detailed guidance on each mode.
 
 2. **Diagnose:** Confusion → clarify | Boredom → add story | Resistance → address objections | Overwhelm → simplify
 
-3. **Invoke Mode:** Load relevant reference file
+3. **Invoke Mode:** Load the relevant reference. Finish each requested check and report recommendations. Diagnosis alone ends here.
 
-4. **Implement:** Use targeted text edits
+4. **Review candidates:** For requested changes, check each proposal in context. Present one at a time unless batch review was requested. Offer accept, revise with feedback (recheck the rewrite), or reject/defer. Allow partial acceptance.
+
+5. **Implement:** Recheck accepted edits together. Obtain separate approval for the exact result, paths, actions and input versions. Back up affected files, recheck inputs before writing, stop on mismatch and verify targeted changes.
 
 ---
 
@@ -168,7 +169,7 @@ Use these checkpoints to verify you're following the workflow correctly.
 - [ ] Does it build on previous exercises?
 
 **After invoking a mode:**
-- [ ] Did you explicitly request "Voice Editor" or "Metaphor Consultant" or specific mode?
+- [ ] Did you select the mode that matches the request?
 - [ ] Is the feedback focused on that mode's domain?
 - [ ] Did you avoid mixing concerns (voice + content + exercises all at once)?
 
@@ -178,26 +179,15 @@ Use these checkpoints to verify you're following the workflow correctly.
 - [ ] Do exercises progress logically from simple to complex?
 - [ ] If there's a reveal/twist, are seeds planted in earlier chapters?
 
-If you answered "no" to any checkpoint, return to that stage before proceeding.
+Apply the checks relevant to the request. Correct gaps within scope and identify any remaining limits.
 
 ---
 
 ## Stopping Points
 
-Each mode and stage has a defined end. Stop at it. Do not auto-advance to the next mode, do not silently expand scope, do not start rewriting when you were asked to diagnose.
+Select modes from the request. Finish each authorized check, verify its results and draft requested plans. Briefly report progress and continue in the same turn, including after a decision. End analysis or planning alone with findings, options or a draft plan.
 
-| Tool / Stage | Stop when... | Then |
-|--------------|--------------|------|
-| **Foundation Building (Stage 1)** | The Foundation Building Self-Check passes | Hand back to author. Do not auto-advance into Chapter Development. |
-| **Voice Editor** | One pass on the requested scope is complete and findings are reported | Wait for author to apply changes. Do not re-check other chapters unless asked. |
-| **Content Editor** | Diagnosis of clarity/completeness/accuracy issues is delivered | Stop. Do not write the fix—that's the author's call. |
-| **Exercise Designer** | 2–3 exercise options delivered with rationale for each | Do not pick for the author. Do not embed without confirmation. |
-| **Metaphor Consultant** | Consistency report produced (alignments, breaks, suggestions) | Do not rewrite metaphor moments unilaterally. Report and stop. |
-| **Reveal Engineer** | Seeding plan or planting recommendations for the current chapter delivered | Do not draft the chapter from the recommendations. They are inputs, not output. |
-| **Arc Integrity Check (Stage 3)** | Full-arc report (promise delivery, pacing, metaphor, reveal, exercise progression) delivered | Hand back. Let author decide which findings to act on and in what order. |
-| **Session** | Stopping point reached or context window is filling | Update the blueprint if foundations shifted; write a `sessions/` note; stop. |
-
-If the author explicitly asks you to continue past a stopping point, fine—but name what's about to happen ("I'll now move from diagnosis to rewriting Chapter 4's hook") so the scope shift is visible.
+Honor pauses and scope limits. Ask only for a necessary creative choice, concrete candidate review, scope change or required authorization. For a blocker or context interruption, record the precise unfinished step in the session note.
 
 ---
 
@@ -205,7 +195,7 @@ If the author explicitly asks you to continue past a stopping point, fine—but 
 
 | Mistake | Why It Happens | Fix |
 |---------|---------------|-----|
-| **Skipping Foundation Building** | "I just want to start writing" | Without clarity on promise, metaphor, and arc, chapters drift. Spend 30 minutes on blueprint—saves hours of rewriting. |
+| **Missing foundations** | Drafting without context | Use the relevant blueprint entries; identify any gaps that affect the requested work. |
 | **Forcing the metaphor** | Trying to make every sentence fit the frame | Metaphor should illuminate, not constrain. Use it where it helps understanding, skip where it doesn't. Natural beats forced. |
 | **Too much teaching, not enough story** | Wanting to share all your knowledge | Readers connect through story first. Aim for 40% story/example, 40% teaching, 20% application. Adjust per chapter needs. |
 | **Exercises that don't match reader readiness** | Copying exercise formats from other books | Exercise difficulty must match where reader is in arc. Early chapters = simple reflection. Later chapters = bigger challenges. |

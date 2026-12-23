@@ -9,8 +9,8 @@ without adding meaning.
   twice within a paragraph.
 
 ## What This Does NOT Catch
-- Deliberate repetition for rhythm or emphasis (anaphora, refrains) — the
-  audit flags candidates; the author judges intent.
+- Deliberate repetition for rhythm or emphasis (anaphora, refrains) — assess the
+  effect in context and mark uncertain intent.
 - Common function words (the/and/that/...) — excluded by design.
 - Repeats more than 100 words apart — those rarely read as echoes.
 

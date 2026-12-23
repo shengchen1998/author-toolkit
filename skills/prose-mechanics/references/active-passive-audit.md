@@ -59,7 +59,7 @@ For each flag:
 - Bureaucratic tone in narrative
 - Word count creep
 
-The audit's job is to surface candidates. The author's job is to weigh each one.
+Assess each match in context and explain when the passive preserves focus. Reserve author review for concrete edits or unresolved intent.
 
 ## Worked Examples
 

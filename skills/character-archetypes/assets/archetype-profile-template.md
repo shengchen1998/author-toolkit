@@ -15,4 +15,4 @@ Archetype profile:
 
 - Fill in immediately after naming a pairing via `archetype-analyzer.md`'s Diagnose or Recommend workflow.
 - "Individualizing detail" should point back at the character's existing Want/Need/Wound/Lie fields, not restate the archetype's generic weakness/trap.
-- Update "Last archetype check" whenever any of the four modes runs against this character, so a later session knows whether a re-check is due.
+- Date the returned block under "Last archetype check". Keep observations and proposals separate from approved Story Bible content.

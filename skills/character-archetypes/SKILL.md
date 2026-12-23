@@ -31,8 +31,8 @@ This skill is NOT for:
 
 In shared projects, the Story Bible records author-approved archetype pairings. `draft-baseline.md` is derived manuscript evidence; an inferred pairing there carries no author decision.
 
-- **At session start:** Check the Story Bible, standalone baseline or historical profile references for an existing Archetype Profile block (see `assets/archetype-profile-template.md`). Don't re-run Analyzer on a character who already has one unless the author asks for a re-check.
-- **When a pairing is newly named or changed:** Return the profile block to the author or calling orchestrator. Standalone calls leave baseline changes to the author; shared projects require the Story Bible decision and write approval.
+- **At start or resume:** Check existing profiles against the requested characters, range and current sources. Reuse current work; resume at the first unfinished check. Preserve stated intent when the text diverges and report the discrepancy.
+- **Missing pairing:** Use Analyzer on available in-scope evidence. Label inferred pairings as provisional and unsupported ones as unknown. Continue supported checks and name any limits.
 
 ## The Two Taxonomies
 
@@ -60,11 +60,9 @@ Load only the reference file matching the currently invoked mode. Do not preload
 
 ## Workflow
 
-1. **Identify the mode** the author is invoking (see table above). If unclear, ask.
-2. **Load only that mode's reference file** (and the taxonomy file(s) it needs — Analyzer and Audit need both taxonomies; Conformance and Ensemble need whichever taxonomy the character's existing profile already names).
-3. **Run the mode's workflow** exactly as documented in its reference file.
-4. **Stop at the mode's documented stop condition** (see Stopping Points below). Hand results back to the author.
-5. **If a new or changed Archetype Profile results**, return the `assets/archetype-profile-template.md` block. In standalone use, the author places it in the applicable baseline; in workflow use, the orchestrator writes it to the Story Bible after author approval.
+1. Select modes from the request or caller's subchecks. Ask only when scope or a necessary creative choice remains unclear.
+2. Load the active mode's reference and required taxonomies (both for Analyzer and Audit; those named by the profile for Conformance and Ensemble).
+3. Run that method. Return new or changed profiles as proposed `assets/archetype-profile-template.md` blocks. Standalone calls leave baseline changes to the author; shared Story Bible changes require a decision and separate write approval.
 
 ## Integration with `fiction-workshop`
 
@@ -74,20 +72,13 @@ Load only the reference file matching the currently invoked mode. Do not preload
 
 ## Stopping Points
 
-Each mode has a defined end. Stop at it. Do not auto-advance to the next mode, do not silently expand scope, do not write to a baseline without being asked.
-
-| Mode | Stops when... | Then |
-|---|---|---|
-| **Analyzer** | Pairing (or recommendation) named with rationale | Hand back for author confirmation. Do not auto-write to a baseline. |
-| **Audit** | Flagged cliché list delivered | Stop. No auto-rewrite — author decides which flags to act on. |
-| **Conformance** | Drift flags delivered for the requested range | Stop. Author decides what's real drift vs. legitimate arc progression. |
-| **Ensemble** | Cast balance report delivered | Stop. Author decides on any cast changes — do not auto-invent new characters. |
+Each mode ends with its result: a reasoned pairing, cliché list, drift flags or cast balance report. Briefly report progress and continue remaining authorized checks in the same turn, including after a decision. Honor pauses and scope limits. End analysis-only work with results; changing a character or adopting a pairing requires author intent.
 
 ## Finding Format
 
 Standalone Audit, Conformance, and Ensemble output conforms to `references/finding-schema.json`: `audit` = the mode name, `technique` = the specific archetype pattern, `severity`, `location`, `issue`, `confidence: "judgment"`, and optional `exemplar`. Analyzer mode is not diagnostic and remains outside the finding contract.
 
-When `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request` supplies workflow report context and the resolved `<setup-skill-root>`, load `<setup-skill-root>/assets/references/workflow-reporting.md` and use finding v2. Return new or changed Archetype Profiles to the orchestrator for Story Bible approval and writing.
+When `revise-fiction`, `revise-draft`, `revise-increment`, or `revise-request` supplies workflow report context and the resolved `<setup-skill-root>`, load `<setup-skill-root>/assets/references/workflow-reporting.md` and use finding v2. Return profiles and findings to the caller. When planning is authorized, carry current in-scope `open` findings forward automatically, preserving IDs and decisions. Inclusion is not acceptance.
 
 ## Common Mistakes
 

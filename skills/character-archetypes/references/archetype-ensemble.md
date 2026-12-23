@@ -12,7 +12,7 @@ Tallies narrative-role and personality distribution across the full main cast an
 
 ## Workflow
 
-1. **Confirm the cast list** and each member's established archetype pairing (ask for any that are missing; do not guess).
+1. **Build the cast list** from the requested sources. Reuse established pairings and run Analyzer for gaps. Distinguish inferences from decisions; exclude unknowns from tallies and qualify any apparent gaps.
 2. **Tally narrative-role and personality distribution** across the cast.
 3. **Check for redundancy:** any pairing shared by two or more characters? If so, check whether individualizing detail (voice, wound, specific flaw) differentiates them enough to justify the overlap, or whether they're functionally interchangeable.
 4. **Check for structural gaps:** does the protagonist's cast include a Mentor, a Shadow, and a Threshold Guardian somewhere? A missing one isn't automatically wrong, but is worth surfacing.

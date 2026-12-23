@@ -102,7 +102,6 @@ When line editing a chapter:
 ## Feedback Format
 
 When delivering line edits:
-- Use targeted text edits for specific changes
-- Explain the principle behind the change (once), then just fix subsequent instances
-- Group similar issues: "I'm tightening several filter-word constructions..."
+- Group similar observations and explain the principle once.
+- For requested fixes, check each candidate in context and follow the Editing Workflow for selection and separate write approval, including repeated instances.
 - Preserve author voice—edit toward their style, not yours

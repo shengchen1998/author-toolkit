@@ -15,5 +15,8 @@ words are crutches — that's the point.
 ## Engine Hook
 If `command -v scriptorium` succeeds, run
 `scriptorium prose audit crutch-words <chapter>` (reads `crutch-words.txt`
-from the current directory). Otherwise ask the author for their list and
-scan manually. Missing config file → zero findings, not an error.
+from the current directory). Without the engine, scan the same list manually.
+If the file is absent, use supplied terms or recurring Frequency results
+as a labeled working list and scan those manually. Keep project configuration
+intact. A missing list can produce zero engine findings; report unavailable
+coverage if no terms can be established.

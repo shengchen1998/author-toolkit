@@ -89,17 +89,13 @@ Apply to stuck scenes or characters:
 ## Session Structure
 
 ### Opening
-"Let's brainstorm on [problem]. I'll generate a bunch of options—don't worry about quality yet. Then we'll pick the best ones."
+State the problem, story constraints and requested outcome.
 
 ### Generating Phase
 Produce 8-15 options quickly. Use bullet points. Don't explain or justify yet.
 
 ### Curating Phase
-"Okay, looking at these options:
-- Which ones feel right for this story?
-- Which are interesting but wrong for this book?
-- Which could be combined?
-- Any I should develop further?"
+Compare fit, tradeoffs and combinations against the brief. If the author requested options only, return the shortlist. When development requires a new creative direction, ask which option or combination to pursue.
 
 ### Developing Phase
 Take the selected options and flesh them out:
@@ -126,9 +122,6 @@ Take the selected options and flesh them out:
 ## Feedback Format
 
 When in brainstorm mode:
-1. Confirm the problem/need
-2. Generate options in a numbered list
-3. Briefly note trade-offs if obvious
-4. Ask which direction appeals
-5. Develop the chosen direction
-6. Check: "Does this solve the problem? Create new ones we like?"
+1. State the problem from the brief.
+2. List numbered options and tradeoffs.
+3. For requested development, follow the Curating Phase and test the selected direction against the problem and its consequences.

@@ -15,7 +15,7 @@ When invoked to check whether an established archetype is being used well, or as
 
 ## Workflow
 
-1. **Confirm the target archetype pairing** for the character being audited (ask if not already known).
+1. **Identify the target pairing** from stated intent or Analyzer's evidence-backed diagnosis. Label an inferred target explicitly.
 2. **Scan the requested scope** (scene, chapter, or sketch) for moments where the character's actions, dialogue, or reactions match the archetype entry's baseline pattern (narrative-role "Common signals" or personality "Strategy"/"Voice/dialogue tendencies") **without** any individualizing detail layered on top.
 3. **For each flagged moment**, note: the cliché beat (quote or describe it), which archetype pattern it's a stock instance of, and a suggested individualizing angle (drawn from the character's Want/Need/Wound/Lie, if known, or a prompt to establish one).
 4. **Do not rewrite.** Deliver the flagged list only.
@@ -38,6 +38,6 @@ The flagged cliché list is delivered for the requested scope. No auto-rewrite �
 
 | Pitfall | Fix |
 |---|---|
-| Running Audit with no established archetype | Run `archetype-analyzer.md` first, or confirm stated author intent |
+| Running Audit with no established archetype | Use stated author intent or run `archetype-analyzer.md` first |
 | Flagging every archetype-consistent beat as cliché | Consistency isn't the problem — the *absence of individualizing detail* is. A consistent beat with specific voice/detail is not a flag. |
 | Rewriting flagged passages | Audit is diagnostic only. Deliver the list; let the author revise. |

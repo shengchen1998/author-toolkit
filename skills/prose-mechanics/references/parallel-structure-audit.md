@@ -12,7 +12,7 @@ A diagnostic pass for broken grammatical parallelism in lists, comparisons, and 
 
 ## What This Audit Does NOT Catch
 
-- **Stylistic asymmetry used deliberately for rhythm or emphasis.** Some of the best sentences violate parallelism on purpose. The audit flags; the author decides.
+- **Stylistic asymmetry used deliberately for rhythm or emphasis.** Some of the best sentences violate parallelism on purpose. Check for deliberate effects and note uncertainty.
 - **Repetition for rhetorical effect** (anaphora, epistrophe, etc.). These are intentional patterns; do not flag.
 - **Long-range thematic parallels across chapters.** Out of scope.
 - **Logical parallelism of ideas.** This audit is grammatical, not conceptual.

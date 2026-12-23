@@ -11,7 +11,7 @@ Whether the character's actions across the requested range stay consistent with 
 
 ## Workflow
 
-1. **Confirm the character's established pairing** for the requested range.
+1. **Identify the comparison pattern** from stated intent or Analyzer's diagnosis of earlier evidence in scope. Label an inferred pattern and report insufficient evidence if there is no basis for comparison.
 2. **Read the requested chapter range**, tracking the character's choices and reactions scene by scene.
 3. **For each moment that departs from the established pairing's pattern**, check for justification: does the story show a pressure, a turning point, or a setup earlier in the range that explains the shift? (See the narrative-role entry's "Subversion patterns" — an explained shift into one of those is not drift.)
 4. **If justified:** do not flag — this is arc progression, not drift.
