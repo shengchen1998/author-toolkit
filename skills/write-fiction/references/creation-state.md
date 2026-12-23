@@ -17,7 +17,7 @@ Story state uses `story-state-schema.json`, batches use `creation-batch-schema.j
 
 ## State identity
 
-Accepted manuscript text establishes observed facts. Story Bible records author intent. Keep both visible when they conflict and request a decision rather than silently overwriting either source. Draft baseline remains revision evidence; creation state supports continuation.
+Accepted manuscript text establishes observed facts. Story Bible records author intent. Keep both visible when they conflict. Ask the author when proceeding requires a choice between them. Draft baseline remains revision evidence; creation state supports continuation.
 
 Before the first accepted manuscript, `state/current.md` uses `scope_id: null` and may cite the Story Bible and approved planning artifacts as sources. Chapter and volume records require an actual scope ID. The first successful commit replaces the null current-state scope with the confirmed manuscript scope.
 
@@ -35,7 +35,7 @@ Compute the fingerprint as SHA-256 over UTF-8 `JSON.stringify` of an object with
 - `context` is the array of `{path, version, version_type}` objects with keys in that order, sorted by `path`, then `version_type`, then `version`;
 - `files` is the array of `{path, action, input_sha256}` objects with keys in that order, sorted by `path`.
 
-On resume, recompute the fingerprint from current dependencies. Unrelated manuscript membership changes require a refreshed publication scope but do not invalidate the staged content. A changed included dependency requires re-review or a new approved plan.
+On resume, recompute the fingerprint from current dependencies. Unrelated manuscript membership changes require a refreshed, author-confirmed publication scope but do not invalidate the staged content. Automatically recheck affected context and staging. Renew plan authorization before further drafting when approved inputs or commitments change. Any changed accepted content, dependency, action or publication scope requires renewed creation acceptance and matching approvals before publication.
 
 ## Commit protocol
 
@@ -53,8 +53,8 @@ Multiple files are coordinated by the journal, not claimed as a single filesyste
 
 A restore approval is distinct from creation and edit approvals. Name the commit and exact files. Preserve current content in a safety backup, including files created by the batch. Restore modified originals, move created files into that safety backup before removing them from the manuscript, reverse accepted state differences, and establish a newly confirmed scope. Record restorations in the backup index and batch history.
 
-For missing, malformed, or stale story state, rebuild only affected chapter records and their ancestors from actual text and immutable batches. Mark extracted differences proposed and obtain author confirmation before restoring the state to active use.
+For missing, malformed, or stale story state, preserve recoverable history. Automatically rebuild only affected chapter records and ancestors from verified accepted text and immutable batches. Check source and child hashes, verify observations against original passages, and validate the results before use. Keep uncertain interpretations separate. Resolve a consequential intent conflict with the author; use `creation-import` for external changes and the commit protocol for interrupted publication.
 
 ## Evidence changes
 
-New membership, deletion, or reading-order changes require a new scope. Text-only changes can retain the scope ID with new input hashes. Preserve historical reports and their original scope IDs. Use coverage units and the living coverage index under the registered reports path to compose current local coverage. Recompute every affected whole-book synthesis; milestone and chapter summaries never substitute for final reading of actual manuscript text.
+New membership, deletion, or reading-order changes require a new scope. Text-only changes can retain the scope ID with new input hashes. Preserve historical reports and their original scope IDs. Use coverage units and the living coverage index under the registered reports path to compose current local coverage. Mark affected whole-book synthesis stale; recompute it when authorized by the requested work. Milestone and chapter summaries never substitute for final reading of actual manuscript text.
