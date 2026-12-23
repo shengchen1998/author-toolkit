@@ -4,8 +4,12 @@ Shared fiction creation and revision state uses one vocabulary for manuscript sc
 
 ## Review and decisions
 
+**Approval**:
+A recorded author decision for an exact operation, scope, set of paths, actions and input versions. In revision, the author's explicit acceptance of a concrete candidate can authorize that exact edit if the accepted edits fit together on the agreed inputs and stay within the agreed boundaries.
+_Avoid_: Implied consent, blanket approval
+
 **Context-fit check**:
-The proposal-time comparison of exact edit candidates with local continuity, character and object history, repetition, voice, request intent, and narrative dependencies.
+The comparison of each exact edit candidate and the combined accepted edits with local continuity, character and object history, repetition, voice, request intent, and narrative dependencies.
 _Avoid_: Context-fit lint, context-fit approval
 
 **Draft baseline**:
