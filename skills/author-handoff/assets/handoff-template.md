@@ -7,8 +7,8 @@
 - Source host:
 - Current scope ID and confirmation status:
 - Pending operation and status:
-- Pending scope ID, reason, and artifacts:
-- Next action from tracker or latest session:
+- Pending scope ID, reason summary, and artifacts (label obsolete prompts as historical):
+- Current next action after checking tracker and latest session:
 - Last explicitly invoked skill, if known:
 - Active creation batch ID and status:
 - Creation commit ID and journal status:
@@ -63,7 +63,9 @@ All paths after the original root are relative to the receiving project root. Ma
 
 ## Next action
 
+Legacy `draft-baseline` confirmation or publication approval prompts are history only. Omit them from questions, approvals needed and next actions. Recommend author-invoked `revise-draft` for source review and automatic saving. Respect explicit pauses and scope limits. Preserve unverified approvals and prioritize recovery of interrupted approved writes.
+
 - Exact action and operation:
 - Recommended skill, advisory only:
 - Author-facing host command:
-- Approval or backup still required:
+- Current approval or backup still required, if any:

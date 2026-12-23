@@ -2071,6 +2071,28 @@ test("local coverage reuse never preserves stale whole-book synthesis", async ()
   assert.match(reporting, /`write-fiction`/);
 });
 
+test("routing and both handoff directions retire only legacy draft-baseline prompts", async () => {
+  const [ask, handoff, template] = await Promise.all([
+    "ask-author/SKILL.md",
+    "author-handoff/SKILL.md",
+    "author-handoff/assets/handoff-template.md",
+  ].map((file) => readFile(path.join(root, "skills", file), "utf8")));
+  const shared = handoff.split("## Create\n")[0];
+  assert.match(shared, /For both `create` and `restore`/);
+  assert.match(shared, /Exclude them from open questions, required approvals and next actions/);
+  assert.match(ask, /Omit the request/);
+  for (const text of [ask, shared, template]) {
+    assert.match(text, /legacy `draft-baseline` confirmation or publication approval prompts.*history only/i);
+    assert.match(text, /`revise-draft`.*source review and automatic saving/);
+    assert.match(text, /explicit pauses and scope limits/i);
+    assert.match(text, /unverified approvals.*recovery of interrupted approved writes/);
+  }
+  assert.match(ask, /Do not start `setup-author-toolkit`/);
+  assert.match(handoff, /Wait for the author to start it/);
+  assert.match(template, /label obsolete prompts as historical/);
+  assert.doesNotMatch(template, /Next action from tracker or latest session:/);
+});
+
 test("creation handoffs and workshop output remain pointer based", async () => {
   const [handoff, template, workshop] = await Promise.all([
     readFile(path.join(root, "skills/author-handoff/SKILL.md"), "utf8"),
