@@ -146,6 +146,15 @@ test("shared workflow documentation contains no excluded terminology", async () 
   assert.deepEqual(failures, []);
 });
 
+test("derived evidence and author-confirmed scopes have distinct statuses", async () => {
+  const text = await readFile(terminologyPath, "utf8");
+  const rows = section(text, "## Contract values").split("\n");
+  const statuses = (label) => codeValues(cells(rows.find((line) => line.startsWith(`| ${label} |`)))[1]);
+  assert.deepEqual(statuses("Scope `status`"), ["proposed", "confirmed"]);
+  assert.deepEqual(statuses("Draft baseline `Status`"), ["proposed", "derived", "confirmed"]);
+  assert.match(text, /^\| `draft-baseline` \| 草稿基线 \| .*automatically after source review and validation/m);
+});
+
 test("operation definitions exactly cover the shared operation identifiers", async () => {
   const [terminology, projectText, reportText, creationText] = await Promise.all([
     readFile(terminologyPath, "utf8"),

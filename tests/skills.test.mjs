@@ -464,35 +464,33 @@ test("the draft baseline takes its title from the registered Story Bible", async
   assert.match(stageGates, /manifest records no project title/);
 });
 
-test("draft baseline source fidelity produces an auditable review before presentation", async () => {
+test("draft baseline source fidelity produces an auditable review before publication", async () => {
   const [stageGates, validationRef, reviewerPrompt, template] = await Promise.all([
     readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
     readFile(path.join(root, "skills/revise-draft/references/draft-baseline-validation.md"), "utf8"),
     readFile(path.join(root, "skills/revise-draft/assets/source-fidelity-reviewer-prompt.md"), "utf8"),
     readFile(path.join(root, "skills/revise-draft/assets/draft-baseline-template.md"), "utf8"),
   ]);
-  const baselineSection = stageGates.split("## 2. Draft baseline")[1]?.split("## 3. Diagnostics")[0];
+  const baselineSection = stageGates.split("## 2. Draft baseline")[1]?.split("## Automatic baseline publication")[0];
   const baselineWork = baselineSection?.split("**Work:**")[1]?.split("### Authoring contract")[0];
   const authoringContract = baselineSection?.split("### Authoring contract")[1]?.split("### Source-fidelity review")[0];
-  const sourceFidelityContract = baselineSection?.split("### Source-fidelity review")[1]?.split("### Author confirmation and revision history")[0];
-  const confirmationContract = baselineSection?.split("### Author confirmation and revision history")[1]?.split("**Gate:**")[0];
+  const sourceFidelityContract = baselineSection?.split("### Source-fidelity review")[1]?.split("**Gate:**")[0];
   const baselineGate = baselineSection?.split("**Gate:**")[1];
 
   assert.ok(baselineSection);
   assert.ok(baselineWork);
   assert.ok(authoringContract);
   assert.ok(sourceFidelityContract);
-  assert.ok(confirmationContract);
   assert.ok(baselineGate);
   assert.match(baselineWork, /Complete the `Source-fidelity review` contract below/);
-  assert.match(baselineWork, /including its fresh-context pass after drafting and before presentation/);
+  assert.match(baselineWork, /including its fresh-context pass after drafting and before publication/);
   assert.match(baselineWork, /apply every correction and move in the main drafting flow/);
   assert.doesNotMatch(baselineWork, /read-only subagent capability is available and authorized/);
   assert.doesNotMatch(baselineWork, /same-context review only when no fresh context can be obtained/);
   assert.match(baselineWork, /This section and the structural template are the complete authoring contract/);
-  assert.match(baselineWork, /validate\.mjs --project-root <project-root> --draft-baseline \.author-toolkit\/proposals\/<scope-id>-draft-baseline\.md/);
+  assert.match(baselineWork, /every current manuscript path and SHA-256 in reading order/);
   assert.match(baselineWork, /use its diagnostics to correct the proposal/);
-  assert.match(baselineWork, /rerun it until it passes before showing the proposal/);
+  assert.match(baselineWork, /rerun it until it passes before publication/);
   assert.match(baselineWork, /Read CLI internals only when diagnosing a validator defect/);
   assert.match(baselineWork, /checks structure, the explicit citation forms in this authoring contract, and `revise` result consistency only where a parsed path-and-line citation identifies the assertion boundary/);
   assert.match(baselineWork, /does not check atomicity, semantic manuscript support, or result consistency for free-form citations/);
@@ -528,7 +526,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(authoringContract, /In both `Inferred from the text` and `Unknown or unwritten`, use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`, and use `—` for an entry drafted directly in that table rather than moved from `Observed in the text`/);
   assert.match(authoringContract, /`—` identifies a direct interpretation—even when it cites the same manuscript passage as an observed assertion—or a newly drafted unknown/);
   assert.match(sourceFidelityContract, /same character, object, event, or timeline across all three sections/);
-  assert.match(sourceFidelityContract, /apply every correction and move before presentation/);
+  assert.match(sourceFidelityContract, /apply every correction and move before publication/);
   assert.match(sourceFidelityContract, /a summary claim does not replace the review rows/i);
   assert.match(sourceFidelityContract, /\[source-fidelity reviewer prompt\]\(\.\.\/assets\/source-fidelity-reviewer-prompt\.md\) \(the single authoritative per-ID review standard\)/);
   assert.match(sourceFidelityContract, /\[Draft-baseline validation reference\]\(draft-baseline-validation\.md\)/);
@@ -536,7 +534,7 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.doesNotMatch(sourceFidelityContract, /她推开门走进房间，并决定明天辞职/);
 
   const freshContextPass = sourceFidelityContract
-    .split("After drafting the complete proposal and before showing it,")[1]
+    .split("After drafting the complete proposal and before publication,")[1]
     ?.split("\nIn the main drafting flow,")[0];
   assert.ok(freshContextPass);
   assert.match(freshContextPass, /run a fresh-context Source-fidelity pass/);
@@ -583,21 +581,22 @@ test("draft baseline source fidelity produces an auditable review before present
   assert.match(validationRef, /`…` or `\.\.\.` separates nonempty fragments that must match in order/);
   assert.match(validationRef, /A path and lines without a quotation remain valid/);
   assert.match(validationRef, /does not establish assertion atomicity, support from free-form citations or paraphrases/);
-  assert.match(baselineGate, /The source-fidelity review, including its required fresh-context pass or, only when no fresh context can be obtained, its same-context fallback with the concrete reason disclosed in the invocation summary, and installed draft-baseline validator pass before the proposal is shown/);
+  assert.match(baselineGate, /The source-fidelity review, including its required fresh-context pass or, only when no fresh context can be obtained, its same-context fallback with the concrete reason disclosed in the invocation summary, and installed draft-baseline validator pass before publication/);
   assert.match(baselineGate, /evaluates the baseline against the manuscript, rather than the manuscript against the baseline/);
   assert.match(baselineGate, /Every final assertion ID has exactly one review row/);
   assert.match(baselineGate, /every move ID occurs in its named destination/);
-  assert.match(baselineGate, /cited manuscript path and line or short passage that directly supports it/);
+  assert.match(baselineGate, /cited manuscript path and line that directly supports it/);
   assert.match(baselineGate, /Relative-time and event-order expressions in the manuscript's language/);
   assert.match(baselineGate, /`yesterday`, `today`, `arrival`, `check-in`, and their equivalents/);
   assert.match(baselineGate, /Premise, timeline, and other observed statements do not contradict one another/);
-  assert.match(baselineGate, /corrected or moved to `Inferred from the text` or `Unknown or unwritten` before presentation/);
-  assert.match(authoringContract, /Cite the supporting manuscript path and line or short passage for every assertion\./);
+  assert.match(baselineGate, /corrected or moved to `Inferred from the text` or `Unknown or unwritten` before publication/);
+  assert.match(authoringContract, /Cite the supporting manuscript path and line for every assertion\./);
   assert.match(authoringContract, /Narrative-function judgments/);
   assert.match(authoringContract, /`first turning point`, `climax`, or character-arc trajectory/);
   assert.match(authoringContract, /can remain observed with a supporting citation/);
-  assert.match(confirmationContract, /Record only completed author confirmations and revisions here/);
-  assert.match(confirmationContract, /awaited scope or baseline decision in `pending_action\.reason`/);
+  assert.match(baselineGate, /at least one review row and an explicit `path:line` citation on every final Observed assertion/);
+  assert.match(template, /^- Status: proposed$/m);
+  assert.doesNotMatch(template, /Author confirmation and revision history/);
 
   assert.match(template, /\| Assertion ID \| Drafted observed assertion \|/);
   assert.match(template, /\| Moved assertion ID \| Interpretation \|/);
@@ -609,10 +608,9 @@ test("draft baseline source fidelity produces an auditable review before present
   for (const paragraphStart of [
     "Record only facts directly established by the current manuscript.",
     "In both `Inferred from the text` and `Unknown or unwritten`, use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`, and use `—` for an entry drafted directly in that table",
-    "After drafting the complete proposal and before showing it,",
+    "After drafting the complete proposal and before publication,",
     "File counts, scope membership, and hashes are intake metadata",
     "Directly established events and changes in a character's stated feelings",
-    "Record only completed author confirmations and revisions here",
   ]) {
     assert.ok(baselineSection.includes(paragraphStart), `Missing migrated authoring paragraph: ${paragraphStart}`);
     assert.ok(!template.includes(paragraphStart), `Template retains authoring prose: ${paragraphStart}`);
@@ -860,7 +858,7 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.match(trackerAndApprovals, /writes\.mjs record-approval --manifest/);
   assert.match(trackerAndApprovals, /--supersede/);
   assert.match(trackerAndApprovals, /record the approved per-file `action` and `input_sha256` in `Reason` so they match the subsequent batch exactly/);
-  assert.ok(trackerAndApprovals.includes("| EDIT-001 | edit | draft-baseline | scope-001 | `draft-baseline.md` | approved | Author approved the exact baseline publication; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |"));
+  assert.ok(trackerAndApprovals.includes("| EDIT-001 | edit | chapter-revision | scope-001 | `manuscript/1.md` | approved | Author approved the exact chapter edit; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |"));
   assert.ok(trackerAndApprovals.includes("escape a literal `|` as `\\|`"));
   assert.match(trackerAndApprovals, /one more backtick than the path's longest backtick run/);
   assert.match(trackerAndApprovals, /When a path starts or ends with a backtick, pad both inner edges of the code span with one space\./);
@@ -962,7 +960,8 @@ test("convergence gates run strict execution checks without gating ordinary insp
   assert.match(existingSetup, /a confirmed scope is not an entry precondition for this branch/);
   assert.match(existingSetup, /`available` describes entry routing only and does not satisfy any operation's evidence gates/);
   assert.match(existingSetup, /When project validation passes and the bounded projection returns a confirmed current scope with a pending action for that same scope ID whose operation is one of the `revise-draft` current-draft sequence operations/);
-  assert.match(existingSetup, /mark `revise-draft` as `available` to resume that recorded author gate/);
+  assert.match(existingSetup, /mark `revise-draft` as `available` to resume that recorded operation/);
+  assert.match(existingSetup, /legacy `draft-baseline` confirmation or publication prompt.*omit the old approval request/);
   assert.match(existingSetup, /This route does not cover a pending action for a creation operation or for another scope, and `available` remains entry routing only/);
   const draft = await readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8");
   const codeSpans = (text) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
@@ -1282,7 +1281,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(bothRoutes, /Read the complete \[intake report template\]\(\.\.\/assets\/intake-report-template\.md\) and \[draft baseline template\]\(\.\.\/assets\/draft-baseline-template\.md\), including every template section; the bounded reference selections do not truncate either template\./);
   assert.match(bothRoutes, /Keep reads within the preambles and sections returned by the selected route/);
   assert.match(bothRoutes, /defer Diagnostics and unrelated operation sections to their own branches/);
-  assert.match(bothRoutes, /later baseline publication and manuscript writes use their own approval and backup routes/);
+  assert.match(bothRoutes, /explicit intake-only work, omit baseline preparation and stop after intake reporting/);
   assert.doesNotMatch(afterScopeConfirmation, /once in full/);
   assert.match(afterScopeConfirmation, /Same-invocation continuation requires that this `\/revise-draft` activation completed the before-confirmation route; otherwise follow \[First scope new invocation\]\(#first-scope-new-invocation\)\./);
   const deliveredSameInvocationCommands = [
@@ -1321,9 +1320,9 @@ test("revision strategies share one project and keep distinct evidence gates", a
     "Both routes must publish and ingest the intake report via scaffold-report --record-findings before persisting draft-baseline",
   );
   assert.match(bothRoutes, /persist the proposed `draft-baseline` artifact, and pass its installed `--draft-baseline` validation/);
-  assert.match(bothRoutes, /Create the session note \(`Operation: draft-baseline`\), record the baseline gate as `awaiting_author`, and refresh the navigation cache in one invocation through `set-pending` with `--operation draft-baseline`, `--session-note-stdin` \(or `--session-note-file <path> \[--cleanup-inputs\]`\), and `--digest`/);
-  assert.match(bothRoutes, /including the baseline path in `pending_action\.artifacts`/);
-  assert.match(bothRoutes, /Then stop for baseline corrections and confirmation/);
+  assert.match(bothRoutes, /revise-draft:baseline-pub-cont.*automatic publication and continuation into `diagnostics` in the same turn/);
+  assert.match(bothRoutes, /explicit baseline-only request.*stop after saving/);
+  assert.doesNotMatch(bothRoutes, /awaiting_author|stop for baseline corrections/);
   assert.match(draft, /\[Operation routing\]\(references\/stage-gates\.md#operation-routing\)/);
   assert.doesNotMatch(draft, /^\| `draft-baseline` \|/m);
   assert.match(draftGates, /^## Operation routing$/m);
@@ -1335,19 +1334,19 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draftGates, /\*\*Inputs:\*\* The confirmed current scope, manuscript, and any existing Story Bible or earlier baseline\./);
   assert.match(draftGates, /\.author-toolkit\/proposals\/<scope-id>-draft-baseline\.md/);
   assert.match(draftGates, /`pending_action\.artifacts`/);
-  assert.match(draftGates, /non-authoritative working artifact/);
-  assert.match(draftGates, /reuse it only when its scope and input versions still match/);
-  assert.match(draftGates, /requires no `edit` approval/);
-  assert.match(draft, /Publishing or changing `draft-baseline\.md`.*uses its own `edit` approval/);
+  assert.match(draftGates, /internal working input only/);
+  assert.match(draftGates, /Reuse a reviewed `proposed` input only when its review and versions still match/);
+  assert.match(draft, /no author confirmation or publication approval/);
+  assert.match(draft, /Once the updated scope is explicitly confirmed, automatically refresh affected baseline evidence/);
 });
 
-test("revise-draft baseline publication uses bounded existing approval and write routes", async () => {
+test("revise-draft baseline publication uses bounded automatic evidence routes", async () => {
   const [draft, draftGates] = await Promise.all([
     readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
     readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
   ]);
   const publicationRoute = draftGates
-    .split("## Baseline publication after confirmation\n")[1]
+    .split("## Automatic baseline publication\n")[1]
     ?.split("\n## ")[0];
   assert.ok(publicationRoute);
   const sameInvocationContinuation = publicationRoute
@@ -1361,11 +1360,11 @@ test("revise-draft baseline publication uses bounded existing approval and write
   assert.ok(newInvocation);
   assert.ok(bothPublicationRoutes);
   assert.match(draft, /An author reply to a gate in the same chat stays in the same `\/revise-draft` activation: use a branch's `-cont` route when its preceding reading routes remain complete and unchanged in context \(and reuse an already-loaded branch route across an in-branch approval reply without rerunning it\); otherwise—a new session, a restarted `\/revise-draft`, or missing\/compacted earlier reads—use `-new`:/);
-  assert.match(draft, /When continuing after baseline content confirmation, run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:baseline-pub-cont` \(see \[Baseline publication same-invocation continuation\]\(references\/stage-gates\.md#baseline-publication-same-invocation-continuation\)\)/);
+  assert.match(draft, /For `draft-baseline`, run `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:baseline-pub-cont` \(see \[Baseline publication same-invocation continuation\]\(references\/stage-gates\.md#baseline-publication-same-invocation-continuation\)\)/);
   assert.match(draft, /or `node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:baseline-pub-new` \(see \[Baseline publication new invocation\]\(references\/stage-gates\.md#baseline-publication-new-invocation\)\)/);
   assert.doesNotMatch(draft, /references\/stage-gates\.md#baseline-publication-after-confirmation/);
-  assert.match(draft, /Stop first at its separate exact `edit` approval gate/);
-  assert.match(draft, /baseline content confirmation alone does not authorize `record-backup` or `complete-write`/);
+  assert.match(draft, /recovery from a legacy baseline confirmation or publication prompt/);
+  assert.doesNotMatch(bothPublicationRoutes, /stage-baseline|record-approval|record-backup|complete-write|--confirmation|--approval-id/);
   assert.match(publicationRoute, /apply the preamble's bounded reading route and same-invocation reuse rules\./);
   assert.doesNotMatch(publicationRoute, /Within one invocation,|Pass each named section's exact target heading text|without `--help`, directory listing/);
   assert.match(publicationRoute, /Same-invocation continuation requires that this `\/revise-draft` activation completed the preceding draft-baseline reading routes with those preambles and sections unchanged; otherwise follow \[Baseline publication new invocation\]\(#baseline-publication-new-invocation\)\./);
@@ -1419,26 +1418,19 @@ test("revise-draft baseline publication uses bounded existing approval and write
   const stateReference = "../../revise-fiction/references/state-and-findings.md";
   const projectOperations = "../../author-project/references/operations.md";
   const expectedLinks = [
-    ["Author confirmation and revision history", "stage-gates.md", "author-confirmation-and-revision-history"],
-    ["Operation routing", "stage-gates.md", "operation-routing"],
     ["Baseline publication new invocation", "stage-gates.md", "baseline-publication-new-invocation"],
     ["Both publication routes", "stage-gates.md", "both-publication-routes"],
     ["Both publication routes", "stage-gates.md", "both-publication-routes"],
     ["Task-based reading", stateReference, "task-based-reading"],
-    ["Author decision loop", stateReference, "author-decision-loop"],
-    ["Paths and manifest identity", projectOperations, "paths-and-manifest-identity"],
-    ["Shared scope and evidence", projectOperations, "shared-scope-and-evidence"],
     ["Scope and input currency", stateReference, "scope-and-input-currency"],
+    ["Execution recovery and reconciliation", projectOperations, "execution-recovery-and-reconciliation"],
     ["2. Draft baseline", "stage-gates.md", "2-draft-baseline"],
-    ["Author approvals", stateReference, "author-approvals"],
-    ["Tracker and approvals", projectOperations, "tracker-and-approvals"],
-    ["Backup and creation commit", projectOperations, "backup-and-creation-commit"],
-    ["Complete write", projectOperations, "complete-write"],
+    ["Publish baseline", projectOperations, "publish-baseline"],
     ["Stale propagation", stateReference, "stale-propagation"],
     ["Evidence reuse across skills", stateReference, "evidence-reuse-across-skills"],
     ["Coverage units and synthesis", stateReference, "coverage-units-and-synthesis"],
-    ["Pending actions and session writes", stateReference, "pending-actions-and-session-writes"],
     ["Set pending", projectOperations, "set-pending"],
+    ["Pending actions and session writes", stateReference, "pending-actions-and-session-writes"],
     ["Reports and invocation summary", "../SKILL.md", "reports-and-invocation-summary"],
   ];
   const publicationLinks = [...publicationRoute.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map((match) => {
@@ -1462,26 +1454,26 @@ test("revise-draft baseline publication uses bounded existing approval and write
     assert.equal(headings.get(label), anchor, `${file} link [${label}] must target its exact ATX heading`);
   }
 
-  assert.match(publicationRoute, /the confirmed proposal is the exact content to publish/);
-  assert.match(publicationRoute, /still match the confirmed current scope and current manuscript/);
-  assert.match(publicationRoute, /verify the destination action and current input version/);
-  assert.match(publicationRoute, /baseline content confirmation alone does not authorize `record-backup` or `complete-write`/);
-  assert.match(publicationRoute, /Obtain a separate explicit `edit` approval/);
-  assert.match(publicationRoute, /operation `draft-baseline`, the exact destination path, action, and current input version/);
-  assert.match(publicationRoute, /preserve its execution evidence and linked receipt/);
-  assert.match(publicationRoute, /Keep the approval `approved`; the receipt proves execution/);
+  assert.match(publicationRoute, /Require a confirmed current scope/);
+  assert.match(publicationRoute, /legacy `draft-baseline` confirmation and publication prompts as interrupted work/);
+  assert.match(publicationRoute, /cannot reconcile or clear unverified approvals/);
+  assert.match(publicationRoute, /project-validated `derived` or legacy `confirmed` root baseline.*without republishing/);
+  assert.match(publicationRoute, /Preserve custom-path files as history and rebuild at the canonical path/);
+  assert.match(publicationRoute, /repeat source review for changed or unsupported assertions/);
+  assert.match(publicationRoute, /if blocked, record `blocked`.*stop before diagnostics/);
+  assert.match(publicationRoute, /After a post-edit refresh or when called by another strategy, return to the active operation/);
   const publicationProcedure = publicationRoute.split("Follow [Task-based reading]")[1];
   assert.ok(publicationProcedure);
   let previousStep = -1;
   for (const step of [
-    "Stop first at the write-approval gate",
-    "Obtain a separate explicit `edit` approval",
-    "follow [Backup and creation commit]",
-    "then [Complete write]",
+    "Resume or refresh",
+    "After the review and validation pass",
+    "writes.mjs publish-baseline",
     "Apply [Stale propagation]",
-    "create the session note",
-    "record the resulting `awaiting_author` gate, and refresh the navigation cache in one invocation",
-    "then stop for the author's explicit next operation",
+    "Give one short progress update",
+    "--operation diagnostics --status in_progress",
+    "revise-draft:diagnostics-cont",
+    "revise-draft:diagnostics-new",
   ]) {
     const index = publicationProcedure.indexOf(step);
     assert.ok(index > previousStep, `Baseline publication step missing or out of order: ${step}`);
@@ -1853,6 +1845,26 @@ test("shared prose advances clean audits without weakening author gates", async 
   assert.match(increment, /retain every accumulated matching unit/);
 });
 
+test("revision strategies refresh manuscript evidence separately from approved creative profiles", async () => {
+  const [increment, request, archetypes, review, handoff, checklist] = await Promise.all([
+    "revise-increment/SKILL.md",
+    "revise-request/SKILL.md",
+    "character-archetypes/SKILL.md",
+    "author-review/SKILL.md",
+    "author-review/assets/review-handoff-template.md",
+    "author-review/references/checklists.md",
+  ].map((file) => readFile(path.join(root, "skills", file), "utf8")));
+  for (const skill of [increment, request]) {
+    assert.match(skill, /confirmed post-edit scope, auto-refresh via `revise-draft:baseline-pub-new`/);
+  }
+  assert.match(archetypes, /Story Bible records author-approved archetype pairings/);
+  assert.match(archetypes, /`draft-baseline\.md` is derived manuscript evidence/);
+  for (const input of [review, handoff, checklist]) {
+    assert.match(input, /current `draft-baseline\.md`/);
+    assert.doesNotMatch(input, /approved draft-baseline/);
+  }
+});
+
 test("revision plans separate decisions from exact write approvals", async () => {
   const [state, template, fictionGates, draftGates, operations] = await Promise.all([
     readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
@@ -1864,7 +1876,10 @@ test("revision plans separate decisions from exact write approvals", async () =>
   assert.match(state, /Only `edit` and `restore` approvals authorize writes/);
   assert.match(state, /actual operation, exact paths, actions, and input versions/);
   assert.match(template, /\| Batch \| Operation \| Files \| Intended changes \| Plan approval ID \| Edit approval ID \| Backup ID \|/);
-  assert.match(template, /## Baseline and Story Bible batches/);
+  assert.match(template, /## Story Bible batches/);
+  assert.match(template, /automatic `draft-baseline` refreshes as dependencies outside these write batches/);
+  assert.match(state, /Automatic `draft-baseline` updates create no approval rows/);
+  assert.match(state, /Every report, coverage unit, synthesis, plan and review depending on the previous version/);
   assert.match(template, /never the plan's `revision-plan` operation or `plan` approval type/);
   for (const text of [fictionGates, draftGates]) {
     assert.match(text, /Plan approval does not supply the separate `edit` approval/);
@@ -2154,8 +2169,8 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
   const operationRouting = draftGates.split("## Operation routing\n")[1]?.split("\n## ")[0];
   const baselineSection = draftGates.split("## 2. Draft baseline\n")[1]?.split("\n## ")[0];
   const authoringContract = baselineSection?.split("### Authoring contract\n")[1]?.split("\n### Source-fidelity review\n")[0];
-  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
-  const publicationRoute = draftGates.split("## Baseline publication after confirmation\n")[1]?.split("\n## ")[0];
+  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n**Gate:**\n")[0];
+  const publicationRoute = draftGates.split("## Automatic baseline publication\n")[1]?.split("\n## ")[0];
   const diagnosticsBothRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
   const coverageIndexSection = operations.split("## Coverage index\n")[1]?.split("\n## ")[0];
 
@@ -2190,10 +2205,7 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
     validationRef,
     /Enclose verbatim manuscript quotations in baseline assertions and review rows \(including those returned by the independent reviewer\) in `「…」` rather than ASCII `"\.\.\."` or typographic `“\.\.\.”`, so the installed validator verifies them verbatim\./,
   );
-  assert.match(
-    publicationRoute,
-    /with `- Status: proposed` updated to `- Status: confirmed`, `- Updated at:` updated to the publication\/confirmation UTC timestamp, and the completed author confirmation \(including accepted differences and the write approval ID\) recorded under `## Author confirmation and revision history`/,
-  );
+  assert.match(publicationRoute, /`output_sha256` of `draft-baseline\.md` \(`Status: derived`\)/);
   assert.match(
     coverageIndexSection,
     /In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`\./,
@@ -2332,9 +2344,9 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.ok(digestSection);
   assert.ok(pendingWrites);
 
-  assert.match(bothPublicationRoutes, /single `\.author-toolkit\/\.tmp\/` batch JSON using `content_file` \(omitting `output_sha256`, which `complete-write` computes automatically\) may be reused for both `record-backup` and `complete-write --verify --cleanup-inputs`/);
-  assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*included in the default route/);
-  assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
+  assert.doesNotMatch(bothPublicationRoutes, /content_file|record-backup|complete-write/);
+  assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*every affected dependency/);
+  assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand/);
 
   assert.match(bothDiagnosticsRoutes, /five conditional sections \(`Direct entry and skips`, `Strategy switching and evidence reuse`, `Current-draft revision convergence and reports`, `Current-draft revision convergence`, and `Recording finding decisions`\) are omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
   assert.match(bothDiagnosticsRoutes, /load any needed section on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
@@ -2419,8 +2431,8 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
       /finish the invocation summary per \[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\)/i,
     );
   }
-  assert.match(bothPublicationRoutes, /run `complete-write --verify` with the exact approved content/);
-  assert.match(bothPublicationRoutes, /complete-write --verify --cleanup-inputs/);
+  assert.match(bothPublicationRoutes, /No author confirmation or publication approval is required/);
+  assert.match(bothPublicationRoutes, /--session-note-stdin --digest/);
   assert.match(bothDiagnosticsRoutes, /workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
   assert.match(bothDiagnosticsRoutes, /claiming current-draft revision convergence \/ hitting strict execution failure—not for ordinary operation reports/);
 
@@ -2491,7 +2503,7 @@ test("revise-draft gates, reviewer dispatch prompt, and author-project operation
   assert.match(reviewerPrompt, /``\| O-002 \| [^|]+ \| `manuscript\/1\.md:4-5` supports both\. \| revise \| [^|]+ \|``/);
 
   const firstScopeBothRoutes = draftGates.split("### Both routes\n")[1]?.split("\n## ")[0];
-  const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n**Gate:**\n")[0];
   const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
   const diagnosticsSection = draftGates.split("## 3. Diagnostics\n")[1]?.split("\n## ")[0];
   const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
@@ -2532,18 +2544,16 @@ test("revise-draft gates, reviewer dispatch prompt, and author-project operation
   assert.match(reviewBrief, /`check --full` is read-only and cannot be combined with `--digest`/);
   assert.match(reviewBrief, /`set-pending --digest`/);
 
-  assert.match(bothPublicationRoutes, /`writes\.mjs stage-baseline`/);
-  assert.match(bothPublicationRoutes, /confirmed staged content and reusable batch JSON inside `\.author-toolkit\/\.tmp\/`/);
-  assert.match(bothPublicationRoutes, /`approval_id`, `action`, `input_sha256`, and `output_sha256`/);
-  assert.match(
-    backupCommit,
-    /writes\.mjs stage-baseline --manifest <project-root>\/\.author-toolkit\/project\.json --proposal <path> --confirmation <text> \[--target <path>\] \[--approval-id <ID>\] \[--updated-at <UTC-timestamp>\] \[--content-out <path>\] \[--batch-out <path>\]/,
-  );
-  assert.match(backupCommit, /without changing authoritative project state or bypassing the separate `edit` approval gate/);
-  assert.match(project, /^\| `stage-baseline` \|/m);
-  const stageBaselineRoute = operationRoutes.split("\n").find((line) => line.startsWith("| `stage-baseline` |"));
-  assert.ok(stageBaselineRoute);
-  assert.match(stageBaselineRoute, /#backup-and-creation-commit/);
+  const publishBaseline = operations.split("## Publish baseline\n")[1]?.split("\n## ")[0];
+  assert.match(bothPublicationRoutes, /`writes\.mjs publish-baseline`/);
+  assert.match(publishBaseline, /writes\.mjs publish-baseline --manifest <project-root>\/\.author-toolkit\/project\.json --proposal <path> \[--json\]/);
+  assert.match(publishBaseline, /`target`, `scope_id`, `action`, `output_sha256`, and `updated_at`/);
+  assert.match(publishBaseline, /\.author-toolkit\/baseline-history\/<sha256>\.md/);
+  assert.doesNotMatch(backupCommit, /draft-baseline/);
+  assert.doesNotMatch(project + operations + draftGates, /stage-baseline/);
+  const publishRoute = operationRoutes.split("\n").find((line) => line.startsWith("| `publish-baseline` |"));
+  assert.match(publishRoute, /#publish-baseline/);
+  assert.doesNotMatch(publishRoute, /#backup-and-creation-commit|#tracker-and-approvals/);
 
   assert.match(draft, /<setup-skill-root>\/assets\/references\/terminology\.md/);
   assert.match(draft, /terminology\.mjs --preset report-findings/);
@@ -2563,11 +2573,10 @@ test("new-project setup and architecture docs stay synchronized with M78-M80 con
   );
 
   for (const token of [
-    /`stage-baseline --manifest FILE --proposal PATH --confirmation TEXT \[--target PATH\] \[--approval-id ID\] \[--updated-at TIMESTAMP\] \[--content-out PATH\] \[--batch-out PATH\]`/,
-    /`scripts\/lib\/stage-baseline\.mjs`/,
-    /`prepareStageBaseline` and `stageBaseline`/,
-    /read-only with respect to authoritative project state/,
-    /preserving the separate `edit` approval gate|preserves the separate `edit` approval gate/,
+    /`publish-baseline --manifest FILE --proposal PATH \[--json\]`/,
+    /`scripts\/lib\/publish-baseline\.mjs`/,
+    /`Status: derived`/,
+    /\.author-toolkit\/baseline-history\/<sha256>\.md/,
     /`assets\/source-fidelity-reviewer-prompt\.md`/,
     /Run `review-brief\.mjs` serially before `check --full` \(never in parallel\)/,
   ]) {
@@ -2632,7 +2641,8 @@ test("operations, state, revise-draft gates, and architecture docs stay synchron
     /Optional `--session-note-stdin`/,
     /keep-by-default/,
     /~8–10 assertions/,
-    /placing `state-and-findings\.md`'s `Author approvals` in `baseline-pub-cont`/,
+    /`Publish baseline`/,
+    /`Stale propagation`/,
     /2-section `fiction-workshop\/SKILL\.md` extraction/,
     /and `Recording finding decisions`\./,
   ]) {
@@ -2651,7 +2661,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M8
     readFile(path.join(root, "docs/architecture.md"), "utf8"),
   ]);
 
-  const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const sourceFidelity = draftGates.split("### Source-fidelity review\n")[1]?.split("\n**Gate:**\n")[0];
   const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
   const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
   const setPending = operations.split("## Set pending\n")[1]?.split("\n## ")[0];
@@ -2675,7 +2685,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M8
   );
   assert.match(reviewerPrompt, /full citation \+ brief rationale in cell 3; unchanged assertion in cell 5, no citation/);
   assert.match(sourceFidelity, /preserve the reviewer's cell 3 rationale \(never strip it down to a bare path-and-line citation\)/);
-  assert.match(bothPublicationRoutes, /already validates confirmed current-scope currency, proposal Scope ID and Input versions, and destination `action` and `input_sha256`, so do not run a redundant `intake-inventory\.mjs` or separate hash check beforehand/);
+  assert.match(bothPublicationRoutes, /rechecks scope currency and exact input versions; do not run a redundant `intake-inventory\.mjs` or separate hash check beforehand/);
   assert.match(bothDiagnosticsRoutes, /publish and ingest a single report \(including clean reports\) in one locked invocation through \[Scaffold report\][^\n]*with `--record-findings`/);
   assert.match(bothDiagnosticsRoutes, /or publish each report and record a multi-report batch together through `findings\.mjs record-findings`/);
 
@@ -2722,33 +2732,22 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
 
   const baselineSection = draftGates.split("## 2. Draft baseline\n")[1]?.split("\n## ")[0];
   const baselineWork = baselineSection?.split("**Work:**")[1]?.split("### Authoring contract")[0];
-  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
-  const confirmationHistory = baselineSection?.split("### Author confirmation and revision history\n")[1]?.split("\n**Gate:**")[0];
+  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n**Gate:**\n")[0];
   const bothPublicationRoutes = draftGates.split("### Both publication routes\n")[1]?.split("\n## ")[0];
   const bothDiagnosticsRoutes = draftGates.split("### Both diagnostics routes\n")[1]?.split("\n## ")[0];
 
   assert.ok(baselineWork);
   assert.ok(sourceFidelity);
-  assert.ok(confirmationHistory);
   assert.ok(bothPublicationRoutes);
   assert.ok(bothDiagnosticsRoutes);
 
-  assert.match(
-    baselineWork,
-    /Omit CLI `--updated-at`\/`--recorded-at` flags by default \(the CLIs supply current UTC\); on a `proposed` draft baseline, leave `- Updated at:` empty or reuse a UTC timestamp already returned by a CLI in the same turn rather than running `date -u` \(`stage-baseline` populates `- Updated at:` automatically on confirmation\)\./,
-  );
+  assert.match(baselineWork, /Leave `- Updated at:` empty.*`publish-baseline` supplies the final UTC timestamp/);
   assert.match(
     sourceFidelity,
-    /Freeze after that single independent pass: apply only its `revise` and move fixes, leave `keep` items untouched, record any residual doubts under `Open questions and scope notes`, and proceed straight to `set-pending --digest` once `validate\.mjs --draft-baseline` passes\./,
+    /Freeze after that single independent pass: apply only its `revise` and move fixes, leave `keep` items untouched, record any residual doubts under `Open questions and scope notes`, and proceed straight to automatic publication once validation passes\./,
   );
-  assert.match(
-    confirmationHistory,
-    /leave this section empty on initial proposed drafts \(no placeholder bullets\)\./,
-  );
-  assert.match(
-    bothPublicationRoutes,
-    /Because `pending_action` has no `completed` status \(`in_progress`, `awaiting_author`, or `blocked` only\), completed-operation stopping points record the current `--operation` \(`draft-baseline`\) with `--status awaiting_author`\./,
-  );
+  assert.match(baselineWork, /Omit confirmation history/);
+  assert.match(bothPublicationRoutes, /for a baseline-only stop record `--operation draft-baseline --status awaiting_author` for the next requested action/);
   assert.match(
     bothDiagnosticsRoutes,
     /Because `pending_action` has no `completed` status \(`in_progress`, `awaiting_author`, or `blocked` only\), completed-operation stopping points record the current `--operation` \(`diagnostics`\) with `--status awaiting_author`\./,
@@ -2792,7 +2791,7 @@ test("revise-draft prompts, stage-gates, decision mapping, setup rules, and oper
   const operationRouting = draftGates.split("## Operation routing\n")[1]?.split("\n## ")[0];
   const baselineSection = draftGates.split("## 2. Draft baseline\n")[1]?.split("\n## ")[0];
   const authoringContract = baselineSection?.split("### Authoring contract\n")[1]?.split("\n### Source-fidelity review\n")[0];
-  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n### Author confirmation and revision history\n")[0];
+  const sourceFidelity = baselineSection?.split("### Source-fidelity review\n")[1]?.split("\n**Gate:**\n")[0];
   const baselineGate = baselineSection?.split("**Gate:**")[1];
   const charactersSection = draftGates.split("## 4. Characters\n")[1]?.split("\n## ")[0];
   const decisionLoop = state.split("## Author decision loop\n")[1]?.split("\n## ")[0];
@@ -2873,10 +2872,7 @@ test("revise-draft prompts, stage-gates, decision mapping, setup rules, and oper
     /Run these dependent write commands \(`record-scope` followed by `set-pending --session-note-stdin --digest`\) serially \(for example, chained with `&&` or in sequential steps\), never as parallel concurrent write calls\./,
   );
 
-  assert.match(
-    backupCommit,
-    /Omitting `--target` defaults to `draft-baseline\.md`\. Omit `--approval-id` and `--updated-at` by default so the CLI auto-allocates the next unused `EDIT-NNN` ID and current UTC; `stage-baseline` formats the `## Author confirmation and revision history` entry as `- <updated_at> \(<approval_id>\): <confirmation>` automatically, so pass only the confirmation\/differences summary in `--confirmation` without repeating timestamps or the current approval ID\./,
-  );
+  assert.match(backupCommit, /Before a manuscript or Story Bible edit/);
 });
 
 test("architecture docs stay synchronized with M94-M96 contracts", async () => {
@@ -2893,9 +2889,6 @@ test("architecture docs stay synchronized with M94-M96 contracts", async () => {
     /accept for later `revision-plan` -> `open`, defer -> `deferred`, reject\/intentional\/inapplicable -> `dismissed`, fix applied and verified by current evidence -> `resolved`/,
     /reuse a literal command prefix \(such as `\/<name>` or `\$<name>`\) only when that exact syntax appeared in the author's message/,
     /Run dependent shared-state writes \(`record-scope` followed by `set-pending --session-note-stdin --digest`\) serially/,
-    /omitting `--target` defaults to `draft-baseline\.md`/,
-    /allocates the next unused `EDIT-NNN` ID when `--approval-id` is omitted/,
-    /recording `--confirmation` under `## Author confirmation and revision history`/,
   ]) {
     assert.match(architecture, token, `docs/architecture.md missing ${token}`);
   }
@@ -2911,10 +2904,9 @@ test("revise-draft disclosure, stop-vs-continue gate, setup deduplication, and C
     readFile(path.join(root, "skills/author-project/references/operations.md"), "utf8"),
   ]);
 
-  assert.match(
-    draft,
-    /Advancing to the next applicable operation whose evidence is not current when the author says to continue applies only after the current operation has stopped at its final `awaiting_author` gate; an in-operation confirmation or write approval paired with `continue` \(or its equivalent in the author's language\) completes only the current operation and stops at its final `awaiting_author` gate rather than starting the next operation in the same turn\./,
-  );
+  assert.match(draft, /after scope confirmation, finish `intake`, automatically derive and save `draft-baseline`, give a brief progress update and continue into `diagnostics` in the same turn/);
+  assert.match(draft, /At all other author gates.*advance on `continue` only after the current operation's final `awaiting_author` gate/);
+  assert.match(draft, /Pairing `continue` with an in-operation decision or write approval completes only that operation/);
   assert.ok(
     reviewerPrompt.length > 0 && reviewerPrompt.length <= 2450,
     `source-fidelity-reviewer-prompt.md should stay well under 2500 chars: actual ${reviewerPrompt.length}`,
@@ -2945,10 +2937,8 @@ test("revise-draft disclosure, stop-vs-continue gate, setup deduplication, and C
   assert.ok(setPending);
   assert.ok(backupCommit);
 
-  assert.match(bothPublicationRoutes, /Omit `--approval-id` and `--updated-at` by default/);
-  assert.match(bothPublicationRoutes, /`- <updated_at> \(<approval_id>\): <confirmation>`/);
-  assert.match(bothPublicationRoutes, /pass only the confirmation\/differences summary in `--confirmation` without repeating timestamps or the current approval ID/);
-  assert.match(backupCommit, /`- <updated_at> \(<approval_id>\): <confirmation>`/);
+  assert.doesNotMatch(bothPublicationRoutes, /--approval-id|--updated-at|--confirmation/);
+  assert.doesNotMatch(backupCommit, /--confirmation/);
   assert.match(setPending, /<<'EOF'/);
   assert.match(setPending, /without shell expansion/);
   assert.match(scaffoldReport, /create missing parent directories automatically \(no separate `mkdir -p` needed\)/);
@@ -2961,8 +2951,6 @@ test("architecture docs stay synchronized with M98-M100 contracts", async () => 
   for (const token of [
     /five required files including `references\/draft-baseline-validation\.md` and `assets\/source-fidelity-reviewer-prompt\.md`/,
     /5 for `revise-draft`, including `references\/draft-baseline-validation\.md` and `assets\/source-fidelity-reviewer-prompt\.md`/,
-    /automatically formats the appended history entry as `- <updated_at> \(<approval_id>\): <confirmation>` while rejecting `--confirmation` text that repeats the resolved current `approvalId`/,
-    /rejecting `--confirmation` repeating the resolved `approvalId`/,
     /positively calibrates an all-`keep` batch as a normal outcome for accurate drafts/,
     /`skills\/revise-draft\/references\/draft-baseline-validation\.md` provides on-demand progressive disclosure/,
     /on a `proposed` draft baseline, leave `- Updated at:` empty or reuse a UTC timestamp already returned by a CLI in the same turn rather than running `date -u`/,

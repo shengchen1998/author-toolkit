@@ -36,7 +36,7 @@ The registered tracker is the living index; current scope and pending action liv
 
 | Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |
 |---|---|---|---|---|---|---|---|
-| EDIT-001 | edit | draft-baseline | scope-001 | `draft-baseline.md` | approved | Author approved the exact baseline publication; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |
+| EDIT-001 | edit | chapter-revision | scope-001 | `manuscript/1.md` | approved | Author approved the exact chapter edit; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |
 
 Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Only a current `approved` row matching the exact operation, scope, paths, and input versions authorizes a write; mark an approval `superseded` when its batch changes and allocate a new ID.
 
@@ -241,19 +241,21 @@ EOF
 
 Every `--artifact` must name a project input or evidence file that already exists when the pending action is updated. Each `--artifact` must also reference a persistent project file outside `.author-toolkit/.tmp/` (keep temporary staging paths in `--reason`; the CLI rejects `.author-toolkit/.tmp/` paths). Before creation, keep a planned target in `reason` and the exact approved batch; register it as an artifact only after it exists. The CLI rejects missing artifact paths.
 
-`pending_action` records requested or interrupted work, not stage progression; never auto-advance operations or resume writes.
+`pending_action` records requested or interrupted work. Follow the active strategy's evidence gates; a pending action alone never authorizes advancement or resumption of a write.
+
+## Publish baseline
+
+After source-fidelity review and project-aware validation, run:
+
+```bash
+node <setup-skill-root>/scripts/writes.mjs publish-baseline --manifest <project-root>/.author-toolkit/project.json --proposal <path> [--json]
+```
+
+Supply the project-relative `Status: proposed` input under `.author-toolkit/proposals/`. The CLI checks the confirmed current scope, exact ordered manuscript paths and SHA-256 hashes, and reviewed proposal. It writes only the project-root `draft-baseline.md` as `Status: derived` with automatic UTC `Updated at`, preserving a previous valid `confirmed` or `derived` file under `.author-toolkit/baseline-history/<sha256>.md`. Stop on a destination conflict. Use the returned `target`, `scope_id`, `action`, `output_sha256`, and `updated_at` for dependency and session tracking. This automatic evidence update requires no approval, backup batch, or execution receipt. Preserve historical approvals and their execution evidence.
 
 ## Backup and creation commit
 
-Before a manuscript, baseline, or Story Bible edit, resolve `paths.backups` and verify a current approval: it must be an `edit` approval ID for the write's actual operation, scope ID, paths, and actions (plan, baseline, story-bible, scope, or override decisions are not write approvals).
-
-To stage a confirmed draft-baseline proposal before seeking its separate `edit` approval, run:
-
-```bash
-node <setup-skill-root>/scripts/writes.mjs stage-baseline --manifest <project-root>/.author-toolkit/project.json --proposal <path> --confirmation <text> [--target <path>] [--approval-id <ID>] [--updated-at <UTC-timestamp>] [--content-out <path>] [--batch-out <path>]
-```
-
-It writes the confirmed staged content and reusable batch JSON inside `.author-toolkit/.tmp/` and returns `approval_id`, `action`, `input_sha256`, and `output_sha256` without changing authoritative project state or bypassing the separate `edit` approval gate (`record-approval`, `record-backup`, and `complete-write --verify --cleanup-inputs`). Omitting `--target` defaults to `draft-baseline.md`. Omit `--approval-id` and `--updated-at` by default so the CLI auto-allocates the next unused `EDIT-NNN` ID and current UTC; `stage-baseline` formats the `## Author confirmation and revision history` entry as `- <updated_at> (<approval_id>): <confirmation>` automatically, so pass only the confirmation/differences summary in `--confirmation` without repeating timestamps or the current approval ID.
+Before a manuscript or Story Bible edit, resolve `paths.backups` and verify a current approval: it must be an `edit` approval ID for the write's actual operation, scope ID, paths, and actions (plan, story-bible, scope, or override decisions are not write approvals).
 
 Write a batch JSON containing only `files` (`path`, `action`, `input_sha256`, null for `create`, which is expected absent with no original backup). Entries may include optional publication fields (`content`, `content_file`, `output_sha256`) to reuse one batch JSON for `record-backup` and `complete-write`; `record-backup` ignores those publication fields during backup while still rejecting any unrecognized fields. Run:
 
@@ -290,7 +292,7 @@ The approval remains `approved`, while the receipt supplies execution evidence. 
 
 ## Revision scope after edits
 
-Require `scope_proposal.valid: true`. Present the exact `scope_proposal.current_scope` with its verified hashes. For `proposed`, stop for explicit author confirmation before [record-scope --confirm](#record-scope). Apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation) to affected evidence.
+Require `scope_proposal.valid: true`. Present the exact `scope_proposal.current_scope` with its verified hashes. For `proposed`, stop for explicit author confirmation before [record-scope --confirm](#record-scope). Apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation) to affected evidence. After confirmation, the active current-draft strategy automatically refreshes `draft-baseline.md` when in scope before dependent work.
 
 On failure with a receipt, keep inputs, inspect discrepancies and use [Record scope](#record-scope) for a missing proposal. Retries only check the scope.
 

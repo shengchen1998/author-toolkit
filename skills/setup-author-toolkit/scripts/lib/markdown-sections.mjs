@@ -103,19 +103,12 @@ export const READING_ROUTES = Object.freeze({
     Object.freeze({
       path: "author-project/references/operations.md",
       preamble: false,
-      sections: Object.freeze([
-        "Tracker and approvals",
-        "Backup and creation commit",
-        "Complete write",
-      ]),
+      sections: Object.freeze(["Publish baseline"]),
     }),
     Object.freeze({
       path: "revise-fiction/references/state-and-findings.md",
       preamble: false,
-      sections: Object.freeze([
-        "Author approvals",
-        "Stale propagation",
-      ]),
+      sections: Object.freeze(["Stale propagation"]),
     }),
   ]),
   "revise-draft:baseline-pub-new": Object.freeze([
@@ -124,7 +117,7 @@ export const READING_ROUTES = Object.freeze({
       preamble: true,
       sections: Object.freeze([
         "Operation routing",
-        "Author confirmation and revision history",
+        "2. Draft baseline",
         "Both publication routes",
       ]),
     }),
@@ -134,10 +127,8 @@ export const READING_ROUTES = Object.freeze({
       sections: Object.freeze([
         "Paths and manifest identity",
         "Shared scope and evidence",
-        "Tracker and approvals",
         "Set pending",
-        "Backup and creation commit",
-        "Complete write",
+        "Publish baseline",
       ]),
     }),
     Object.freeze({
@@ -145,8 +136,6 @@ export const READING_ROUTES = Object.freeze({
       preamble: true,
       sections: Object.freeze([
         "Task-based reading",
-        "Author decision loop",
-        "Author approvals",
         "Scope and input currency",
         "Stale propagation",
         "Pending actions and session writes",
