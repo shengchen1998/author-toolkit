@@ -382,11 +382,13 @@ test("expands all 7 canonical --route presets with resolved source headers and l
   assert.doesNotMatch(baselinePubCont, /^## 2\. Draft baseline$/m);
   assert.match(baselinePubNew, /^## 2\. Draft baseline$/m);
   assert.match(baselinePubNew, /^### Source-fidelity review$/m);
+  assert.doesNotMatch(baselinePubCont, /^## Author decision loop$/m);
+  assert.match(baselinePubNew, /^## Author decision loop$/m);
   for (const output of [baselinePubCont, baselinePubNew]) {
     assert.match(output, /^## Publish baseline$/m);
     assert.match(output, /writes\.mjs publish-baseline --manifest/);
     assert.match(output, /--operation diagnostics --status in_progress --artifact draft-baseline\.md --digest/);
-    assert.doesNotMatch(output, /^## (?:Author approvals|Author decision loop|Tracker and approvals|Backup and creation commit|Complete write)$/m);
+    assert.doesNotMatch(output, /^## (?:Author approvals|Tracker and approvals|Backup and creation commit|Complete write)$/m);
     assert.doesNotMatch(output, /writes\.mjs (?:stage-baseline|record-approval|record-backup|complete-write)|--confirmation/);
     assert.match(output, /^## Stale propagation$/m);
     assert.doesNotMatch(output, /^## Evidence reuse across skills$/m);
@@ -408,11 +410,13 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     assert.doesNotMatch(output, /^## Stopping Points$/m);
     assert.match(output, /^## 3\. Diagnostics$/m);
     assert.match(output, /^### Both diagnostics routes$/m);
-    assert.match(output, /Keep new findings `open` for `revision-plan` by default; preserve prior statuses and reasons/);
-    assert.match(output, /legacy `diagnostics` \/ `awaiting_author` finding queue.*final next-operation gate/);
+    assert.match(output, /preserve prior decisions and carry current in-scope `open` findings into `revision-plan` automatically/);
+    assert.match(output, /advance past legacy `diagnostics` \/ `awaiting_author` finding queues or next-operation waits/);
     assert.match(output, /never call `decide` for it or for `continue`/);
-    assert.match(output, /--operation diagnostics --status awaiting_author --session-note-stdin --digest/);
-    assert.match(output, /Summarize and stop:.*`continue` normally starts `characters`/);
+    assert.doesNotMatch(output, /^## Revalidating stale findings$/m);
+    assert.match(output, /--operation characters --status in_progress --session-note-stdin --digest.*Operation: characters/);
+    assert.match(output, /execute \[4\. Characters\].*same turn without a next-operation question/);
+    assert.match(output, /diagnosis-only end or explicit pause.*`diagnostics` as `awaiting_author` with the limit.*without a question/);
     assert.doesNotMatch(output, /first `?open`? finding|process every finding through|all findings have tracker decisions/i);
     assert.match(output, /^## Coverage index$/m);
     assert.match(output, /^## Review brief$/m);
