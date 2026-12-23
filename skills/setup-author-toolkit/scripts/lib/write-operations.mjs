@@ -8,10 +8,12 @@ import { validateManifest } from "./manifest.mjs";
 import { projectRootFromManifest, validateProjectFiles, validateScopeCurrency } from "./project-files.mjs";
 import { inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
 import { validateExecutionEvidenceSchema, validateRelativePath } from "./schemas.mjs";
+import { revisionScope } from "./scope.mjs";
 import { parseApprovalsMarkdown } from "./tracker.mjs";
 import { portablePath, readJson, resolveProjectInput, sha256, writeJsonAtomic } from "./state-files.mjs";
 import { injectTestFailure } from "./test-hooks.mjs";
 import { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
+import { withProjectWriteLock } from "./write-lock.mjs";
 
 const ACTIONS = new Set(["create", "modify", "delete", "reorder"]);
 const BACKUP_REQUIRED_FIELDS = ["action", "input_sha256", "path"];
@@ -403,8 +405,7 @@ export async function reconcileExecutions(manifestPath, selection) {
   };
 }
 
-async function requirePublishTarget(projectRoot, file) {
-  const target = path.resolve(projectRoot, file.path);
+async function requirePublishInput(target, file) {
   try {
     const current = await lstat(target);
     if (file.action === "create") throw writeError(`create target is not absent: ${file.path}`);
@@ -414,6 +415,11 @@ async function requirePublishTarget(projectRoot, file) {
     if (error.code !== "ENOENT") throw error;
     if (file.action !== "create") throw writeError(`existing target is missing: ${file.path}`);
   }
+}
+
+async function requirePublishTarget(projectRoot, file) {
+  const target = path.resolve(projectRoot, file.path);
+  await requirePublishInput(target, file);
   const root = await realpath(projectRoot);
   let ancestor = path.dirname(target);
   while (true) {
@@ -436,13 +442,13 @@ async function writeVerified(target, file) {
   await mkdir(path.dirname(target), { recursive: true });
   const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`);
   try {
-    if (file.action === "delete") {
-      await rm(target);
-    } else {
+    if (file.action !== "delete") {
       await writeFile(temporary, file.content, { encoding: "utf8", flag: "wx" });
       if (sha256(await readFile(temporary)) !== file.output_sha256) throw writeError(`temporary output verification failed: ${file.path}`);
-      await rename(temporary, target);
     }
+    await requirePublishInput(target, file);
+    if (file.action === "delete") await rm(target);
+    else await rename(temporary, target);
     if (file.action === "delete") {
       const present = await lstat(target).then(() => true).catch((error) => {
         if (error.code === "ENOENT") return false;
@@ -464,6 +470,11 @@ async function regularFile(target, filePath) {
   });
   if (current && !current.isFile()) throw writeError(`publication target must be a regular file: ${filePath}`);
   return current;
+}
+
+async function matchesPublishedOutput(target, file) {
+  const current = await regularFile(target, file.path);
+  return file.action === "delete" ? !current : current && sha256(await readFile(target)) === file.output_sha256;
 }
 
 async function loadCommitJournal(project, selection, files, backupIds) {
@@ -514,7 +525,7 @@ async function readCompletedWrite(project, selection, commit) {
     throw error;
   })) return null;
   const saved = await readExecutionEvidence(project.projectRoot, evidencePath);
-  if (saved.evidence.operation !== selection.operation || saved.evidence.scope_id !== selection.scopeId) {
+  if (saved.evidence.approval_id !== selection.approvalId || saved.evidence.operation !== selection.operation || saved.evidence.scope_id !== selection.scopeId) {
     throw writeError("preserved execution evidence does not match the requested batch identity");
   }
   const expectedFiles = selection.files.map(({ path: filePath, action, input_sha256, output_sha256 }) => ({ path: filePath, action, input_sha256, output_sha256 }));
@@ -534,11 +545,20 @@ async function readCompletedWrite(project, selection, commit) {
     throw writeError("preserved execution evidence exists but the commit journal has unverified files");
   }
   const receipt = receiptFromEvidence(saved, selection.recordedAt);
-  return { saved, receipt, pending: pendingBackupsForEvidence(project, saved.evidence) };
+  return { saved, receipt };
 }
 
-function pendingBackupsForEvidence(project, evidence) {
-  return (project.pendingBackups ?? []).filter((backup) => backup.approval_id === evidence.approval_id && backup.backup_id && evidence.backup_ids.includes(backup.backup_id));
+async function cleanupWriteInputs(project, targets) {
+  const excluded = project.manifest.current_scope?.excluded_files ?? [];
+  if (!excluded.length) return cleanupTemporaryInputs(project.projectRoot, targets);
+  const root = await realpath(project.projectRoot);
+  const retained = new Set(excluded.map((file) => path.resolve(root, file)));
+  const removable = [];
+  for (const target of targets) {
+    const resolved = await realpath(target).catch(() => null);
+    if (resolved && !retained.has(resolved)) removable.push(target);
+  }
+  return cleanupTemporaryInputs(project.projectRoot, removable);
 }
 
 async function updateCommitJournal(commit, selection, status) {
@@ -600,8 +620,19 @@ async function verifyPostWrite(manifestPath, scopeId) {
   };
 }
 
-export async function completeWrite(manifestPath, selection) {
+export async function completeWrite(manifestPath, selection, { locked = false } = {}) {
+  if (selection.proposeScope) {
+    if (!selection.verify || selection.commit !== undefined || !["chapter-revision", "prose", "ai-cleanup"].includes(selection.operation)) {
+      throw writeError("--propose-scope requires --verify and chapter-revision, prose or ai-cleanup without --commit", "ERR_ARGUMENT");
+    }
+    if (!locked) {
+      return withProjectWriteLock(manifestPath, await readJson(manifestPath), () => completeWrite(manifestPath, selection, { locked: true }));
+    }
+  }
   validateBatchFiles(selection.files, { publication: true });
+  if (selection.proposeScope && selection.files.some((file) => file.action !== "modify")) {
+    throw writeError("--propose-scope requires a modify-only manuscript batch");
+  }
   const project = await validProject(manifestPath, { currentScope: false });
   const resolvedBatchPath = (selection.batchPath ?? selection.batch)
     ? resolveProjectInput(project.projectRoot, selection.batchPath ?? selection.batch)
@@ -618,7 +649,33 @@ export async function completeWrite(manifestPath, selection) {
   requireApproval(project, selection);
   const indexPath = path.resolve(project.projectRoot, project.manifest.paths.backups, "index.json");
   const index = await readJson(indexPath);
-  project.pendingBackups = index.pending_backups ?? [];
+
+  async function finish(output, retry) {
+    output.cleaned_inputs = [];
+    if (selection.proposeScope) {
+      try {
+        injectTestFailure("complete-write-scope");
+        const result = await revisionScope(manifestPath, project.manifest, {
+          scopeId: output.receipt.scope_id,
+          files: output.receipt.files,
+          recordedAt: output.receipt.recorded_at,
+        }, retry ? "retry" : "propose");
+        output.scope_proposal = { valid: true, current_scope: result.current_scope };
+      } catch (error) {
+        output.scope_proposal = {
+          valid: false,
+          error: `${error.message}; receipt recorded; inspect the manuscript and use record-scope to recover`,
+        };
+      }
+      output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
+      if (!output.scope_proposal.valid) output.verification.valid = false;
+      if (!output.verification.valid) return output;
+    }
+    if (selection.cleanupInputs) output.cleaned_inputs = await cleanupWriteInputs(project, cleanupTargets);
+    if (selection.verify && !selection.proposeScope) output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
+    return output;
+  }
+
   const existing = (index.executions ?? []).find((receipt) => receipt.approval_id === selection.approvalId);
   if (existing) {
     const saved = await readExecutionEvidence(project.projectRoot, existing.evidence?.path ?? "");
@@ -626,21 +683,13 @@ export async function completeWrite(manifestPath, selection) {
     if (existing.evidence?.sha256 !== saved.source.sha256 || !identicalExecution(saved.evidence, existing) || JSON.stringify(saved.evidence.files) !== JSON.stringify(expectedFiles)) {
       throw writeError("an existing execution receipt does not match the preserved publication evidence");
     }
-    const cleanedInputs = selection.cleanupInputs
-      ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
-      : [];
-    const output = {
+    return finish({
       evidence_path: saved.source.path,
       receipt: existing,
       commit_journal: selection.commit ? portablePath(project.projectRoot, selection.commit) : null,
       unverified_count: project.inspection.summary.unverified_count,
       already_recorded: true,
-      cleaned_inputs: cleanedInputs,
-    };
-    if (selection.verify) {
-      output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
-    }
-    return output;
+    }, true);
   }
   const pending = (index.pending_backups ?? []).filter((backup) => backup.approval_id === selection.approvalId);
   const backupIds = pending.filter((backup) => backup.files.some((file) => file.backup_path !== null)).map((backup) => backup.backup_id).sort();
@@ -650,19 +699,13 @@ export async function completeWrite(manifestPath, selection) {
   }
   const resumed = await readCompletedWrite(project, selection, commit);
   const hasResumableOutput = Boolean(resumed || commit);
-  const currentProject = await validProject(manifestPath, { currentScope: hasResumableOutput ? false : undefined });
+  const currentProject = await validProject(manifestPath, { currentScope: !hasResumableOutput && !selection.proposeScope });
+  if (selection.proposeScope && JSON.stringify(currentProject.manifest) !== JSON.stringify(project.manifest)) {
+    throw writeError("project manifest changed before publication; reread it before retrying");
+  }
   project.manifest = currentProject.manifest;
   project.inspection = currentProject.inspection;
   if (pending.length === 0) throw writeError(`a pending backup is required: ${selection.approvalId}`);
-  if (resumed) {
-    const seenIds = new Set(pending.map((backup) => backup.backup_id));
-    for (const backup of resumed.pending) {
-      if (!seenIds.has(backup.backup_id)) {
-        seenIds.add(backup.backup_id);
-        pending.push(backup);
-      }
-    }
-  }
   if (pending.filter((backup) => backup.files.some((file) => file.backup_path !== null)).length === 0 && selection.files.some((file) => file.action !== "create")) {
     throw writeError(`a pending backup is required: ${selection.approvalId}`);
   }
@@ -675,12 +718,12 @@ export async function completeWrite(manifestPath, selection) {
   const unrelatedUnverified = project.inspection.summary.unverified.filter((approval) => approval.approval_id !== selection.approvalId);
   if (unrelatedUnverified.length > 0) throw writeError(`write gate closed: ${unrelatedUnverified.length} unrelated unverified approvals remain`);
   if (!resumed) {
+    if (selection.proposeScope) await revisionScope(manifestPath, project.manifest, selection, "preflight");
     for (const file of selection.files) {
       const target = path.resolve(project.projectRoot, file.path);
       const journalEntry = commit?.journal.files.find((entry) => entry.path === file.path);
-      const current = await regularFile(target, file.path);
-      if (commit && (file.action === "delete" ? !current : current && sha256(await readFile(target)) === file.output_sha256)) {
-        targets.push(target);
+      if (commit && await matchesPublishedOutput(target, file)) {
+        targets.push({ target, alreadyWritten: true });
         continue;
       }
       if (journalEntry?.status === "verified") {
@@ -689,7 +732,7 @@ export async function completeWrite(manifestPath, selection) {
       if (journalEntry && journalEntry.status !== "pending") {
         throw writeError(`commit journal entry is not safely resumable: ${file.path}`);
       }
-      targets.push(await requirePublishTarget(project.projectRoot, file));
+      targets.push({ target: await requirePublishTarget(project.projectRoot, file), alreadyWritten: false });
     }
   }
 
@@ -707,7 +750,7 @@ export async function completeWrite(manifestPath, selection) {
   const evidenceRelative = `${project.manifest.paths.backups.replace(/\/$/, "")}/executions/${selection.approvalId}.json`;
   const evidencePath = path.resolve(project.projectRoot, evidenceRelative);
   const evidenceSource = { path: evidenceRelative, sha256: sha256(`${JSON.stringify(evidence, null, 2)}\n`) };
-  await validateNewReceipt(project, index, receiptFromEvidence({ evidence, source: evidenceSource }, selection.recordedAt));
+  await validateNewReceipt(project, index, resumed?.receipt ?? receiptFromEvidence({ evidence, source: evidenceSource }, selection.recordedAt));
   let publicationStarted = false;
   let receiptStarted = false;
   let published;
@@ -715,10 +758,13 @@ export async function completeWrite(manifestPath, selection) {
     for (const [index, file] of (resumed ? [] : selection.files).entries()) {
       publicationStarted = true;
       const journalEntry = commit?.journal.files.find((entry) => entry.path === file.path);
-      if (journalEntry?.status === "verified") {
-        continue;
+      const { target, alreadyWritten } = targets[index];
+      if (alreadyWritten) {
+        if (!await matchesPublishedOutput(target, file)) throw writeError(`commit output changed before recovery: ${file.path}`);
+        if (journalEntry.status === "verified") continue;
+      } else {
+        await writeVerified(target, file);
       }
-      await writeVerified(targets[index], file);
       if (commit) {
         commit.journal.files.find((entry) => entry.path === file.path).status = "written";
         await updateCommitJournal(commit, selection, "in_progress");
@@ -731,6 +777,9 @@ export async function completeWrite(manifestPath, selection) {
     const saved = resumed ?? await (async () => {
       await writeJsonAtomic(evidencePath, evidence);
       const loaded = await readExecutionEvidence(project.projectRoot, evidencePath);
+      if (selection.proposeScope && loaded.source.sha256 !== evidenceSource.sha256) {
+        throw writeError("preserved execution evidence does not match the verified publication batch");
+      }
       return { saved: loaded, receipt: receiptFromEvidence(loaded, selection.recordedAt) };
     })();
     const savedReceipt = saved.receipt;
@@ -760,15 +809,5 @@ export async function completeWrite(manifestPath, selection) {
     }
     throw error;
   }
-  const cleanedInputs = selection.cleanupInputs
-    ? await cleanupTemporaryInputs(project.projectRoot, cleanupTargets)
-    : [];
-  const output = {
-    ...published,
-    cleaned_inputs: cleanedInputs,
-  };
-  if (selection.verify) {
-    output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
-  }
-  return output;
+  return finish(published, Boolean(resumed));
 }

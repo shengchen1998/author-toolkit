@@ -172,6 +172,13 @@ test("setup-report.mjs capture does not intercept --help or -h after --", async 
   }
 });
 
+test("complete-write help separates scope proposals from author confirmation", () => {
+  const result = assertHelpResult("writes.mjs", ["complete-write", "--help"]);
+  assert.match(result.stdout, /--propose-scope requires complete-write --verify without --commit/);
+  assert.match(result.stdout, /modify-only\s+chapter-revision, prose or ai-cleanup/);
+  assert.match(result.stdout, /record-scope\.mjs --confirm only after explicit author confirmation/);
+});
+
 test("set-pending.mjs usage clarifies that pending_action has no completed status", () => {
   const result = assertHelpResult("set-pending.mjs", ["--help"]);
   assert.match(
