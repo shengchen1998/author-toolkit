@@ -33,9 +33,14 @@ function usage() {
 Allocate IDs from all tracker and immutable-report history. Record a complete
 report batch under the shared write lock as one finding batch upsert, atomically
 writing finding rows and audit run rows while preserving author decisions and
-timestamps. New findings enter as open. Use decide only for an explicit author
-decision or a stale reason, never for automatic inclusion in planning. It updates
-one existing finding row under the same lock, changing only that row's Status,
+timestamps. New findings enter as open. Use decide for an explicit author decision,
+a stale reason, or evidence revalidation, never for automatic inclusion in planning.
+After ingestion or on resume, automatically restore a stale ID with --status open
+only if a current in-scope report verifies the same issue and history confirms no
+author decision. Cite the evidence in --reason and supply --report. Record this
+as work performed, not an author decision.
+
+decide updates one existing finding row under the same lock, changing only its Status,
 Updated, and Decision or stale reason cells, plus its Current report when
 --report is given. decide does not refresh the review brief, the navigation
 cache, or session notes. Relative --report paths resolve against the manifest's

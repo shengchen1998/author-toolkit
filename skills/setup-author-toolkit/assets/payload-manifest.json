@@ -96,7 +96,7 @@
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "b4ccb72ee9e90e0a9ec22e06806c067e987aaf7829b76a5b02dc530b03577f48"
+      "sha256": "77288f599449f1983e5fa5b54e8128cebc815474fd44efe3643ab856b7017ec3"
     },
     {
       "path": "assets/setup/existing-project.md",
@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "6e59e556a0dd113afb452986d7f15c40e27daa4addfc3b579d00ba8166deb320"
+      "sha256": "fcb111803d406962f57120b7972144e355fe2169b98af578859c6b53b8f4ada2"
     },
     {
       "path": "scripts/initialize.mjs",

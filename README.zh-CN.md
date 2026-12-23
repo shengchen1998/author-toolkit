@@ -421,7 +421,9 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `record-findings` 校验完整报告批次, 在共享写锁内以原子方式更新发现项行, 并为每份报告
   更新或插入一条 Audit runs 行; 零发现项报告也会记录运行. 它保留已有作者决定和时间戳,
   重复导入同一报告不会重复追加 Markdown 行.
-  `decide` 在同一写锁内记录作者对一条既有发现项行的显式决定, 只改该行的 `Status`,
+  `decide` 记录作者的明确决定、失效原因或复验依据. 导入报告后, 只有当前报告再次证实同一问题,
+  且核查历史确认作者未作决定时, agent 才将原 ID 从 `stale` 恢复为 `open`. 复验不代表作者接受.
+  `decide` 在同一写锁内只改一条既有发现项行的 `Status`,
   `Updated`, `Decision or stale reason`, 以及提供 `--report` 时的 `Current report`;
   它不会新建行, 复核决定摘要, 导航缓存和会话笔记仍由调用方刷新.
   `writes.mjs record-approval` 在同一写锁内校验并原子追加一条批准行到 `## Approvals` 表,
