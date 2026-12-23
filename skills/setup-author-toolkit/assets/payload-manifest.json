@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/references/context-fit.md",
-      "sha256": "0d7cd731e8a05acd466bac79ac74d7eb8b564163bb0bee02660ba4719ff4644f"
+      "sha256": "425b3775bdde20ad5b16e493e548c72d28646637d40697b85890cf9cc2bb9414"
     },
     {
       "path": "assets/references/coverage-index-schema.json",
@@ -92,7 +92,7 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "fabe12c49c747f0abee742a13189b47dfdd6560e37e73198c9299adab6465746"
+      "sha256": "5384023a9bd8b53c7659d6699d62f19337198b021db17233900a1137b75e2239"
     },
     {
       "path": "assets/references/workflow-reporting.md",
