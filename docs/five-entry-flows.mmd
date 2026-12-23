@@ -41,18 +41,22 @@ flowchart TD
     SCOPE --> REFRESH["重建受影响证据<br/>重跑适用复核"]
   end
 
-  subgraph RD["revise-draft｜当前草稿修订 · 未完本也可用"]
+  subgraph RD["revise-draft｜当前草稿修订 · 未完本也可用｜默认循环仅适用于已授权的修订；直接入口、收窄范围、仅分析或仅复核按请求边界结束；暂停、阻塞或无进展时停止循环"]
     direction LR
     RD0([首次范围]) --> RD1["intake<br/>盘点后由作者确认范围"]
-    RD1 --> RD2["draft-baseline<br/>来源复核、校验、自动保存"]
+    RD1 --> RD2["draft-baseline<br/>核对范围，按需生成或刷新<br/>来源复核、校验、自动保存"]
     RD2 --> RD3["diagnostics<br/>局部叙事诊断"]
     RD3 --> RD4["characters<br/>当前弧线与连续性"]
-    RD4 --> RD5["revision-plan<br/>自动汇总两项审计"]
-    RD5 --> RD6["chapter-revision<br/>仅执行获批修改"]
-    RD6 --> RD7["prose<br/>稳定文本逐项审计"]
+    RD4 -->|有相关 open 项或待改项| RD5["revision-plan<br/>自动汇总复核与专项审计的<br/>全部相关当前 open 项<br/>保留 ID 和作者决定"]
+    RD5 --> RD6["chapter-revision<br/>仅执行获批修改<br/>不重复执行已完成批次"]
+    RD6 -->|结构性修改或上游证据失效| RD2
+    RD6 -->|上游证据仍匹配且已稳定| RD7["prose<br/>稳定文本逐项审计"]
+    RD4 -->|证据齐全，已稳定且无待改项| RD7
     RD7 --> RD8["ai-cleanup"]
-    RD8 --> RD9["current-scope-review<br/>目标范围 · 三视角"]
-    RD9 --> RDC["核验当前草稿修订收敛<br/>含 strict 与无遗留 open 项"]
+    RD8 --> RD9["current-scope-review<br/>改后补齐受影响的覆盖<br/>全目标范围 · 三视角复核"]
+    RD9 -->|仍需修订或上游覆盖失效| RD2
+    RD9 -->|覆盖齐全且无待改项| RDC["核验当前草稿修订收敛<br/>含 strict 与无遗留 open 项"]
+    RDU["每轮复用严格匹配的完整局部覆盖单元<br/>只补跑缺失或失效的检查<br/>更新受影响的综合报告"] -.-> RD3
   end
 
   subgraph RF["revise-fiction｜全书修订"]
@@ -132,7 +136,7 @@ flowchart TD
   class START,RF0,RD0,RI0,RR0,WF0 startEnd;
   class ROUTE,READ,ENTRY,ROUTEBACK,STATE,GATES,ENDPOINT,BLOCK,RFV,RIV,RRV,WFV,RDC,RIC,RRDONE,WFR,WF8 control;
   class RUN,WORK,RECORD,PLAN,FIT,MERGE,EDIT,WRITE,SCOPE,REFRESH,RD2,RD3,RD4,RD5,RD6,RD7,RD8,RF1,RF3,RF4,RF5,RF6,RF7,RF8,RI1,RI3,RI4,RI5,RI6,RI7,RI8,RR1,RR3,RR4,RR5,RR6,WFSTATE,WF4,WF5,WF6,WF7 automatic;
-  class CHECK,RD9,RF9,RI9,RR7,RR8,WF3 evidence;
+  class CHECK,RDU,RD9,RF9,RI9,RR7,RR8,WF3 evidence;
   class NONE,STOP control;
   class WAIT,SELECT,ASK,SCOPEASK,RD1,RF2,RI2,RR2,WF1,WF2,WFAUTH,WFA author;
 
