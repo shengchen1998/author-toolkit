@@ -3195,6 +3195,11 @@ test("four revision strategies derive exact write approval from informed candida
   assert.match(concreteProposals, /#revision-write-gate.*before presenting even one edit or resuming a selection/);
   assert.match(concreteProposals, /Explain up front: explicit acceptance conditionally authorizes writing the exact candidate.*automatic version-only scope refresh/);
   assert.match(concreteProposals, /One active edit item by default:.*without drafting all rewrites up front/);
+  assert.match(concreteProposals, /single candidate.*each item in an author-requested batch.*on resume and after feedback/);
+  assert.match(concreteProposals, /read each linked finding's `issue` by ID.*`Current report`.*current evidence/);
+  assert.match(concreteProposals, /author's language.*paraphrase.*preserve.*cause and effect/i);
+  assert.match(concreteProposals, /finding ID, edit action or expected benefit cannot replace/);
+  assert.match(concreteProposals, /in order:.*specific problem.*its effect.*recommendation.*original text.*exact candidate.*benefits and tradeoffs.*checked local context.*authorization details.*three-way choices/);
   assert.match(concreteProposals, /Explicit three-way choices:.*even in requested batches/);
   assert.match(concreteProposals, /\*\*accept\*\* this candidate, \*\*revise \/ rewrite with feedback\*\*.*repeat the context-fit check.*or \*\*reject \/ defer\*\*/);
   assert.match(concreteProposals, /`dismissed` or `deferred` through `author-project` with `decide`; split off edit-only deferrals/);
@@ -3205,7 +3210,8 @@ test("four revision strategies derive exact write approval from informed candida
   const gate = state.split("## Revision write gate\n")[1]?.split("\n## ")[0];
   assert.ok(gate);
   assert.match(gate, /Only for `chapter-revision`, `prose` and `ai-cleanup`.*including direct entries and narrowed requested passes/);
-  assert.match(gate, /Before asking.*exact candidate, checked local context.*operation, confirmed scope, paths, actions and input versions/);
+  assert.match(gate, /Before review.*Accepting authorizes writing exactly the accepted changes.*#concrete-edit-proposals/);
+  assert.match(gate, /Before asking.*authorization details.*operation, confirmed scope, paths, actions and input versions/);
   assert.match(gate, /Tie each explicit decision to the notice, candidate ID and exact version shown/);
   assert.match(gate, /assemble only explicitly accepted edits.*combined context-fit replacement read even for a single item or split sub-batch/);
   assert.match(gate, /current versions and dependencies, no conflict or unresolved intent, no expansion.*no outstanding pause or requested final check/);
