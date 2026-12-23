@@ -1437,6 +1437,7 @@ test("revise-draft baseline publication uses bounded automatic evidence routes",
     ["Coverage units and synthesis", stateReference, "coverage-units-and-synthesis"],
     ["Set pending", projectOperations, "set-pending"],
     ["Pending actions and session writes", stateReference, "pending-actions-and-session-writes"],
+    ["Revision loop", "stage-gates.md", "revision-loop"],
     ["Reports and invocation summary", "../SKILL.md", "reports-and-invocation-summary"],
   ];
   const publicationLinks = [...publicationRoute.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)].map((match) => {
@@ -1467,7 +1468,8 @@ test("revise-draft baseline publication uses bounded automatic evidence routes",
   assert.match(publicationRoute, /Preserve custom-path files as history and rebuild at the canonical path/);
   assert.match(publicationRoute, /repeat source review for changed or unsupported assertions/);
   assert.match(publicationRoute, /if blocked, record `blocked`.*stop before diagnostics/);
-  assert.match(publicationRoute, /After a post-edit refresh or when called by another strategy, return to the active operation/);
+  assert.match(publicationRoute, /After a refresh in default revision, including on resume, return to \[Revision loop\]\(#revision-loop\)/);
+  assert.match(publicationRoute, /For another strategy or a limited request, resume only the caller's authorized work/);
   const publicationProcedure = publicationRoute.split("Follow [Task-based reading]")[1];
   assert.ok(publicationProcedure);
   let previousStep = -1;
@@ -2915,6 +2917,38 @@ test("revise-draft resumes diagnostic queues at the next operation and plans und
   assert.match(chapter, /Rejecting wording alone leaves the finding undecided/);
   assert.match(chapter, /Keep the finding `open` after candidate acceptance until the accepted fix is applied and verified by current evidence/);
   assert.match(convergence, /Every current finding has an author decision\..*no open finding/);
+});
+
+test("revise-draft revisits both audit gates after review and structural edits, rerunning only affected checks", async () => {
+  const [draft, gates] = await Promise.all([
+    readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
+  ]);
+  const section = (name) => gates.split(`## ${name}\n`)[1]?.split("\n## ")[0];
+  const loop = section("Revision loop");
+  assert.match(draft, /After review or edits.*#revision-loop.*before resuming default revision/);
+  assert.match(section("9. Current-scope review"), /review-only results.*#revision-loop.*after ingestion or on resume.*Other strategies retain their own review transitions/);
+  assert.match(section("6. Chapter revision"), /#revision-loop.*before dependent batches or `prose`/);
+  assert.match(section("7. Prose"), /verify stability.*#revision-loop.*before starting or resuming after edits/);
+  assert.match(section("8. AI cleanup"), /second detection.*#revision-loop.*default `revise-draft`/);
+  assert.match(section("4. Characters"), /On recheck.*#revision-loop.*choose the next operation/);
+  assert.match(section("Diagnostics reading route"), /#revision-loop.*verify the `characters` gate even on reuse/);
+
+  assert.match(loop, /Only for default authorized `revise-draft`.*#direct-entry-and-skips.*narrowed requested passes.*analysis-only and review-only.*pauses/);
+  assert.match(loop, /On resume.*execution receipts before following `pending_action`/);
+  assert.match(loop, /After `current-scope-review`, re-enter at step 1.*`open` findings.*or required upstream coverage is missing or stale.*Otherwise go to step 4/);
+  assert.match(loop, /After structural `chapter-revision` edits, re-enter at step 1 before dependent batches or `prose`.*#stale-propagation.*every change/);
+  assert.match(loop, /1\. Recheck the confirmed scope.*#automatic-baseline-publication.*missing or affected `draft-baseline`.*changed baseline hash invalidates all dependents/);
+  assert.match(loop, /2\. .*`diagnostics` → `characters`.*both pass by reuse.*#strategy-switching-and-evidence-reuse.*#coverage-units-and-synthesis/);
+  assert.match(section("Strategy switching and evidence reuse"), /full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match/);
+  assert.match(loop, /Run only missing or invalidated checks.*affected full-target synthesis.*update the coverage index.*without republishing/);
+  assert.match(loop, /3\. Reconcile IDs and author decisions.*#finding-identity-across-reruns.*#revalidating-stale-findings/);
+  assert.match(loop, /`revision-plan` → `chapter-revision`.*every relevant current in-scope `open` finding from review and audits.*outstanding accepted or requested edits/);
+  assert.match(loop, /rebuild only affected unfinished work.*never replay executed batches.*#revision-write-gate/);
+  assert.match(loop, /With no such work, both gates passed.*no-edit skip.*#5-revision-plan.*`prose` → `ai-cleanup` → `current-scope-review`/);
+  assert.match(loop, /4\. Require current coverage and full-target current-scope review after the latest edit.*recheck the triggers.*With no trigger.*#current-draft-revision-convergence-and-reports/);
+  assert.match(section("Current-draft revision convergence and reports"), /#current-draft-revision-convergence.*--scope-id <target-scope-id> --require-execution/);
+  assert.match(loop, /unchanged.*first unfinished step instead of cycling.*author gate.*concrete blocker as `blocked`/);
 });
 
 test("stale IDs require evidence and decision history checks before reuse, skips or stability claims", async () => {
