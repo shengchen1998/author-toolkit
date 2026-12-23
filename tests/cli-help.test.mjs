@@ -179,10 +179,11 @@ test("complete-write help separates scope proposals from author confirmation", (
   assert.match(result.stdout, /record-scope\.mjs --confirm only after explicit author confirmation/);
 });
 
-test("set-pending.mjs usage clarifies that pending_action has no completed status", () => {
-  const result = assertHelpResult("set-pending.mjs", ["--help"]);
-  assert.match(
-    result.stdout,
-    /pending_action has no completed status; completed-operation stopping points\s+stay on the current --operation with --status awaiting_author\./,
-  );
+test("set-pending.mjs distinguishes authorized transitions, decisions, blockers and terminal pauses", () => {
+  const { stdout } = assertHelpResult("set-pending.mjs", ["--help"]);
+  assert.match(stdout, /next authorized --operation with --status in_progress/);
+  assert.match(stdout, /awaiting_author for a required author decision and blocked for a blocker/);
+  assert.match(stdout, /no completed status: at an explicit pause or the end of\s+requested work, keep the current --operation with --status awaiting_author\s+and explain .* in --reason/);
+  assert.match(stdout, /Match its Operation to --operation/);
+  assert.match(stdout, /reuse an existing note via --artifact/);
 });

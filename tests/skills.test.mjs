@@ -109,7 +109,8 @@ test("setup assumes the five strategy entries are installed", async () => {
 
   assert.match(setupStep, /Assume these entries are installed; do not check their host visibility or ask the author to confirm it/);
   assert.match(setupStep, /`ask-author` as the optional "help me choose" routing entry/);
-  assert.match(setupStep, /Wait for the author's choice of a strategy or the `ask-author` routing entry/);
+  assert.match(setupStep, /automatically performs authorized analysis, verification and derived work/);
+  assert.match(setupStep, /End with the available routes and any blockers\. Leave invocation to the author/);
   assert.match(setup, /reuse that command syntax for these entries/);
   assert.match(readyRule, /installation and project state pass, and all selected paths are registered\./);
   assert.match(readyRule, /Assume the five strategy entries are installed without checking or reporting their host visibility/);
@@ -120,8 +121,10 @@ test("setup assumes the five strategy entries are installed", async () => {
   }
   assert.match(instructions, /Read each semantic skill's installed `SKILL\.md` and applicable references, then execute its procedure directly/);
   assert.match(instructions, /Deterministic shared-state transactions have one installed CLI implementation and no model-executed counterpart/);
-  assert.match(instructions, /Assume the explicit author entry points below are installed; do not check their host visibility or infer availability from model-facing registry metadata/);
-  assert.match(instructions, /display its exact host command, or its exact registered skill name when the host uses only a skill picker, and wait for the author; do not start it as an internal callee/);
+  assert.match(instructions, /Assume .* are installed without checking visibility/);
+  assert.match(instructions, /Only authors invoke these entries via the current host's skill command or skill picker/);
+  assert.match(instructions, /#author-decision-loop` on entry and resume/);
+  assert.match(instructions, /Honor pauses and limits; end analysis-only work with results/);
   assert.match(instructions, /never start a strategy automatically/);
   assert.doesNotMatch(terminology, /host command visibility|host_visibility/);
   assert.match(readme, /setup assumes the five\s+strategy entries are installed/);
@@ -731,7 +734,7 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /Sending this message is the completion condition for this step/);
   const setupRender = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs render --report-store <report-store>");
   assert.ok(setupFinalCheck >= 0 && setupFinalCheck < setupProgress && setupProgress < setupRender, "Setup must report final-check results before rendering");
-  assert.match(setup, /The author-facing response consists of the rendered report verbatim, followed by the strategy routing and entry-confirmation explanation below/);
+  assert.match(setup, /The author-facing response consists of the rendered report verbatim, followed by the strategy routing and scope explanation below/);
   assert.match(setup, /Preserve the report's emitted language, order, headings, fields, status values, and explanatory text/);
   assert.match(setup, /write the appended routing explanation in the author's language/);
   assert.match(readme, /It reports any non-reusable\s+navigation-cache state/);
@@ -960,9 +963,10 @@ test("convergence gates run strict execution checks without gating ordinary insp
   assert.match(existingSetup, /a confirmed scope is not an entry precondition for this branch/);
   assert.match(existingSetup, /`available` describes entry routing only and does not satisfy any operation's evidence gates/);
   assert.match(existingSetup, /When project validation passes and the bounded projection returns a confirmed current scope with a pending action for that same scope ID whose operation is one of the `revise-draft` current-draft sequence operations/);
-  assert.match(existingSetup, /mark `revise-draft` as `available` to resume that recorded operation/);
-  assert.match(existingSetup, /legacy `draft-baseline` confirmation or publication prompt.*omit the old approval request/);
-  assert.match(existingSetup, /This route does not cover a pending action for a creation operation or for another scope, and `available` remains entry routing only/);
+  assert.match(existingSetup, /mark `revise-draft` as `available` to recheck that work/);
+  assert.match(existingSetup, /excludes creation operations and other scopes.*neither the strategy nor permission to proceed/);
+  assert.match(existingSetup, /revalidates inputs, evidence and author decisions.*resumes the first unfinished authorized step/);
+  assert.match(existingSetup, /legacy `draft-baseline` confirmation or publication prompts, routine finding queues and next-operation waits as historical pointers/);
   const draft = await readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8");
   const codeSpans = (text) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
   assert.deepEqual(
@@ -1181,11 +1185,12 @@ test("revision strategies share one project and keep distinct evidence gates", a
   }
   assert.match(reporting, /author decision loop identified by that state reference/);
   assert.match(state, /## Author decision loop/);
-  assert.match(state, /Otherwise, each assistant turn has one active decision/);
+  assert.match(state, /creative choice, concrete manuscript candidate review, scope confirmation or change, or another explicit authorization/);
+  assert.match(state, /ask one question.*only the selected item is active/);
   assert.match(state, /discussion alone does not advance the queue or approve work/);
   assert.match(state, /explicitly request batch handling/);
   assert.match(state, /mention once that the author can reply by ID with several decisions/);
-  assert.match(state, /stable operation gate, mention a pause, `author-handoff` or an explicitly narrowed requested pass with named gaps/);
+  assert.match(state, /advance in the same turn.*Respect narrower requests and pauses.*End analysis-only work with results and gaps/);
   assert.match(draftGates, /independent drafts before publishing and ingesting findings/);
   assert.match(state, /Keep nonblocking unknowns labeled as unknown/);
   assert.match(state, /`pending_action\.reason`/);
@@ -1509,8 +1514,8 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
 
   assert.match(draftGates, /^## Diagnostics reading route$/m);
   assert.doesNotMatch(diagnostics, /Diagnostics reading route/);
-  assert.match(diagnostics, /Only `revise-draft` completes `diagnostics` without per-finding decisions/);
-  assert.match(diagnostics, /`revise-increment` and `revise-request` still require tracker decisions/);
+  assert.match(diagnostics, /`revise-draft`, `revise-increment` and `revise-request`.*carry current in-scope `open` findings into `revision-plan` automatically/);
+  assert.match(diagnostics, /Finish `diagnostics` on evidence, without per-finding decisions/);
   assert.match(bothRoutes, /Persist full local coverage units with dependencies for independently covered chapters and any full-target synthesis/);
   assert.doesNotMatch(diagnostics, /Register the decided coverage/);
 
@@ -1557,7 +1562,8 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
   assert.match(bothRoutes, /Both `revise-draft:diagnostics-cont` and `revise-draft:diagnostics-new` already bundle the Diagnostics editorial entry-file exception/);
   assert.match(bothRoutes, /only the preamble and two named sections `Editorial Personas` and `Finding Format` of \[fiction-workshop `SKILL\.md`\]\(\.\.\/\.\.\/fiction-workshop\/SKILL\.md\), not the complete entry file\) and `<setup-skill-root>\/assets\/references\/workflow-reporting\.md`, so neither a separate `fiction-workshop\/SKILL\.md` extraction call nor a separate `workflow-reporting\.md` read is needed/);
   assert.doesNotMatch(bothRoutes, /Session Continuity|Stopping Points/);
-  assert.match(bothRoutes, /on demand when recording an explicit author decision—\[Recording finding decisions\]\(\.\.\/\.\.\/author-project\/references\/operations\.md#recording-finding-decisions\)/);
+  assert.match(bothRoutes, /`stale` ID recurs or its history is unclear.*\[Revalidating stale findings\].*\[Recording finding decisions\].*on demand/);
+  assert.match(bothRoutes, /explicit author decisions or stale reasons/);
   assert.doesNotMatch(bothRoutes, /read the complete \[fiction-workshop skill\]/);
   assert.match(bothRoutes, /Load the complete \[developmental editing reference\]\(\.\.\/\.\.\/fiction-workshop\/references\/developmental-editing\.md\) and `node <setup-skill-root>\/scripts\/terminology\.mjs --preset report-findings` in parallel/);
   assert.match(bothRoutes, /apply the current-draft scene and chapter limits above instead of its act-level, percentage-timing, or completed-ending checks/);
@@ -1573,9 +1579,9 @@ test("revise-draft diagnostics bounds new invocations and same-invocation reuse"
     "Reconcile existing decisions",
     "[Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions)",
     "Load and apply [Current-draft revision convergence and reports](#current-draft-revision-convergence-and-reports) and [Current-draft revision convergence](../../revise-fiction/references/state-and-findings.md#current-draft-revision-convergence) on demand only when claiming current-draft revision convergence (not for ordinary operation reports).",
-    "create the session note",
-    "record the resulting `awaiting_author` gate, and refresh the navigation cache in one invocation",
-    "then stop for the author's explicit next operation",
+    "set-pending --operation characters --status in_progress --session-note-stdin --digest",
+    "Operation: characters",
+    "then load and execute [4. Characters]",
   ]) {
     const index = bothRoutes.indexOf(step);
     assert.ok(index > previousStep, `Diagnostics route step missing or out of order: ${step}`);
@@ -1786,7 +1792,7 @@ test("revise-draft intake uses a stable human-readable report template", async (
   assert.doesNotMatch(template, /```/);
 });
 
-test("shared prose advances clean audits without weakening author gates", async () => {
+test("shared and standalone prose advance verified audits with findings and stop for concrete fixes", async () => {
   const [prose, reporting, fictionGates, draftGates, increment, chineseRules, adapter] =
     await Promise.all([
       readFile(path.join(root, "skills/prose-mechanics/SKILL.md"), "utf8"),
@@ -1797,16 +1803,17 @@ test("shared prose advances clean audits without weakening author gates", async 
       readFile(path.join(root, "skills/prose-mechanics/references/chinese-rules.md"), "utf8"),
       readFile(path.join(root, "skills/prose-mechanics/references/avoid-ai-writing-adapter.md"), "utf8"),
     ]);
-  const continuation = prose.split("### Shared clean-audit continuation\n")[1]?.split("\n## Common Mistakes")[0];
-  assert.ok(continuation, "shared prose has one clean-audit continuation contract");
+  const continuation = prose.split("### Shared audit continuation\n")[1]?.split("\n## Common Mistakes")[0];
+  assert.ok(continuation, "shared prose has one audit continuation contract");
 
   for (const strategy of ["revise-fiction", "revise-draft", "revise-increment", "revise-request"]) {
     assert.match(continuation, new RegExp(`\`${strategy}\``));
     const entry = await readFile(path.join(root, `skills/${strategy}/SKILL.md`), "utf8");
-    assert.match(entry, /Clean-audit continuation|clean-audit continuation/);
+    assert.match(entry, /`prose-mechanics`/);
+    assert.doesNotMatch(entry, /clean-audit continuation/i);
   }
   for (const gates of [fictionGates, draftGates]) {
-    assert.match(gates, /following its shared clean-audit continuation rule/);
+    assert.match(gates, /shared audit continuation/i);
   }
 
   assert.match(continuation, /selected audits 1-18/);
@@ -1817,30 +1824,22 @@ test("shared prose advances clean audits without weakening author gates", async 
   assert.match(continuation, /`operation_coverage=full`/);
   assert.match(continuation, /`engine\.degraded=false`/);
   assert.match(continuation, /language-inapplicable subchecks/);
-  assert.match(continuation, /requested applicable coverage that is partial or skipped is not clean/);
+  assert.match(continuation, /Advance with or without findings when `operation_coverage=full`.*language coverage is full.*`engine.degraded=false`/);
   assert.match(continuation, /scaffold-report\.mjs --record-findings --cleanup-inputs --json[\s\S]*returned immutable report `path`, never the cleaned body or envelope[\s\S]*--scaffold-unit --source-report <path>/);
-  assert.match(continuation, /--entry[\s\S]*Before drafting the next audit[\s\S]*set-pending --session-note-stdin --digest/);
   assert.match(continuation, /index the run in the tracker before continuing/);
-  assert.match(continuation, /without presenting an empty report template or asking whether to continue/);
-  assert.match(continuation, /Continue automatically only within the author-selected audit queue/);
-  assert.match(continuation, /Stop when the author pauses/);
-  assert.match(continuation, /partial, skipped, degraded, or failed/);
-  assert.match(continuation, /retain every current matching unit accumulated for the target scope/);
-  assert.match(continuation, /Generate the complete full-target synthesis only after the selected queue finishes/);
-  assert.match(continuation, /stop at the `prose` operation gate/);
-  assert.match(continuation, /Historical findings do not block/);
-  assert.match(continuation, /Findings returned by the current audit stop the queue/);
-  assert.match(continuation, /before requesting confirmation to enter the next audit/);
-  assert.match(continuation, /`pending_action\.operation=prose`/);
-  assert.match(continuation, /`pending_action\.status=in_progress`/);
-  assert.match(continuation, /resume by validating reusable evidence before the first unfinished selected audit/);
+  assert.match(continuation, /--entry.*retain every current matching unit accumulated for the target scope/);
+  assert.match(continuation, /Stop on failed writes.*partial, skipped, degraded or failed applicable coverage/);
+  assert.match(continuation, /fixes are in scope and a concrete candidate is ready, stop for review/);
+  assert.match(continuation, /Before drafting the next audit.*structural stability or override.*set-pending --operation prose --status in_progress.*--session-note-stdin --digest.*same turn/);
+  assert.match(continuation, /legacy finding queues.*Resume the first unfinished step.*author limits and pauses/);
+  assert.match(continuation, /Generate the complete full-target synthesis only after the selected queue finishes.*full target coverage is verified/);
+  assert.match(continuation, /Return actual results and gaps to the caller.*next authorized operation `in_progress` and continues immediately/);
 
-  assert.match(prose, /Standalone work waits for the author's next request/);
-  assert.match(prose, /In standalone work, stop at it and wait for the author/);
-  assert.match(prose, /Do not start the next audit without confirmation/);
-  assert.match(chineseRules, /等待作者决定后再修改/);
+  assert.match(prose, /Report-only findings do not stop.*standalone work.*next selected audit in the same turn.*end diagnosis with results/);
+  assert.match(prose, /For standalone writes obtain explicit approval.*back up affected files, recheck inputs and stop on mismatch/);
+  assert.match(chineseRules, /即使有发现项，也按授权顺序自动继续.*具体修改候选须交作者审阅，写入另需精确批准/);
   assert.match(adapter, /Do not route through `prose-mechanics`/);
-  assert.match(reporting, /do not create an author gate solely to ask whether to continue after a clean audit/);
+  assert.match(reporting, /continue authorized work in the same turn, with or without findings/);
   assert.match(increment, /retain every accumulated matching unit/);
 });
 
@@ -1862,6 +1861,32 @@ test("revision strategies refresh manuscript evidence separately from approved c
     assert.match(input, /current `draft-baseline\.md`/);
     assert.doesNotMatch(input, /approved draft-baseline/);
   }
+});
+
+test("full-book, incremental and request routes plan open issues without silently skipping or accepting them", async () => {
+  const [full, increment, request] = await Promise.all([
+    "revise-fiction/references/stage-gates.md",
+    "revise-increment/SKILL.md",
+    "revise-request/SKILL.md",
+  ].map((file) => readFile(path.join(root, "skills", file), "utf8")));
+  assert.match(full, /Carry current `open` findings directly into `characters` and planning/);
+  assert.match(full, /carry `open` findings into planning.*Story Bible changes through its confirmation and write gates/);
+  assert.match(full, /complete required evidence and no eligible open finding or outstanding edit.*no-edit skip/);
+  assert.match(full, /Return a requested plan draft without an approval prompt.*explicit plan and file scope approval unless already current/);
+  assert.match(full, /concrete manuscript candidate for each planned edit, including a single `open` finding/);
+  assert.match(full, /no open structural findings.*unstable character fact.*block `prose` unless the author explicitly approves a `prose-override`/);
+  for (const entry of [increment, request]) {
+    assert.match(entry, /legacy finding queues and next-operation waits.*first unfinished authorized step/);
+    assert.match(entry, /After each verified operation or decision.*next authorized operation `in_progress`.*--session-note-stdin --digest.*same turn/);
+    const planning = entry.match(/^\| `revision-plan` \| .+$/m)?.[0];
+    assert.match(planning, /Automatically draft .*all relevant current in-scope `open` findings/);
+    for (const stage of ["structure", "diagnostics", "characters"]) assert.ok(planning.includes(`\`${stage}\``));
+    assert.match(planning, /Preserve IDs and decisions.*never implies acceptance or triggers `decide`/);
+    assert.match(entry, /explicit plan and file authorization before candidate review/);
+    assert.match(entry, /no-edit skip.*only with current evidence, no relevant current `open` finding.*no required edit/);
+  }
+  assert.match(request, /automatically draft the request plan.*explicit confirmation of the request plan and review boundary before committing to revision/);
+  assert.match(request, /analysis-only requests.*omit candidate review, manuscript edits and unrelated operations/);
 });
 
 test("revision plans separate decisions from exact write approvals", async () => {
@@ -2070,7 +2095,7 @@ test("local coverage reuse never preserves stale whole-book synthesis", async ()
   assert.match(reporting, /`write-fiction`/);
 });
 
-test("routing and both handoff directions retire only legacy draft-baseline prompts", async () => {
+test("routing and both handoff directions recheck legacy waits while honoring real decisions and limits", async () => {
   const [ask, handoff, template] = await Promise.all([
     "ask-author/SKILL.md",
     "author-handoff/SKILL.md",
@@ -2081,15 +2106,40 @@ test("routing and both handoff directions retire only legacy draft-baseline prom
   assert.match(shared, /Exclude them from open questions, required approvals and next actions/);
   assert.match(ask, /Omit the request/);
   for (const text of [ask, shared, template]) {
-    assert.match(text, /legacy `draft-baseline` confirmation or publication approval prompts.*history only/i);
+    assert.match(text, /legacy `draft-baseline` confirmation or publication approval prompts, routine finding queues and next-operation menus.*history only/i);
+    assert.match(text, /first unfinished/i);
     assert.match(text, /`revise-draft`.*source review and automatic saving/);
     assert.match(text, /explicit pauses and scope limits/i);
     assert.match(text, /unverified approvals.*recovery of interrupted approved writes/);
   }
+  assert.match(ask, /status alone or a paused or completed request.*stop without a question/);
+  assert.match(shared, /completed or paused work state the reason without inventing a question or next task/);
   assert.match(ask, /Do not start `setup-author-toolkit`/);
   assert.match(handoff, /Wait for the author to start it/);
   assert.match(template, /label obsolete prompts as historical/);
   assert.doesNotMatch(template, /Next action from tracker or latest session:/);
+});
+
+test("creation automatically derives evidence and reviews staging within the authorized batch", async () => {
+  const [entry, gates] = await Promise.all([
+    readFile(path.join(root, "skills/write-fiction/SKILL.md"), "utf8"),
+    readFile(path.join(root, "skills/write-fiction/references/stage-gates.md"), "utf8"),
+  ]);
+  assert.match(entry, /Recheck authorization, inputs, fingerprints, staging, decisions and receipts.*legacy analysis queues or next-operation waits.*first unfinished authorized work/);
+  assert.match(entry, /After each operation or real decision.*advance in the same turn/);
+  assert.match(gates, /Automatically derive and validate chapter records and summaries from accepted text/);
+  assert.match(gates, /planning alone return the draft.*Before staging.*approval of the plan and exact write batch.*authorizes staging only/);
+  assert.match(gates, /Proceed directly to `chapter-review` within the authorized batch/);
+  assert.match(gates, /For review alone return results.*explicit creation acceptance.*`edit` approval.*`scope` approval.*Record these separately.*proceed to `creation-commit`/);
+  assert.match(gates, /An interruption records exact completed and pending actions and stops automatic publication/);
+});
+
+test("standalone editorial modes finish selected analysis without an extra continuation gate", async () => {
+  for (const skill of ["fiction-workshop", "story-structure", "character-archetypes", "narrative-nonfiction"]) {
+    const text = await readFile(path.join(root, "skills", skill, "SKILL.md"), "utf8");
+    assert.match(text, /resume (?:at )?the first unfinished/i, skill);
+    assert.match(text, /same turn, including after a decision.*End analysis/i, skill);
+  }
 });
 
 test("creation handoffs and workshop output remain pointer based", async () => {
@@ -2129,6 +2179,14 @@ test("review layers require real text, fresh isolation, and complete synthesis",
     ),
   ]);
 
+  const checks = await readFile(path.join(root, "skills/author-review/references/checklists.md"), "utf8");
+  const intentInputs = checks.split("### Intent input checks (caller only)\n")[1]?.split("\n## ")[0];
+  assert.match(intentInputs, /Before dispatch, resume or collection/);
+  assert.match(intentInputs, /no-edit skip.*current evidence for every path, subcheck and synthesis.*no relevant `open` finding.*no outstanding edit/);
+  assert.match(intentInputs, /expressly limited the review to checks that do not require a plan/);
+  assert.match(intentInputs, /missing required plan blocks.*Never create a plan or seek approval solely to run a review/);
+  assert.match(review, /Automatically advance through authorized units, synthesis and collection in the same turn/);
+  assert.match(review, /Keep new findings `open` and prior decisions intact.*Return directly to the caller.*Review alone ends with results/);
   assert.match(review, /chunk -> volume\/phase -> book/);
   assert.match(protocol, /context budget/i);
   assert.match(protocol, /chapter or scene boundaries/i);
@@ -2231,7 +2289,8 @@ test("persisted artifact-prose language, baseline fidelity, publication history,
     coverageIndexSection,
     /In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`\./,
   );
-  assert.match(diagnosticsBothRoutes, /record the next operation choice in `pending_action\.reason` and the session note, without an active finding or queue/);
+  assert.match(diagnosticsBothRoutes, /scope, reason and persistent evidence.*Operation: characters.*diagnostics results in `Work performed`/);
+  assert.match(diagnosticsBothRoutes, /Reuse a matching existing note via `--artifact` on recovery/);
   assert.match(diagnosticsBothRoutes, /Record each explicit choice without prompting for remaining IDs/);
   assert.match(diagnosticsBothRoutes, /Automatic inclusion is neither acceptance nor deferral/);
 });
@@ -2368,8 +2427,8 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.match(bothPublicationRoutes, /\[Stale propagation\][^\n]*every affected dependency/);
   assert.match(bothPublicationRoutes, /load \[Evidence reuse across skills\][^\n]*and \[Coverage units and synthesis\][^\n]*on demand/);
 
-  assert.match(bothDiagnosticsRoutes, /five conditional sections \(`Direct entry and skips`, `Strategy switching and evidence reuse`, `Current-draft revision convergence and reports`, `Current-draft revision convergence`, and `Recording finding decisions`\) are omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
-  assert.match(bothDiagnosticsRoutes, /load any needed section on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
+  assert.match(bothDiagnosticsRoutes, /conditional sections .*`Direct entry and skips`.*`Strategy switching and evidence reuse`.*`Current-draft revision convergence and reports`.*`Current-draft revision convergence`.*`Revalidating stale findings`.*`Recording finding decisions`.*omitted from default `revise-draft:diagnostics-cont` \/ `revise-draft:diagnostics-new`/);
+  assert.match(bothDiagnosticsRoutes, /on demand via `markdown-sections\.mjs --file \.\.\. --section \.\.\.`/);
   assert.match(bothDiagnosticsRoutes, /--dependency draft-baseline\.md/);
   assert.match(bothDiagnosticsRoutes, /--no-baseline-dependency/);
 
@@ -2767,18 +2826,18 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
     /Freeze after that single independent pass: apply only its `revise` and move fixes, leave `keep` items untouched, record any residual doubts under `Open questions and scope notes`, and proceed straight to automatic publication once validation passes\./,
   );
   assert.match(baselineWork, /Omit confirmation history/);
-  assert.match(bothPublicationRoutes, /for a baseline-only stop record `--operation draft-baseline --status awaiting_author` for the next requested action/);
-  assert.match(
-    bothDiagnosticsRoutes,
-    /Because `pending_action` has no `completed` status \(`in_progress`, `awaiting_author`, or `blocked` only\), completed-operation stopping points record the current `--operation` \(`diagnostics`\) with `--status awaiting_author`\./,
-  );
+  assert.match(bothPublicationRoutes, /baseline-only stop record `--operation draft-baseline --status awaiting_author` with that reason.*--session-note-stdin --digest/);
+  assert.match(bothDiagnosticsRoutes, /diagnosis-only end or explicit pause.*`diagnostics` as `awaiting_author` with the limit.*end without a question/);
 
   const checklistSteps = [
     "1. **Publish and ingest report (`scaffold-report --record-findings`):**",
     "2. **Register coverage (`coverage-index`):**",
-    "3. **Refresh decision brief (`review-brief`):**",
-    "4. **Record gate and session note (`set-pending --operation diagnostics --status awaiting_author --session-note-stdin --digest`):**",
-    "5. **Summarize and stop:**",
+    "3. **Verify:**",
+    "`review-brief.mjs` serially before `check.mjs --full`",
+    "Require success before step 4",
+    "4. **Advance:**",
+    "set-pending --operation characters --status in_progress --session-note-stdin --digest",
+    "execute [4. Characters]",
   ];
   let previousStep = -1;
   for (const step of checklistSteps) {
@@ -2786,12 +2845,9 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
     assert.ok(index > previousStep, `Diagnostics completion checklist step missing or out of order: ${step}`);
     previousStep = index;
   }
-  assert.match(
-    bothDiagnosticsRoutes,
-    /Once `scaffold-report --record-findings` returns the report path, you may chain the subsequent branchless deterministic steps \(`coverage-index`, `review-brief`, and `check\.mjs --full`\) serially in one shell command with `&&` \(keeping `review-brief\.mjs` strictly before `check\.mjs --full`\) rather than splitting them across separate tool turns\./,
-  );
-  assert.match(bothDiagnosticsRoutes, /count and brief highlights of current `open` findings for `revision-plan`/);
-  assert.match(bothDiagnosticsRoutes, /\[Reports and invocation summary\]\(\.\.\/SKILL\.md#reports-and-invocation-summary\), then stop for the author's explicit next operation/);
+  assert.match(bothDiagnosticsRoutes, /Summarize current `open` findings briefly.*same turn without a next-operation question/);
+  assert.match(bothDiagnosticsRoutes, /already covered or outside the request, advance to the first unfinished authorized operation/);
+  assert.doesNotMatch(bothDiagnosticsRoutes, /stop for the author's explicit next operation|Summarize and stop:/);
 });
 
 test("revise-draft resumes diagnostic queues at the next operation and plans undecided findings without accepting them", async () => {
@@ -2811,26 +2867,54 @@ test("revise-draft resumes diagnostic queues at the next operation and plans und
 
   assert.match(draft, /resume `diagnostics` .*legacy `awaiting_author` finding queue.*revise-draft:diagnostics-new/);
   assert.match(routes, /Resume incomplete work at the first missing step/);
-  assert.match(routes, /With current, complete evidence, treat a legacy .* for this scope as the final next-operation gate/);
-  assert.match(routes, /`continue` advances normally without replaying the queue or republishing/);
-  assert.match(loop, /In `revise-draft` alone, local `diagnostics` findings are planning context by default/);
-  assert.match(characters, /every `characters` finding has a tracker decision/);
+  assert.match(routes, /Recheck the report, tracker, coverage, validation and session.*author's limits/);
+  assert.match(routes, /With current, complete evidence, advance past legacy .*finding queues or next-operation waits without replaying prompts or republishing/);
+  assert.match(routes, /Honor explicit decisions, pauses and diagnosis-only limits/);
+  assert.match(loop, /match tracker IDs to current reports or reusable coverage/);
+  assert.match(loop, /every revision strategy, automatically include all relevant current in-scope `open` findings/);
+  assert.match(loop, /open finding, missing required evidence or outstanding edit precludes a no-edit skip/);
+  assert.match(loop, /Neither inclusion nor plan approval accepts findings or authorizes edits/);
+  assert.match(characters, /register coverage, refresh the review brief and verify with `check\.mjs --full` in order/);
+  assert.match(characters, /Keep new findings `open`.*--operation revision-plan --status in_progress --session-note-stdin --digest.*when planning is in scope/);
 
-  assert.match(plan, /For `revise-draft` only, automatically include every current `open` `diagnostics` finding, even without an author decision/);
+  assert.match(plan, /Automatically draft the plan.*every relevant current in-scope `open` finding.*`structure`, `diagnostics` and `characters`/);
   assert.match(plan, /Match tracker IDs to current reports and reusable coverage.*inputs, subchecks and dependencies/);
   assert.match(plan, /exclude `deferred`, `dismissed`, `resolved` and `stale` findings from proposed edits/);
   assert.match(plan, /Recheck this set before reusing a plan or a no-edit skip/);
-  assert.match(plan, /skipped only if no accepted finding or confirmed request requires an edit and, for `revise-draft`, no current `open` `diagnostics` finding remains/);
+  assert.match(plan, /skipped only if required evidence is current, no accepted finding or confirmed request requires an edit and no relevant current `open` finding remains/);
+  assert.match(skips, /analysis-only boundary deliver the results and end without proposing edits, adding operations or asking what to run next/);
   assert.match(skips, /no-edit skip.*\[5\. Revision plan\]\(#5-revision-plan\)/);
   assert.doesNotMatch(`${plan}\n${skips}`, /With no accepted edits, record|When no accepted finding requires edits,/);
   assert.match(plan, /Map every included ID to a batch or an explicit author deferral/);
-  assert.match(template, /For `revise-draft` only, include every current `open` `diagnostics` finding.*`Author decision`, enter `—` until the author explicitly decides/);
-  assert.match(plan, /explicit approval of the plan and file scope/);
+  assert.match(template, /every revision strategy.*every relevant current in-scope `open` finding.*`Author decision`, enter `—` until the author explicitly decides/);
+  assert.match(plan, /plan-only work deliver the draft with alternatives and end/);
+  assert.match(plan, /explicit approval of the plan and file scope before `chapter-revision`.*Reuse current authorization/);
   assert.match(plan, /plan approval leave undecided findings `open` without `decide`/);
   assert.match(plan, /Plan approval does not supply the separate `edit` approval/);
-  assert.match(chapter, /each planned `open` `diagnostics` finding.*concrete manuscript candidate, including single-item batches/);
+  assert.match(chapter, /each planned `open` finding.*concrete manuscript candidate, including single-item batches/);
+  assert.match(chapter, /Rejecting wording alone leaves the finding undecided/);
   assert.match(chapter, /Keep the finding `open` after candidate acceptance until the accepted fix is applied and verified by current evidence/);
   assert.match(convergence, /Every current finding has an author decision\..*no open finding/);
+});
+
+test("stale IDs require evidence and decision history checks before reuse, skips or stability claims", async () => {
+  const [state, operations, full] = await Promise.all([
+    "revise-fiction/references/state-and-findings.md",
+    "author-project/references/operations.md",
+    "revise-fiction/references/stage-gates.md",
+  ].map((file) => readFile(path.join(root, "skills", file), "utf8")));
+  const stale = state.split("## Revalidating stale findings\n")[1]?.split("\n## ")[0];
+  const record = operations.split("## Recording finding decisions\n")[1]?.split("\n## ")[0];
+  assert.match(stale, /After ingestion or on resume.*before planning.*no-edit skip, stability checks or current-draft revision convergence/);
+  assert.match(stale, /same ID and issue.*`stage`, finding `audit`.*target scope, paths, hashes, requested subchecks and dependencies/);
+  assert.match(stale, /Check prior tracker reasons, linked reports and session history.*Reopening a decided finding requires an explicit author decision/);
+  assert.match(stale, /provenance is uncertain.*block dependent work, skips, stability and current-draft revision convergence/);
+  assert.match(stale, /Only for a verified recurrence on a previously undecided `stale` row.*--status open --report <current-report> --reason <evidence-reason>/);
+  assert.match(stale, /`Work performed`, not `Author decisions`.*same ID.*remains undecided/);
+  assert.match(record, /previously undecided rows to `open` only under \[Revalidating stale findings\]/);
+  assert.match(record, /validate\.mjs --project-root.*refresh \[Review brief\].*refresh the navigation cache/);
+  assert.match(full, /#revalidating-stale-findings.*before drafting, reusing a plan or recording a no-edit skip/);
+  assert.match(full, /#revalidating-stale-findings.*blocks a stability claim.*override cannot resolve conflicting histories/);
 });
 
 test("revise-draft prompts, stage-gates, decision mapping, setup rules, and operations enforce M95 contracts", async () => {
@@ -2951,7 +3035,7 @@ test("architecture docs stay synchronized with M94-M96 contracts", async () => {
   }
 });
 
-test("revise-draft disclosure, stop-vs-continue gate, setup deduplication, and CLI docs enforce M99 contracts", async () => {
+test("revise-draft disclosure, automatic transitions, setup deduplication and CLI docs stay synchronized", async () => {
   const [draft, draftGates, validationRef, reviewerPrompt, setup, operations] = await Promise.all([
     readFile(path.join(root, "skills/revise-draft/SKILL.md"), "utf8"),
     readFile(path.join(root, "skills/revise-draft/references/stage-gates.md"), "utf8"),
@@ -2962,8 +3046,9 @@ test("revise-draft disclosure, stop-vs-continue gate, setup deduplication, and C
   ]);
 
   assert.match(draft, /after scope confirmation, finish `intake`, automatically derive and save `draft-baseline`, give a brief progress update and continue into `diagnostics` in the same turn/);
-  assert.match(draft, /At all other author gates.*advance on `continue` only after the current operation's final `awaiting_author` gate/);
-  assert.match(draft, /Pairing `continue` with an in-operation decision or write approval completes only that operation/);
+  assert.match(draft, /Advance automatically through `characters` into `revision-plan` with current in-scope `open` findings/);
+  assert.match(draft, /After each verified operation or decision.*next authorized operation `in_progress`.*execute it in the same turn/);
+  assert.match(draft, /`blocked` for actual blockers.*`awaiting_author` for real decisions or an end or pause.*reason and no question/);
   assert.ok(
     reviewerPrompt.length > 0 && reviewerPrompt.length <= 2450,
     `source-fidelity-reviewer-prompt.md should stay well under 2500 chars: actual ${reviewerPrompt.length}`,
@@ -3011,7 +3096,7 @@ test("architecture docs stay synchronized with M98-M100 contracts", async () => 
     /positively calibrates an all-`keep` batch as a normal outcome for accurate drafts/,
     /`skills\/revise-draft\/references\/draft-baseline-validation\.md` provides on-demand progressive disclosure/,
     /on a `proposed` draft baseline, leave `- Updated at:` empty or reuse a UTC timestamp already returned by a CLI in the same turn rather than running `date -u`/,
-    /Option A stop-vs-continue gate/,
+    /`check\.mjs --full`.*--operation characters --status in_progress.*advance to `revision-plan` in the same turn/,
     /single-quoted heredoc \(`<<'EOF'`\) without shell expansion/,
     /both `--output` and `--output-dir` create missing parent directories automatically with no separate `mkdir -p` needed/,
     /Both unit writes and index registration create missing parent directories automatically \(no separate `mkdir -p` needed\)/,

@@ -1476,8 +1476,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     assert.match(stdout, /^## Finding Format$/m);
     assert.doesNotMatch(stdout, /^## Session Continuity$|^## Stopping Points$/m);
     assert.match(stdout, /## Diagnostic boundary/);
-    assert.match(stdout, /Keep new findings `open` for `revision-plan` by default/);
-    assert.match(stdout, /record the next operation choice in `pending_action\.reason` and the session note/);
+    assert.match(stdout, /carry current in-scope `open` findings into `revision-plan` automatically/);
+    assert.match(stdout, /advance past legacy .*finding queues or next-operation waits/);
+    assert.match(stdout, /set-pending --operation characters --status in_progress --session-note-stdin --digest.*Operation: characters/);
+    assert.match(stdout, /execute \[4\. Characters\].*same turn/);
     assert.doesNotMatch(stdout, /first `?open`? finding/i);
   }
 
@@ -1873,7 +1875,7 @@ test("shared workflows resolve installed setup references without project deploy
 
   for (const [index, text] of entries.entries()) {
     assert.match(text, /resolve `<setup-skill-root>` as `\.\.\/setup-author-toolkit` relative to this skill's installed directory/i, callers[index]);
-    assert.match(text, /incomplete toolkit installation/, callers[index]);
+    assert.match(text, /incomplete toolkit installation, stop|Stop on missing installation files and report them/, callers[index]);
     assert.doesNotMatch(text, /check the deployed shared references|valid manifest does not prove reference deployment/, callers[index]);
   }
 
@@ -1888,9 +1890,9 @@ test("shared workflows resolve installed setup references without project deploy
 
   const review = entries[callers.indexOf("author-review")];
   const rootResolution = review.indexOf("Resolve `<setup-skill-root>`");
-  const contractRead = review.indexOf("Read the controlled workflow terminology");
+  const contractRead = review.indexOf("`<setup-skill-root>/assets/references/terminology.md`");
   assert.ok(
-    contractRead > rootResolution,
+    rootResolution >= 0 && contractRead > rootResolution,
     "author-review resolves the setup skill before reading its installed contracts",
   );
 });

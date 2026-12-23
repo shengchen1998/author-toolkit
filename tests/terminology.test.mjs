@@ -155,14 +155,16 @@ test("derived evidence and author-confirmed scopes have distinct statuses", asyn
   assert.match(text, /^\| `draft-baseline` \| 草稿基线 \| .*automatically after source review and validation/m);
 });
 
-test("revise-draft plans current open diagnostics without inferring author acceptance", async () => {
+test("planning carries current open findings across revision strategies without inferring acceptance", async () => {
   const [terms, contextFit] = await Promise.all([
     readFile(terminologyPath, "utf8"),
     readFile(path.join(root, "references", "context-fit.md"), "utf8"),
   ]);
-  assert.match(terms, /^\| `revision-plan` \| .*`revise-draft` only.*every current `open` finding from `diagnostics` by default.*neither author acceptance nor `edit` approval/m);
-  assert.match(terms, /^\| `no-edit skip` \| .*no accepted finding requires an edit.*`revise-draft`.*no current `open` findings from `diagnostics`/m);
-  assert.match(contextFit, /`revise-draft`.*current `open` finding from `diagnostics` without an author decision.*recommendation as a proposal, not as author intent/);
+  assert.match(terms, /^\| `author decision loop` \| .*plan drafts automatically.*same turn after an explicit decision/m);
+  assert.match(terms, /^\| `revision-plan` \| .*every relevant in-scope `open` finding supported by current evidence.*`structure`.*`diagnostics`.*`characters`.*neither author acceptance nor `edit` approval/m);
+  assert.match(terms, /^\| `no-edit skip` \| .*current evidence.*no accepted finding or confirmed request requires an edit.*no relevant current in-scope `open` finding/m);
+  assert.match(terms, /^\| Pending action `status` \| .*next authorized operation.*pause or end of authorized work.*no question.*`blocked`/m);
+  assert.match(contextFit, /every revision strategy.*relevant in-scope `open` findings supported by current evidence.*recommendation as a proposal, not as author intent/);
 });
 
 test("operation definitions exactly cover the shared operation identifiers", async () => {
