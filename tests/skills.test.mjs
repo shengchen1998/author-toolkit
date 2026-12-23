@@ -1343,7 +1343,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(draftGates, /internal working input only/);
   assert.match(draftGates, /Reuse a reviewed `proposed` input only when its review and versions still match/);
   assert.match(draft, /no author confirmation or publication approval/);
-  assert.match(draft, /Once the updated scope is explicitly confirmed, automatically refresh affected baseline evidence/);
+  assert.match(draft, /Once the updated scope is verified and confirmed, automatically refresh affected baseline evidence/);
 });
 
 test("revise-draft baseline publication uses bounded automatic evidence routes", async () => {
@@ -1773,7 +1773,7 @@ test("revise-draft intake uses a stable human-readable report template", async (
   assert.ok(intake);
   assert.match(
     intake,
-    /For revision strategies, initial and later target-scope confirmations use only `record-scope` with `status: confirmed` \(updating only the manifest\); do not add `scope` rows to `## Approvals`\./,
+    /For initial scopes or changed membership, order or exclusions, use `record-scope` with explicit author confirmation.*reuse a current confirmed scope after verified version-only updates.*do not add `scope` rows to `## Approvals`/,
   );
   for (const paragraph of [
     "Count Unicode code points in each decoded file, including whitespace and Markdown markup. Use `intake-inventory` values and current-scope reading order. Escape a literal `|` in a path as `\\|`; code spans may enclose paths containing backticks.",
@@ -1837,7 +1837,7 @@ test("shared and standalone prose advance verified audits with findings and stop
 
   assert.match(prose, /Report-only findings do not stop.*standalone work.*next selected audit in the same turn.*end diagnosis with results/);
   assert.match(prose, /For standalone writes obtain explicit approval.*back up affected files, recheck inputs and stop on mismatch/);
-  assert.match(chineseRules, /即使有发现项，也按授权顺序自动继续.*具体修改候选须交作者审阅，写入另需精确批准/);
+  assert.match(chineseRules, /即使有发现项，也按授权顺序自动继续.*具体修改候选须交作者审阅.*共享修订遵循作者决定循环.*无须重复询问.*独立使用时，写入另需精确批准/);
   assert.match(adapter, /Do not route through `prose-mechanics`/);
   assert.match(reporting, /continue authorized work in the same turn, with or without findings/);
   assert.match(increment, /retain every accumulated matching unit/);
@@ -3125,7 +3125,7 @@ test("architecture docs stay synchronized with M98-M100 contracts", async () => 
   }
 });
 
-test("per-item concrete edit proposals enforce three-way choices, partial acceptance, and combined edit approval (M102)", async () => {
+test("four revision strategies derive exact write approval from informed candidate decisions after combined checks", async () => {
   const [state, fictionGates, draftGates, planTemplate, fiction, draft, increment, request] = await Promise.all([
     readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8"),
     readFile(path.join(root, "skills/revise-fiction/references/stage-gates.md"), "utf8"),
@@ -3147,20 +3147,33 @@ test("per-item concrete edit proposals enforce three-way choices, partial accept
   assert.doesNotMatch(decisionLoop, /A coherent scope or edit batch is one decision/);
   assert.match(decisionLoop, /A coherent scope or single-item proposal is one decision/);
   assert.match(decisionLoop, /A findings table or planned edit queue supplies context while only the selected item is active/);
-  assert.match(concreteProposals, /do not dump every rewrite at once or frame approval as a binary all-or-nothing choice/);
-  assert.match(concreteProposals, /One active edit item by default:/);
-  assert.match(concreteProposals, /List the remaining planned or queued items briefly as context without drafting all rewrites up front/);
-  assert.match(concreteProposals, /Explicit three-way choices:/);
+  assert.match(concreteProposals, /#revision-write-gate.*before presenting even one edit or resuming a selection/);
+  assert.match(concreteProposals, /Explain up front: explicit acceptance conditionally authorizes writing the exact candidate.*automatic version-only scope refresh/);
+  assert.match(concreteProposals, /One active edit item by default:.*without drafting all rewrites up front/);
+  assert.match(concreteProposals, /Explicit three-way choices:.*even in requested batches/);
   assert.match(concreteProposals, /\*\*accept\*\* this candidate, \*\*revise \/ rewrite with feedback\*\*.*repeat the context-fit check.*or \*\*reject \/ defer\*\*/);
-  assert.match(concreteProposals, /`dismissed` or `deferred` through `author-project` with `decide` or splitting it into a deferred sub-batch/);
-  assert.match(concreteProposals, /Partial acceptance, rejection, and batch splitting:/);
-  assert.match(concreteProposals, /Update the candidate content to include only accepted items, record rejected or deferred finding decisions or split sub-batches, and surface any cross-item dependency conflict/);
-  assert.match(concreteProposals, /Separate content selection from final exact edit approval:/);
-  assert.match(concreteProposals, /combine only the accepted edits into the exact file candidate, complete the combined context-fit replacement read, and then request one explicit `edit` approval for the exact resulting operation, scope, paths, actions, and input versions/);
+  assert.match(concreteProposals, /`dismissed` or `deferred` through `author-project` with `decide`; split off edit-only deferrals/);
+  assert.match(concreteProposals, /Partial acceptance, rejection, and batch splitting:.*Combine only the accepted edits.*dependency conflicts/);
+  assert.match(concreteProposals, /If none are accepted, record the outcome without approval or write/);
+  assert.match(concreteProposals, /clean combined replacement read.*record exact `edit` approval from the explicit decisions without asking again/);
 
-  assert.match(authorApprovals, /Neither automatic plan adoption nor per-item content selection authorizes a write/);
-  assert.match(authorApprovals, /combine only the accepted edits, complete the combined context-fit replacement read, and obtain a separate `edit` approval for its actual operation, exact paths, actions, and input versions/);
-  assert.match(authorApprovals, /When partial acceptance, rejection, or batch splitting reduces or divides a planned batch, bind the `edit` approval only to the accepted sub-batch/);
+  const gate = state.split("## Revision write gate\n")[1]?.split("\n## ")[0];
+  assert.ok(gate);
+  assert.match(gate, /Only for `chapter-revision`, `prose` and `ai-cleanup`.*including direct entries and narrowed requested passes/);
+  assert.match(gate, /Before asking.*exact candidate, checked local context.*operation, confirmed scope, paths, actions and input versions/);
+  assert.match(gate, /Tie each explicit decision to the notice, candidate ID and exact version shown/);
+  assert.match(gate, /assemble only explicitly accepted edits.*combined context-fit replacement read even for a single item or split sub-batch/);
+  assert.match(gate, /current versions and dependencies, no conflict or unresolved intent, no expansion.*no outstanding pause or requested final check/);
+  assert.match(gate, /Honor a pause.*requested final check and obtain explicit approval/);
+  assert.match(gate, /Resolve ambiguity, overlap, dependency conflicts, new intent or changed boundaries with the author/);
+  assert.match(gate, /input drift, block and reconcile first.*re-present any new wording or changed candidate, paths, actions or versions for explicit acceptance/);
+  assert.match(gate, /finding decision, plan, `continue`, silence or legacy selection without write authorization is insufficient/);
+  assert.match(gate, /On resume, require evidence of the exact informed decisions or obtain fresh explicit approval/);
+  assert.match(gate, /interrupted write.*#execution-recovery-and-reconciliation.*before any new approval or publication/);
+  assert.match(gate, /one exact `edit` approval.*without a second prompt.*`record-approval`.*`record-backup`.*`complete-write`.*#revision-scope-after-edits/);
+  assert.match(authorApprovals, /#revision-write-gate.*bind the `edit` approval only to the accepted sub-batch/);
+  assert.match(authorApprovals, /creation acceptance requires manuscript `edit` and separate publication `scope` approvals/);
+  assert.match(authorApprovals, /Story Bible changes require author confirmation and separate exact `story-bible` edit approval.*Restores require separate explicit approval and a safety backup/);
 
   for (const [label, gates] of [
     ["revise-fiction/references/stage-gates.md", fictionGates],
@@ -3178,15 +3191,15 @@ test("per-item concrete edit proposals enforce three-way choices, partial accept
     assert.match(plan, /cross-item dependencies so `chapter-revision` can review concrete rewrites one item at a time and split or partially accept a batch cleanly/, label);
     assert.match(plan, /automatically adopt the verified plan and in-scope files.*first ready candidate in the same turn/, label);
 
-    assert.match(chapter, /without dumping all rewrites at once, review one active edit item at a time, and present explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) rather than a binary all-or-nothing prompt unless the author explicitly requests batch handling/, label);
-    assert.match(chapter, /Support partial acceptance, partial rejection, and batch splitting—recording rejected or deferred finding decisions or split sub-batches, surfacing dependency conflicts, and rewriting feedback items with a repeated context-fit check/, label);
-    assert.match(chapter, /Separate per-item content selection from the final write gate: combine only the accepted edits.*combined context-fit replacement read.*explicit `edit` approval only for those accepted edits/, label);
+    for (const operation of [chapter, prose, aiCleanup]) {
+      assert.match(operation, /#revision-write-gate.*through .*scope refresh/, label);
+      assert.match(operation, /Explain conditional authorization before review.*record exact `edit` approval.*combined context-fit/i, label);
+      assert.doesNotMatch(operation, /before requesting exact `edit` approval|obtain explicit confirmation of the updated scope/, label);
+    }
+    assert.match(chapter, /one active item at a time by default.*three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\), partial acceptance and batch splitting/, label);
     assert.match(chapter, /Every planned batch \(or split sub-batch\) is completed for its accepted edits, split with rejected or deferred items explicitly recorded, or explicitly deferred/, label);
-
-    assert.match(prose, /when an audit produces multiple concrete fixes, review one active edit item at a time by default \(queuing remaining items as context\) with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) and partial acceptance or batch splitting, then combine only the accepted fixes for a combined context-fit replacement read before requesting exact `edit` approval/, label);
     assert.match(prose, /accepted fixes have exact `edit` approvals, backups, and execution receipts/, label);
-
-    assert.match(aiCleanup, /When multiple concrete rewrites are proposed, review one active edit item at a time by default \(queuing remaining items as context\) with explicit three-way choices \(accept, revise\/rewrite with feedback, or reject\/defer\) and partial acceptance or batch splitting, then combine only the accepted rewrites for a combined context-fit replacement read before requesting exact `edit` approval/, label);
+    assert.match(aiCleanup, /second(?:-pass)? detection/, label);
     assert.match(aiCleanup, /accepted rewrite(?:s)? (?:has|have) exact `edit` approval/, label);
   }
 
@@ -3206,12 +3219,53 @@ test("per-item concrete edit proposals enforce three-way choices, partial accept
       /For multi-item concrete edit proposals, review one active item at a time by default \(queuing remaining items as context\) with three-way choices—accept, revise\/rewrite with feedback, or reject\/defer—supporting partial acceptance and batch splitting unless the author explicitly requests batch handling\./,
       label,
     );
-    assert.match(
-      skill,
-      /Separate per-item content selection from the final write gate: combine only the author-accepted edits.*complete the combined context-fit replacement read.*to obtain explicit (?:author )?`edit` approval\./,
-      label,
-    );
+    assert.ok(gate.includes(`\`${label}\``), label);
+    assert.match(skill, /`chapter-revision`, `prose` and `ai-cleanup`.*#revision-write-gate.*from first proposal through recovery/, label);
+    assert.match(skill, /Explain up front that explicit acceptance conditionally authorizes the exact write/, label);
+    assert.match(skill, /clean combined context-fit check.*record `edit` approval for only the accepted subset without asking again.*`record-backup` and `complete-write`/, label);
+    assert.match(skill, /--verify --propose-scope --auto-confirm-scope.*#revision-scope-after-edits.*Honor requested final checks and pauses/, label);
+    assert.doesNotMatch(skill, /Separate per-item content selection|explicit .*post-edit scope confirmation/, label);
   }
+  assert.match(draftGates.split("## Direct entry and skips\n")[1]?.split("\n## ")[0], /#revision-write-gate.*direct fixes and rewrites/);
+  assert.match(planTemplate, /explicit acceptance conditionally authorizes.*without another prompt.*Return changed or conflicting candidates for review/);
+});
+
+test("revision scope refresh requires verified execution and leaves exceptional cases for recovery or confirmation", async () => {
+  const [project, operations, session, ask, handoff, template, workshop, prose, lineEditing, chineseLineEditing] = await Promise.all([
+    "author-project/SKILL.md",
+    "author-project/references/operations.md",
+    "author-project/assets/session-note-template.md",
+    "ask-author/SKILL.md",
+    "author-handoff/SKILL.md",
+    "author-handoff/assets/handoff-template.md",
+    "fiction-workshop/SKILL.md",
+    "prose-mechanics/SKILL.md",
+    "fiction-workshop/references/line-editing.md",
+    "fiction-workshop/references/chinese-line-editing.md",
+  ].map((file) => readFile(path.join(root, "skills", file), "utf8")));
+  const complete = operations.split("## Complete write\n")[1]?.split("\n## ")[0];
+  const scope = operations.split("## Revision scope after edits\n")[1]?.split("\n## ")[0];
+  const recovery = operations.split("## Execution recovery and reconciliation\n")[1]?.split("\n## ")[0];
+  assert.match(project, /--verify --propose-scope --auto-confirm-scope.*#revision-scope-after-edits/);
+  assert.match(complete, /`chapter-revision`, `prose` or `ai-cleanup`.*only `modify`.*matching confirmed scope.*--verify --propose-scope --auto-confirm-scope.*without `--commit`/);
+  assert.match(complete, /author-requested pause or check before scope confirmation, omit `--auto-confirm-scope`.*Ineligible batches omit both scope flags/);
+  assert.match(scope, /Only after evidence, receipt and successful verification.*same ID, description, ordered paths and exclusions.*verified output hashes.*other hashes unchanged/);
+  assert.match(scope, /exit 0, linked receipt, `verification.valid: true`, `scope_proposal.valid: true` and `scope_proposal.current_scope.status` of `confirmed`/);
+  assert.match(scope, /`--verify --propose-scope` alone leaves a proposal.*Retries with evidence or a receipt are read-only for scope/);
+  assert.match(scope, /failure, missing result or unexpected drift.*block dependent work.*Never republish to repair scope/);
+  assert.match(scope, /missing proposal.*#record-scope.*membership, order or exclusion changes require a new ID.*`proposed`.*explicit author confirmation before `record-scope --confirm`/);
+  assert.match(scope, /verified execution and confirmed scope.*stale propagation.*refresh required baseline evidence.*unless paused/);
+  assert.match(recovery, /only with the same authorized batch.*#revision-write-gate.*before any remaining write.*#revision-scope-after-edits/);
+  assert.match(session, /prior write notice.*exact version.*pause or requested check.*automatic version-only scope refresh under `Work performed`/);
+  for (const route of [ask, handoff, template]) {
+    assert.match(route, /missing candidate authorization to review and proposed post-edit scopes to inspection and explicit confirmation/);
+  }
+  for (const callee of [workshop, prose]) {
+    assert.match(callee, /#revision-write-gate.*explicit acceptance conditionally authorizes the exact write/);
+    assert.match(callee, /For standalone writes obtain explicit approval/);
+  }
+  assert.match(lineEditing, /conditional authorization from explicit acceptance.*standalone writes require separate approval/);
+  assert.match(chineseLineEditing, /共享修订遵循调用策略的作者决定循环.*独立使用时.*精确写入批准/);
 });
 
 test("revise-draft reading routes and core skill/instruction files stay within deterministic context budgets", async () => {

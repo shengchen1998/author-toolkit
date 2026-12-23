@@ -18,27 +18,21 @@ Valid pending-action operations are `intake`, `story-bible`, `draft-baseline`, `
 
 ## Shared scope and evidence
 
-A scope record holds `scope_id`, `description`, ordered manuscript `files` with `sha256` hashes, `excluded_files`, `proposed` or `confirmed` status, and `created_at`. Record a proposed scope first; confirm only after explicit author confirmation of ID, paths, order, hashes, and exclusions. A new book may have no current scope before its first accepted manuscript file.
+A scope records `scope_id`, `description`, ordered manuscript `files` with `sha256`, `excluded_files`, `proposed` or `confirmed` status and `created_at`. A new book may lack a scope. Initial scopes and membership, order or exclusion changes require a new ID, proposal and explicit author confirmation. Only verified version-only revision updates may carry confirmation forward. Reports retain their original scope ID and versions.
 
-Create a new `scope_id` on membership, reading-order, or exclusion changes. Text-only edits may retain the ID while invalidating affected evidence. Only the author confirms scope changes. Historical reports remain bound to their original scope ID and input versions.
+Before reuse check tracker and reports per [Task-based reading](../../revise-fiction/references/state-and-findings.md#task-based-reading). Whole reports require matching operation, scope, inputs, coverage, subchecks and dependencies. Only full local coverage units transfer via the coverage index; preserve source scope and rebuild target synthesis. Creation evidence never satisfies `chapter-revision`. Preserve history unless [Evidence retention](#evidence-retention) applies.
 
-Whole-report reuse requires matching operation, `scope_id`, input versions, coverage/subchecks, and dependencies; otherwise treat evidence as missing, stale, or blocked. Full local coverage units may compose into an expanded scope via the living coverage index (keeping their original `scope_id` on the source report while synthesis receives the target `scope_id`); synthesis units never reuse this way.
-
-All five strategies share this evidence; read the latest tracker and reports before reuse. Projects without `evidence_retention.mode: "bounded"` keep all historical artifacts; bounded projects retire only validated unreferenced audit evidence (never backups, write batches, creation records, or execution evidence). Follow [Task-based reading](../../revise-fiction/references/state-and-findings.md#task-based-reading) for report identity, finding status, coverage units, and stale propagation. Creation evidence never becomes chapter-revision evidence.
-
-Before any manuscript write, rehash every existing target, require create targets absent, and stop on any mismatch with the approved batch.
+Before writing, rehash existing targets, require create targets absent and stop on mismatch.
 
 ## Tracker and approvals
 
-Optional manifest `evidence_retention: { "mode": "bounded" }` enables bounded audit-evidence retention (default preserves all history). Enabling requires author confirmation, preview, and `evidence-retention --enable --apply` (migrating finding identities before retiring old audit artifacts; refresh any superseded pending-action artifact via `set-pending` first).
-
-The registered tracker is the living index; current scope and pending action live only in the manifest (historical summary lines are preserved but ignored). Its `Approvals` columns are:
+For [Evidence retention](#evidence-retention), refresh superseded pending artifacts via `set-pending` first. Read scope and pending action from the manifest, ignoring historical tracker summaries.
 
 | Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |
 |---|---|---|---|---|---|---|---|
 | EDIT-001 | edit | chapter-revision | scope-001 | `manuscript/1.md` | approved | Author approved the exact chapter edit; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |
 
-Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. Writing requires a current `approved` edit or restore matching operation, scope, paths, actions and input versions. Supersede changed unexecuted batches with new approval IDs.
+Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. For manuscript revision, cite explicit decisions under the [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate) in `Reason`. Supersede changed unexecuted batches with new approval IDs.
 
 Allocate unused approval IDs for uppercase `<PREFIX>` (`EDIT`, `PLAN`, `SCOPE`, `RESTORE`, etc.):
 
@@ -256,9 +250,9 @@ Supply the project-relative `Status: proposed` input under `.author-toolkit/prop
 
 ## Backup and creation commit
 
-Before a manuscript or Story Bible edit, resolve `paths.backups` and verify a current approval: it must be an `edit` approval ID for the write's actual operation, scope ID, paths, and actions (plan, story-bible, scope, or override decisions are not write approvals).
+Before a manuscript or Story Bible edit, require an `edit` approval ID for the write's actual operation, scope ID, paths, actions and input versions with status `approved`.
 
-Write a batch JSON containing only `files` (`path`, `action`, `input_sha256`, null for `create`, which is expected absent with no original backup). Entries may include optional publication fields (`content`, `content_file`, `output_sha256`) to reuse one batch JSON for `record-backup` and `complete-write`; `record-backup` ignores those publication fields during backup while still rejecting any unrecognized fields. Run:
+Batch JSON: only `files` with `path`, `action`, `input_sha256` (null for `create`, expected absent) and optional publication fields (`content`, `content_file`, `output_sha256`) for `complete-write`. The CLI ignores those publication fields during backup while still rejecting any unrecognized fields.
 
 ```bash
 node <setup-skill-root>/scripts/writes.mjs record-backup --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <batch-file>
@@ -273,10 +267,10 @@ For `creation-commit`, follow [`../../write-fiction/references/creation-state.md
 After `record-backup`, supply the approved publication batch JSON (`files` with `path`, `action`, `input_sha256`, plus either inline UTF-8 `content` with `output_sha256` or, for non-delete actions, `content_file` instead of `content` with an optional `output_sha256`—a distinct regular UTF-8 file inside the project root, auto-hashed when omitted; `delete` requires null `content`/`output_sha256` and rejects `content_file`):
 
 ```bash
-node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>] [--cleanup-inputs] [--verify] [--propose-scope]
+node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>] [--cleanup-inputs] [--verify] [--propose-scope] [--auto-confirm-scope]
 ```
 
-For `chapter-revision`, `prose` or `ai-cleanup` batches that only `modify` manuscript files in the matching confirmed scope, use `--verify --propose-scope` and follow [Revision scope after edits](#revision-scope-after-edits). Otherwise omit `--propose-scope`.
+For `chapter-revision`, `prose` or `ai-cleanup` batches that only `modify` manuscript files in the matching confirmed scope, use `--verify --propose-scope --auto-confirm-scope` without `--commit`. For an author-requested pause or check before scope confirmation, omit `--auto-confirm-scope`. Ineligible batches omit both scope flags. For authorized membership, reading-order or exclusion changes, publish without `--verify`, reconcile actual outputs against the receipt, then propose the new scope and run the checks below. Follow [Revision scope after edits](#revision-scope-after-edits) for manuscript revision.
 
 Relative `--batch` and `--commit` resolve against project root. The CLI rechecks inputs and pending backups, publishes files atomically, verifies outputs, preserves immutable evidence under `<paths.backups>/executions/`, and records one linked receipt per approval in `<paths.backups>/index.json`. Require exit 0 and, with `--verify`, `verification.valid: true`.
 
@@ -293,13 +287,13 @@ The approval remains `approved`, while the receipt supplies execution evidence. 
 
 ## Revision scope after edits
 
-Require `scope_proposal.valid: true`. Present the exact `scope_proposal.current_scope` with its verified hashes. For `proposed`, stop for explicit author confirmation before [record-scope --confirm](#record-scope). Apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation) to affected evidence. After confirmation, automatically refresh any required `draft-baseline.md` through the source-fidelity and validation gates, then resume authorized work.
-
-On failure with a receipt, keep inputs, inspect discrepancies and use [Record scope](#record-scope) for a missing proposal. Retries only check the scope.
+- `--auto-confirm-scope` requires `--verify --propose-scope`. Only after evidence, receipt and successful verification may the CLI carry confirmation forward: same ID, description, ordered paths and exclusions, only verified output hashes substituted, all other hashes unchanged. Require exit 0, linked receipt, `verification.valid: true`, `scope_proposal.valid: true` and `scope_proposal.current_scope.status` of `confirmed`. Report the refresh without another prompt.
+- `--verify --propose-scope` alone leaves a proposal. Retries with evidence or a receipt are read-only for scope. On failure, missing result or unexpected drift, retain inputs, block dependent work and inspect execution and live scope. Never republish to repair scope. Reconcile discrepancies first. For a missing proposal use [Record scope](#record-scope); membership, order or exclusion changes require a new ID. For any `proposed` scope, present the exact record and require explicit author confirmation before `record-scope --confirm`. Revalidate project and strict execution after recovery.
+- With verified execution and confirmed scope, apply [stale propagation](../../revise-fiction/references/state-and-findings.md#stale-propagation), refresh required baseline evidence and resume authorized work unless paused.
 
 ## Execution recovery and reconciliation
 
-After interruption, retry `complete-write` with the exact same batch (verifies preserved evidence/journal instead of republishing; a `written` unverified journal entry requires explicit reconciliation). For other preserved post-write evidence from interrupted or historical work:
+Inspect approval, backups, outputs and evidence first. Retry `complete-write` only with the same authorized batch; a `written` unverified journal entry requires explicit reconciliation. For revision, recheck [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate) authorization before any remaining write. Follow [Revision scope after edits](#revision-scope-after-edits) even after receipt recovery. For other preserved post-write evidence from interrupted or historical work:
 
 ```bash
 node <setup-skill-root>/scripts/writes.mjs record-execution --manifest <project-root>/.author-toolkit/project.json --evidence <project-relative-evidence-path>

@@ -127,7 +127,7 @@ Key relationship: Tension with Handler (wants to trust, can't fully)
 
 3. **Check context fit:** Load `references/context-fit.md` and complete it before presenting candidates for every concrete edit, including scene rewrites and cross-persona changes.
 
-4. **Propose Changes:** Present specific, surgical edit proposals one active item at a time by default (unless the author requests batch review) with a brief "why" and the checked local context. Offer explicit choices to accept, revise with feedback (rechecking context fit on each rewrite), or reject/defer, and support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits after separate write approval.
+4. **Propose Changes:** For shared revision, first follow the caller's [Revision write gate](../revise-fiction/references/state-and-findings.md#revision-write-gate) and explain that explicit acceptance conditionally authorizes the exact write. Present specific, surgical edit proposals one active item at a time by default (unless the author requests batch review) with a brief "why" and the checked local context. Offer explicit choices to accept, revise with feedback (rechecking context fit on each rewrite), or reject/defer, and support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits after the applicable approval and backup checks.
 
 5. **Implement:** Recheck the combined selection in context. In shared work return it to the caller for publication. For standalone writes obtain explicit approval for the exact change, paths, actions and input versions, back up affected files and recheck inputs before writing. Stop on mismatch. Verify the result and link to the file.
 
