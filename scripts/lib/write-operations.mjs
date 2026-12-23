@@ -405,8 +405,7 @@ export async function reconcileExecutions(manifestPath, selection) {
   };
 }
 
-async function requirePublishTarget(projectRoot, file) {
-  const target = path.resolve(projectRoot, file.path);
+async function requirePublishInput(target, file) {
   try {
     const current = await lstat(target);
     if (file.action === "create") throw writeError(`create target is not absent: ${file.path}`);
@@ -416,6 +415,11 @@ async function requirePublishTarget(projectRoot, file) {
     if (error.code !== "ENOENT") throw error;
     if (file.action !== "create") throw writeError(`existing target is missing: ${file.path}`);
   }
+}
+
+async function requirePublishTarget(projectRoot, file) {
+  const target = path.resolve(projectRoot, file.path);
+  await requirePublishInput(target, file);
   const root = await realpath(projectRoot);
   let ancestor = path.dirname(target);
   while (true) {
@@ -438,13 +442,13 @@ async function writeVerified(target, file) {
   await mkdir(path.dirname(target), { recursive: true });
   const temporary = path.join(path.dirname(target), `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`);
   try {
-    if (file.action === "delete") {
-      await rm(target);
-    } else {
+    if (file.action !== "delete") {
       await writeFile(temporary, file.content, { encoding: "utf8", flag: "wx" });
       if (sha256(await readFile(temporary)) !== file.output_sha256) throw writeError(`temporary output verification failed: ${file.path}`);
-      await rename(temporary, target);
     }
+    await requirePublishInput(target, file);
+    if (file.action === "delete") await rm(target);
+    else await rename(temporary, target);
     if (file.action === "delete") {
       const present = await lstat(target).then(() => true).catch((error) => {
         if (error.code === "ENOENT") return false;
@@ -466,6 +470,11 @@ async function regularFile(target, filePath) {
   });
   if (current && !current.isFile()) throw writeError(`publication target must be a regular file: ${filePath}`);
   return current;
+}
+
+async function matchesPublishedOutput(target, file) {
+  const current = await regularFile(target, file.path);
+  return file.action === "delete" ? !current : current && sha256(await readFile(target)) === file.output_sha256;
 }
 
 async function loadCommitJournal(project, selection, files, backupIds) {
@@ -713,9 +722,8 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
     for (const file of selection.files) {
       const target = path.resolve(project.projectRoot, file.path);
       const journalEntry = commit?.journal.files.find((entry) => entry.path === file.path);
-      const current = await regularFile(target, file.path);
-      if (commit && (file.action === "delete" ? !current : current && sha256(await readFile(target)) === file.output_sha256)) {
-        targets.push(target);
+      if (commit && await matchesPublishedOutput(target, file)) {
+        targets.push({ target, alreadyWritten: true });
         continue;
       }
       if (journalEntry?.status === "verified") {
@@ -724,7 +732,7 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
       if (journalEntry && journalEntry.status !== "pending") {
         throw writeError(`commit journal entry is not safely resumable: ${file.path}`);
       }
-      targets.push(await requirePublishTarget(project.projectRoot, file));
+      targets.push({ target: await requirePublishTarget(project.projectRoot, file), alreadyWritten: false });
     }
   }
 
@@ -750,10 +758,13 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
     for (const [index, file] of (resumed ? [] : selection.files).entries()) {
       publicationStarted = true;
       const journalEntry = commit?.journal.files.find((entry) => entry.path === file.path);
-      if (journalEntry?.status === "verified") {
-        continue;
+      const { target, alreadyWritten } = targets[index];
+      if (alreadyWritten) {
+        if (!await matchesPublishedOutput(target, file)) throw writeError(`commit output changed before recovery: ${file.path}`);
+        if (journalEntry.status === "verified") continue;
+      } else {
+        await writeVerified(target, file);
       }
-      await writeVerified(targets[index], file);
       if (commit) {
         commit.journal.files.find((entry) => entry.path === file.path).status = "written";
         await updateCommitJournal(commit, selection, "in_progress");

@@ -11,8 +11,8 @@ const scopeId = "scope-example-revision";
 const timestamp = "2026-11-11T00:00:00Z";
 const approvalTable = "| Approval ID | Type | Operation | Scope ID | Paths | Status | Reason | Updated |\n|---|---|---|---|---|---|---|---|";
 
-function run(args) {
-  return spawnSync(process.execPath, [path.join(root, "scripts", "writes.mjs"), ...args], {
+function run(args, nodeArgs = []) {
+  return spawnSync(process.execPath, [...nodeArgs, path.join(root, "scripts", "writes.mjs"), ...args], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, AUTHOR_TOOLKIT_TEST_FAILURE: undefined },
@@ -268,7 +268,7 @@ async function publicationFixture(t, { creation = false, projectRelative = false
   return { ...project, operation, approvalId, files, batchPath, backupId, commitPath, projectRelative };
 }
 
-function complete(project, args = []) {
+function complete(project, args = [], nodeArgs = []) {
   const input = (file) => project.projectRelative ? path.relative(project.projectRoot, file) : file;
   const batch = input(project.batchPath);
   const commit = project.commitPath ? input(project.commitPath) : null;
@@ -277,7 +277,7 @@ function complete(project, args = []) {
     "--scope-id", scopeId, "--approval-id", project.approvalId, "--batch", batch,
     ...(commit ? ["--commit", commit] : []),
     "--recorded-at", timestamp, ...args,
-  ]);
+  ], nodeArgs);
 }
 
 function completeWithFailure(project, failure, args = []) {
@@ -431,6 +431,27 @@ test("complete-write resumes a verified partial publication without changing com
   assert.equal(JSON.parse(await readFile(project.commitPath, "utf8")).status, "in_progress");
   const index = JSON.parse(await readFile(path.join(project.projectRoot, project.manifest.paths.backups, "index.json")));
   assert.equal(index.executions.length, 1);
+});
+
+test("complete-write resumes matching outputs from before journal updates without replacing them", async (t) => {
+  const project = await publicationFixture(t, { creation: true });
+  const journal = JSON.parse(await readFile(project.commitPath, "utf8"));
+  journal.status = "interrupted";
+  await writeFile(project.commitPath, JSON.stringify(journal));
+  const written = new Map();
+  for (const file of project.files) {
+    const target = path.join(project.projectRoot, file.path);
+    if (file.action === "delete") await rm(target);
+    else {
+      await writeFile(target, file.content);
+      written.set(target, (await lstat(target)).ino);
+    }
+  }
+  const result = complete(project);
+  assert.equal(result.status, 0, result.stderr);
+  for (const [target, ino] of written) assert.equal((await lstat(target)).ino, ino);
+  const resumed = JSON.parse(await readFile(project.commitPath, "utf8"));
+  assert.ok(resumed.files.every((file) => file.status === "verified"));
 });
 
 test("complete-write resumes create-only evidence interruption", async (t) => {
@@ -1580,6 +1601,52 @@ test("complete-write --propose-scope refuses scope, input, inventory and externa
   await rm(path.join(projectRoot, "manuscript/new.md"));
   await writeFile(path.join(projectRoot, scope.files[1].path), "External edit");
   await reject(manifest, /changed since the scope was recorded/);
+});
+
+test("complete-write rechecks each target after staging and preserves external saves on interruption", async (t) => {
+  for (const [action, duringFirst] of [["modify", true], ["modify", false], ["create", false], ["delete", true]]) {
+    await t.test(`${action} during ${duringFirst ? "first" : "target"} file staging`, async (t) => {
+      const project = action === "modify" ? await revisionFixture(t) : await publicationFixture(t, { creation: true });
+      const { files, projectRoot, manifest, manifestPath } = project;
+      const affected = files.findLast((file) => file.action === action);
+      const target = path.join(projectRoot, affected.path);
+      const index = path.join(projectRoot, manifest.paths.backups, "index.json");
+      const before = await readFile(index, "utf8");
+      const staged = duringFirst ? files[0] : affected;
+      const preload = `
+        import fs from "node:fs/promises";
+        import { syncBuiltinESMExports } from "node:module";
+        const read = fs.readFile;
+        fs.readFile = async (file, ...args) => {
+          const data = await read(file, ...args);
+          if (file.includes("/.${path.basename(staged.path)}.") && file.endsWith(".tmp")) {
+            await fs.writeFile(${JSON.stringify(target)}, "External save");
+          }
+          return data;
+        };
+        syncBuiltinESMExports();`;
+      const flags = action === "modify" ? [...proposeScope, "--cleanup-inputs"] : [];
+      const result = complete(project, flags, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`]);
+      assert.equal(result.status, 1, `overwrote external ${action} target`);
+      assert.match(result.stderr, action === "create" ? /create target is not absent/ : /input hash mismatch/);
+      assert.match(result.stderr, /interrupted/);
+      assert.equal(await readFile(target, "utf8"), "External save");
+      assert.equal(await readFile(path.join(projectRoot, files[0].path), "utf8"), project.output);
+      assert.equal(await readFile(index, "utf8"), before);
+      assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), manifest);
+      assert.ok(await readFile(project.batchPath));
+      if (project.commitPath) {
+        const journal = JSON.parse(await readFile(project.commitPath, "utf8"));
+        assert.equal(journal.status, "interrupted");
+        assert.equal(journal.files[0].status, "verified");
+        assert.equal(journal.files.find((entry) => entry.path === affected.path).status, "pending");
+        if (action === "create") await rm(target);
+        else await cp(path.join(projectRoot, manifest.paths.backups, project.backupId, affected.path), target);
+        const retry = complete(project);
+        assert.equal(retry.status, 0, retry.stderr);
+      } else assert.ok(await readFile(path.join(projectRoot, project.contentFile)));
+    });
+  }
 });
 
 test("complete-write refuses mismatched recovery evidence before changing pending backups or the index", async (t) => {

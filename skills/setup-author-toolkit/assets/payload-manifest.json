@@ -340,7 +340,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "ea440a2a221e17dcdb84e5820c5aeb65c365ff43e68e7076b018a1c2728187cd"
+      "sha256": "1edee14915337537cf0a7ad12eecc27ef0363999df96850649d614a54f0144d5"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",
