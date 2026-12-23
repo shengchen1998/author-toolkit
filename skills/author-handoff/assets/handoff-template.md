@@ -26,7 +26,7 @@
 | Decision ID | Approved at | Concise decision | Source path or session |
 |---|---|---|---|
 
-Include only explicit author approvals. Link finding IDs and report paths rather than copying findings.
+Include only explicit author approvals. Link finding IDs and report paths rather than copying findings. For revision, point to the candidate IDs, exact versions, informed decisions and any requested checks in the source session. Route missing candidate authorization to review and proposed post-edit scopes to inspection and explicit confirmation. A verified automatic version refresh belongs under current shared state.
 
 ## Shared approvals
 

@@ -327,6 +327,10 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     assert.equal(cliResult.status, 0, `${route}: ${cliResult.stderr}`);
     const apiOutput = await readMarkdownRoute({ route, setupRoot });
     assert.equal(cliResult.stdout, `${apiOutput}\n`, route);
+    assert.doesNotMatch(apiOutput, /^## (?:Revision write gate|Revision scope after edits)$/m, route);
+    if (apiOutput.includes("## Author decision loop\n")) {
+      assert.match(apiOutput, /#revision-write-gate.*explicit acceptance conditionally authorizes/, route);
+    }
 
     let cursor = 0;
     for (const entry of READING_ROUTES[route]) {
