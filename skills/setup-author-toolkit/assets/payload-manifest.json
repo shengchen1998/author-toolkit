@@ -8,7 +8,7 @@
     },
     {
       "path": "assets/AGENTS.md",
-      "sha256": "574150a717f22e75d053ebd68601e8b5cb92239b9a2b5680960ce01958861026"
+      "sha256": "8345cea347c085bc4aee0820943f1b8d90bb346794137b8c3198b2a5f03ed581"
     },
     {
       "path": "assets/START_HERE.md",
@@ -160,7 +160,7 @@
     },
     {
       "path": "scripts/lib/atomic-json.mjs",
-      "sha256": "51b84f2d45bf4cda3b0e873c9b373e0362c8558145d577e780b759a19ce90369"
+      "sha256": "f700253d3a5ce5e86e75c47b2e7ce724e4192d6c34531b8b19aba46a429c7ad1"
     },
     {
       "path": "scripts/lib/backup-index-diagnostics.mjs",
@@ -296,7 +296,7 @@
     },
     {
       "path": "scripts/lib/scope.mjs",
-      "sha256": "11f1ca604098268eebdb5e542b5f4eaa5433cbc5af7c9f95afc900a6e11ba71d"
+      "sha256": "0fa485aa2bf57cf1d2f0d0ce9c629c9c62b7b04baadc89070b14fcec136faaf9"
     },
     {
       "path": "scripts/lib/setup-entry-files.mjs",
@@ -344,7 +344,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "7773086a9fa7f3595ddda454b3a7e122fd419a096542f0598604ba8bf1ef344f"
+      "sha256": "751202ca8d21ffa8dd0f18b494198245680f8e1f38ab47ac141642fbb0e92497"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",

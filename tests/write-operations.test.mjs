@@ -1733,6 +1733,61 @@ test("--auto-confirm-scope refuses drift after proposal publication and retains 
   }
 });
 
+test("--auto-confirm-scope checks the proposal and execution evidence across the final rename", async (t) => {
+  for (const [phase, drift] of [["staged", "receipt"], ["staged", "proposal"], ["published", "receipt"], ["published", "exclusion"]]) {
+    await t.test(`${drift} changed while ${phase}`, async (t) => {
+      const project = await revisionFixture(t);
+      const { manifestPath, indexPath, projectRoot } = project;
+      const preload = `
+        import fs from "node:fs/promises";
+        import { syncBuiltinESMExports } from "node:module";
+        const { writeFile, rename } = fs;
+        const manifest = ${JSON.stringify(manifestPath)};
+        const index = ${JSON.stringify(indexPath)};
+        const drift = ${JSON.stringify(drift)};
+        const staged = ${phase === "staged"};
+        fs.rename = async (source, target) => {
+          if (target !== manifest || JSON.parse(await fs.readFile(source)).current_scope.status !== "confirmed") {
+            return rename(source, target);
+          }
+          await rename(source, target);
+          if (!staged) await intervene();
+        };
+        fs.writeFile = async (file, data, ...args) => {
+          await writeFile(file, data, ...args);
+          if (staged && file.includes("/.project.json.") && JSON.parse(data).current_scope.status === "confirmed") await intervene();
+        };
+        async function intervene() {
+          if (drift === "exclusion") return fs.rm(${JSON.stringify(path.join(projectRoot, "manuscript/cover.png"))});
+          const file = drift === "receipt" ? index : manifest;
+          const value = JSON.parse(await fs.readFile(file));
+          if (drift === "receipt") value.executions = [];
+          else value.current_scope.description = "External change";
+          await writeFile(file, JSON.stringify(value));
+        }
+        syncBuiltinESMExports();`;
+      const result = complete(project, [...autoConfirmScope, "--cleanup-inputs"], ["--import", `data:text/javascript,${encodeURIComponent(preload)}`]);
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      const out = JSON.parse(result.stdout);
+      assert.equal(out.receipt.approval_id, project.approvalId);
+      assert.equal(out.verification.valid, false);
+      assert.equal(out.scope_proposal.valid, false);
+      assert.deepEqual(out.cleaned_inputs, []);
+      assert.ok(await readFile(project.batchPath));
+      assert.ok(await readFile(path.join(projectRoot, project.contentFile)));
+      const scope = JSON.parse(await readFile(manifestPath, "utf8")).current_scope;
+      assert.equal(scope.status, phase === "staged" ? "proposed" : "confirmed");
+      if (drift === "receipt") {
+        assert.match(out.scope_proposal.error, /execution receipt changed/);
+        assert.equal(out.verification.execution_gate.unverified_count, 1);
+      } else if (drift === "proposal") {
+        assert.equal(scope.description, "External change");
+        assert.match(out.scope_proposal.error, /project manifest changed/);
+      } else assert.match(out.scope_proposal.error, /non-manuscript inventory exclusion/);
+    });
+  }
+});
+
 test("complete-write rechecks each target after staging and preserves external saves on interruption", async (t) => {
   for (const [action, duringFirst] of [["modify", true], ["modify", false], ["create", false], ["delete", true]]) {
     await t.test(`${action} during ${duringFirst ? "first" : "target"} file staging`, async (t) => {

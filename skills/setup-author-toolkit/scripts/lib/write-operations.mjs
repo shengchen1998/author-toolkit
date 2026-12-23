@@ -680,7 +680,7 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
           valid: false,
           error: `${error.message}; receipt recorded; inspect the manuscript and scope before recovery with record-scope; confirm only after explicit author confirmation`,
         };
-        output.verification ??= await verifyPostWrite(manifestPath, selection.scopeId);
+        output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
         output.verification.valid = false;
       }
       if (!output.verification.valid) return output;

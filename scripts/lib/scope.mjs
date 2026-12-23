@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { validateManifest } from "./manifest.mjs";
 import { collectManuscriptInventory } from "./manuscript.mjs";
-import { inspectManifestValue, inspectProjectManifest } from "./project-inspection.mjs";
+import { inspectManifestValue } from "./project-inspection.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { sha256, writeJsonAtomic } from "./state-files.mjs";
@@ -133,14 +133,18 @@ async function validateScopeCandidate(manifestPath, next, { revision = false, re
 }
 
 async function publishScope(manifestPath, manifest, next, options) {
-  await validateScopeCandidate(manifestPath, next, options);
-  await assertSameManifest(manifestPath, manifest);
-  await writeJsonAtomic(manifestPath, next);
-  const published = await inspectProjectManifest(manifestPath);
-  if (!published.valid || JSON.stringify(published.manifest) !== JSON.stringify(next)) {
-    throw new Error(`published scope failed verification: ${validationDetails(published)}`);
+  async function verify(expected) {
+    if (options?.receipt) {
+      await assertNonManuscriptExclusions(projectRootFromManifest(manifestPath), next, next.current_scope.excluded_files);
+    }
+    await validateScopeCandidate(manifestPath, next, options);
+    await assertSameManifest(manifestPath, expected);
   }
-  return { manifest: published.manifest, current_scope: published.manifest.current_scope };
+
+  await writeJsonAtomic(manifestPath, next, { beforeRename: () => verify(manifest) });
+  await assertSameManifest(manifestPath, next);
+  await verify(next);
+  return { manifest: next, current_scope: next.current_scope };
 }
 
 export async function revisionScope(manifestPath, manifest, { scopeId, files, recordedAt, expectedReceipt }, phase) {
