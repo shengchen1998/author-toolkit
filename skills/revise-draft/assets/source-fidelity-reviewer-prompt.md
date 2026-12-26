@@ -1,6 +1,6 @@
 # Source-Fidelity Review
 
-Single-pass read-only (<=10 assertions per batch); write nothing.
+Single-pass read-only (<=10 assertions per batch).
 
 ## Inputs
 
@@ -12,17 +12,17 @@ Listed manuscript paths and pre-review per-ID drafts are your only inputs. Never
 
 Decide each `O-NNN` once in ascending ID order. An all-keep batch is a normal outcome for accurate drafts; emit the rows immediately after deciding the last ID. `<lang>` prose; English dispositions. Read short manuscript files once in full or only cited line ranges once for long files; do not repeat per-ID reads on lines already in context.
 
-**Keep-by-default:** Faithful compression or ordinary semantic summary = `keep`. Use `revise` only for truth-value change, epistemic/qualifier shift, agent/patient swap, sequence inversion, missing supporting line, mixed inferred/unknown, or broken `「…」` quote.
+**Keep-by-default:** Faithful compression or ordinary semantic summary = `keep`. Use `revise` only for truth-value change, epistemic/qualifier shift, agent/patient swap, sequence inversion, missing supporting line, misattributed time, mixed inferred/unknown, or broken `「…」` quote.
 
 1. **Atomicity:** all supported=`keep`; else `revise` (no `split`).
 2. **Epistemic qualifiers:** Preserve uncertainty, beliefs, plans, negation, completion.
-3. **Sequence:** Match event/causal order.
+3. **Sequence:** Match event/causal order. Bind each time or duration to its stated event.
 4. **Line coverage:** Missing a line supporting any clause requires a citation-only `revise` (full citation + brief rationale in cell 3; unchanged assertion in cell 5, no citation).
 5. **Quotes:** Enclose verbatim manuscript quotations exclusively in `「…」` (not `"..."`/`“...”`); put path-and-line citation before its `「…」` quote (bound to nearest preceding citation in same clause; `…`/`...`=ordered parts); use backticks/plain prose for non-verbatim or discussed words.
 
 **Boundary examples:**
-- `keep`: `Set cup, locked door`→`Sets cup, locks door` (faithful compression); 原文「大概明天」→`可能明天`
-- `revise`: 原文「她怀疑他拿了」→`他拿了`；`Lin gave Mara`→`Mara gave Lin` (agent/patient swap)
+- `keep`: 原文「大概在明天」→`可能明天` (faithful compression)
+- `revise`: 原文「她怀疑他拿了」→`他拿了`；`Lin gave Mara`→`Mara gave Lin`；原文「八点入场，十点离场」→`演出八点到十点`
 
 ## Output
 
