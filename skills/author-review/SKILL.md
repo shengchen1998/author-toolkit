@@ -12,11 +12,14 @@ The calling strategy owns shared writes and author replies under the [Author dec
 
 ## Prepare
 
-An isolated reviewer (including a separate-session handoff) uses only assigned inputs and tasks. The caller prepares and reconciles the work.
+Isolated reviewers, including handoff sessions, use only assigned inputs and tasks. Do not run other skills from a reviewer or subagent.
 
-1. Resolve the project root from the supplied project root, review job, or review handoff. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory. Read `../author-project/SKILL.md` and `../author-project/references/read-operations.md`, then run its `read` and `status` procedures separately. If it reports an incomplete toolkit installation, stop and report the missing installed files; do not deploy contracts into the project. Do not run other skills from a reviewer or subagent.
-2. Before planning, resuming or collecting, read `<setup-skill-root>/assets/references/terminology.md`, [checklists](references/checklists.md) including review-mode applicability and caller-only intent input checks, and [chunked review](references/chunked-review.md). Read [Report envelope](../revise-fiction/references/state-and-findings.md#report-envelope) and [Finding identity across reruns](../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns); state-write instructions remain the caller's responsibility.
-3. Select the review mode and its output identity:
+Before planning, resuming or collecting, the caller resolves the project root from the supplied root, job or handoff. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory. Stop on missing installation files and report them. Run helpers with `node <setup-skill-root>/scripts/<script>` from this skill's directory. For linked sections use `markdown-sections.mjs --file <path> --section "<heading>"`.
+
+1. Read `../author-project/SKILL.md` and `markdown-sections.mjs --file ../author-project/references/read-operations.md --preamble --section "Paths and manifest identity" --section "Read and validate" --section Status`. Run `read` and `status` separately, with doctor before each. Honor the strategy's authorization, execution and recovery gates.
+2. Use `terminology.mjs --preset reporting` for `<setup-skill-root>/assets/references/terminology.md`. For missing definitions use `terminology.mjs --section "<heading>"`. Read [Report envelope](../revise-fiction/references/state-and-findings.md#report-envelope) and [Finding identity across reruns](../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns).
+3. Run `markdown-sections.mjs --file references/checklists.md --preamble --section "Review-mode applicability"` with the requested perspectives (`--section "Intent and consistency"`, `--section "Writing standards"`, `--section "Fresh reader"`). Apply skipped-item rules and caller-only intent input checks. Give each reviewer only its own checklist.
+4. Select the review mode and its output identity.
 
 | Review mode | Report directory under `paths.reports` | Report v2 `stage` | Handoff subdirectory under `paths.handoffs` |
 |---|---|---|---|
@@ -24,11 +27,11 @@ An isolated reviewer (including a separate-session handoff) uses only assigned i
 | `current-scope` | `current-scope-review/` | `current-scope-review` | `current-scope-review/` |
 | `request` | `current-scope-review/` | `current-scope-review` | `current-scope-review/` |
 
-   With default paths, these report destinations are `reports/final-review/` and `reports/current-scope-review/`. Use unique UTC-stamped filenames. Creation callers retain their own operation identity and never add a creation operation to report v2 `stage`. A request report's `operation_coverage` describes the requested perspectives and checks, while its `Review coverage` identifies the actual selected units; neither claims full-target reading.
-4. For `collect` alone proceed directly to [Collect and finish](references/chunked-review.md#collect-and-finish). For review work establish one confirmed `scope_id` and one manuscript scope across the requested perspectives. A final review covers the whole book. A current-scope review covers only the confirmed current scope and never claims whole-book final approval. A request review retains the target scope ID but reads only the declared changed and dependency-affected passages with necessary local context; it never claims full-target coverage or current-draft revision convergence. Apply the checklist's skipped-item rules for whole-book and unreviewed-passage questions that do not apply.
-5. Create or resume one review job per requested perspective and its chunk -> volume/phase -> book plan from actual manuscript paths, hashes, chapter or scene boundaries, and the available context budget. Store it under `.author-toolkit/reviews/` or the registered `paths.sessions`; record fresh reader-state at its `reviewer_state_path`. Use the installed review-job and reader-state artifact contracts; the handoff carries their paths rather than copying their content.
-6. Before dispatch, allocate a consecutive block per prefix (`INTENT`, `STANDARD`, `READER`) through `author-project next-finding-id`. Give each chunk or synthesis a disjoint provisional range in its prompt or handoff. Reviewers return independent observations with judgment confidence and recommendations, without reading tracker decisions, the review brief or prior reports. Status belongs only in the tracker.
-7. Preserve input independence as follows:
+Use unique UTC-stamped filenames. Creation callers retain their operation identity outside report v2 `stage`. Request `operation_coverage` describes requested perspectives and checks. `Review coverage` identifies actual selected units.
+
+5. For `collect` alone run `markdown-sections.mjs --file references/chunked-review.md --preamble --section "Review job and units" --section "Caller loop" --section "Perspective isolation" --section "Collect and finish"`. Validate existing evidence and return results and gaps without dispatch, publication or job updates. Stop there.
+6. For new or resumed review work follow [chunked review](references/chunked-review.md) in full. Use one confirmed `scope_id` and manuscript scope across perspectives. Cover the whole book for final review or the confirmed current scope for current-scope review. Request review retains the target scope ID and reads only declared changed and dependency-affected passages with necessary local context. It never establishes full-target coverage or current-draft revision convergence.
+7. Create or resume one review job per requested perspective with its chunk -> volume/phase -> book plan. Record fresh reader-state at `reviewer_state_path`. Before dispatch allocate a consecutive block per prefix (`INTENT`, `STANDARD`, `READER`) through `author-project next-finding-id`. Give each chunk or synthesis a disjoint provisional range. Require independent observations with judgment confidence and recommendations. Keep tracker decisions, the review brief and prior reports out of reviewer inputs. Status belongs only in the tracker.
 
 | Perspective | Permitted inputs |
 |---|---|
@@ -58,7 +61,7 @@ For a consolidated report containing all perspectives, use `subchecks=intent,sta
 
 ## Run without subagents
 
-Create resumable handoffs from [`assets/review-handoff-template.md`](assets/review-handoff-template.md) beneath the registered `<paths.handoffs>/<review-mode-directory>/<review-id>/`. Include permitted inputs, review-job path, next unfinished unit, draft paths, provisional range and resume command. Only the fresh handoff names its own reader-state path.
+Create resumable handoffs from [`assets/review-handoff-template.md`](assets/review-handoff-template.md) beneath the registered `<paths.handoffs>/<review-mode-directory>/<review-id>/`. Include permitted inputs, review-job path, next unfinished unit, draft paths, provisional range and resume command. Use paths only for job and state. Only the fresh handoff names its own reader-state path.
 
 If an independent session is required, give its launch instructions and report the missing unit as a blocker. Resume the caller with the returned drafts; reconcile, publish and ingest each unit before advancing its job and handoff. Continue fresh sessions only through that reviewer's own reader-state. Automatically collect the requested results once available.
 

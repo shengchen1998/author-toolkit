@@ -41,11 +41,11 @@ For each chunk and each applicable volume/phase or book synthesis, in order:
 
 After each verified unit the caller records progress under [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes). Keep unfinished work resumable; a missing independent context is a blocker, never a reason to combine perspectives.
 
-A unit can have full coverage while its report remains partial for the requested whole operation. A synthesis is full only when all its required children and applicable checklist coverage are complete. Otherwise mark it `partial` or `skipped`, identify every missing unit or check, and leave the corresponding review job incomplete. In request mode, `full` means only that every declared request-review unit and applicable synthesis is complete; it does not mean every target-scope path was read.
-
 Report concrete observations at real locations. In human-readable synthesis and tracker notes, cross-file findings cite every real contributing location. Since finding v2 stores one location per finding, use linked findings for additional verified locations and retain the narrowest truthful location in each. Never invent a single file, chapter, line, or quotation to contain a cross-file issue.
 
 ## Collect and finish
+
+A unit can have full coverage while its report remains partial for the requested whole operation. A synthesis is full only when all its required children and applicable checklist coverage are complete. Otherwise mark it `partial` or `skipped`, identify every missing unit or check, and leave the corresponding review job incomplete. In request mode, `full` means only that every declared request-review unit and applicable synthesis is complete; it does not mean every target-scope path was read.
 
 For authorized review work beyond `collect` alone, when the project has `evidence_retention.mode: "bounded"`, run `author-project` `evidence-retention --apply` only after the selected review chain and its references validate. Retain every source report reused by the current coverage index and every incomplete or recovery-linked chain. Never delete batches, backups, execution evidence, or manuscript through this cleanup.
 
