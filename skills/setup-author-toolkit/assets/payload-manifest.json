@@ -172,7 +172,7 @@
     },
     {
       "path": "scripts/lib/coverage-index.mjs",
-      "sha256": "04045dfec26f76370c90ca0afbc1df32533c9fe8f58a339e87c8cd504ea04dcb"
+      "sha256": "c246e9a562d345df2547571350678bbd4803f3ec92006bf40801c1543ae89ddc"
     },
     {
       "path": "scripts/lib/digest.mjs",
@@ -276,7 +276,7 @@
     },
     {
       "path": "scripts/lib/prose-coverage.mjs",
-      "sha256": "f87308a2262c523f17c9a8d667ac9c0c35e488ad3eca02bb41d2a8b8f6c390da"
+      "sha256": "1f711b29bc1304e4ebaa944f74688954386333fc04abbbacd330b89237911f6a"
     },
     {
       "path": "scripts/lib/publish-baseline.mjs",

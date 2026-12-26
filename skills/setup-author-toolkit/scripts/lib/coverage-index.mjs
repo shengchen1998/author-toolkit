@@ -6,6 +6,7 @@ import { validateCoverageIndex } from "./artifacts.mjs";
 import { languageCoverageFromEngineNotes, reportEvidenceValue, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
 import { proseAudits, proseUnitIdentity, validateProseComposition } from "./prose-coverage.mjs";
 import { sha256 } from "./state-files.mjs";
+import { collectManuscriptInventory } from "./manuscript.mjs";
 import { EVIDENCE_REPORT_STAGES } from "./findings.mjs";
 import { REPORT_STAGES, validateCoverageIndexSchema, validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
@@ -170,8 +171,10 @@ function projectReport(projectRoot, manifest, relativePath) {
   return path.dirname(target) === reportsRoot || path.dirname(target).startsWith(`${reportsRoot}${path.sep}`);
 }
 
-function currentInputs(projectRoot, scope) {
+function currentInputs(projectRoot, manifest) {
+  const scope = manifest.current_scope;
   const hashes = new Map(scope.files.map((file) => [file.path, file.sha256]));
+  let manuscriptPaths;
   const actual = new Map();
   return async (report, unit) => {
     const selected = new Map(unit?.paths.map((file) => [file.path, file.sha256]));
@@ -180,7 +183,14 @@ function currentInputs(projectRoot, scope) {
     for (const input of report.inputs) {
       if (inputs.has(input.path)) throw new Error(`duplicate source input: ${input.path}`);
       inputs.set(input.path, input);
-      if (unit && hashes.has(input.path) && !selected.has(input.path) && !dependencies.has(input.path)) continue;
+      if (unit && !selected.has(input.path) && !dependencies.has(input.path)) {
+        if (hashes.has(input.path)) continue;
+        if (unit.scope_id !== scope.scope_id) {
+          manuscriptPaths ??= collectManuscriptInventory(projectRoot, manifest.manuscript_root, manifest.paths)
+            .then(({ files }) => new Set(files.map((file) => file.path)));
+          if ((await manuscriptPaths).has(input.path)) continue;
+        }
+      }
       const file = path.resolve(projectRoot, input.path);
       if (!actual.has(input.path)) {
         await assertRegularFile(projectRoot, file);
@@ -237,14 +247,14 @@ async function readUnits(projectRoot, manifest, index, operation, verify) {
       const report = source.envelope;
       errors.push(...validateCoverageUnitDependencies(unit, report, location).errors);
       if (operation === "prose") {
-        record.identity = proseUnitIdentity(unit, report, location, manifest.current_scope.files);
+        record.identity = proseUnitIdentity(unit, report, location, manifest);
         errors.push(...record.identity.errors);
       }
       record.audit = record.identity?.audits[0] ?? report.audit;
       if (verify && !errors.length) {
-        if (reportEvidenceValue(report.engine.notes, "scope_id") !== unit.scope_id ||
+        if (!record.identity?.audits.length && (reportEvidenceValue(report.engine.notes, "scope_id") !== unit.scope_id ||
             reportEvidenceValue(report.engine.notes, "operation_coverage") !== "full" ||
-            report.engine.degraded || languageCoverageFromEngineNotes(report.engine.notes) !== "full") {
+            report.engine.degraded || languageCoverageFromEngineNotes(report.engine.notes) !== "full")) {
           throw new Error("reuse requires matching source scope, full operation and language coverage and a non-degraded run");
         }
         await verify(report, unit);
@@ -288,7 +298,7 @@ async function validateComposition(projectRoot, manifest, entry, records, verify
     }
   }
   if (entry.operation === "prose") {
-    errors.push(...validateProseComposition(records, synthesis, scope.scope_id, scope.files, "/synthesis_report", request));
+    errors.push(...validateProseComposition(records, synthesis, manifest, "/synthesis_report", request));
   }
   return errors;
 }
@@ -326,7 +336,7 @@ export async function inspectCoverage({ projectRoot, manifest, operation, audits
   const selected = audits.length ? audits : operation === "prose" ? [...proseAudits.keys()] : [];
   const index = await readIndex(projectRoot, manifest);
   const entry = index?.entries.find((entry) => entry.operation === operation);
-  const verify = currentInputs(projectRoot, scope);
+  const verify = currentInputs(projectRoot, manifest);
   const { usable, invalid } = await reusableUnits(projectRoot, manifest, index, operation, verify);
   const missing = [];
   for (const audit of selected) {
@@ -395,7 +405,7 @@ async function checkManifest(manifestPath, manifest) {
 
 async function registerEntry({ projectRoot, manifest, previous, entry, updatedAt, accumulate, onWritten }) {
   const scopeId = manifest.current_scope.scope_id;
-  const verify = accumulate ? currentInputs(projectRoot, manifest.current_scope) : undefined;
+  const verify = accumulate ? currentInputs(projectRoot, manifest) : undefined;
   let excluded;
   if (accumulate) {
     if (accumulate !== entry.operation) throw new Error("--accumulate must match the source operation");
@@ -672,7 +682,7 @@ async function buildScaffoldedCoverageUnit({
   }
 
   if (operation === "prose") {
-    const { errors } = proseUnitIdentity(unit, envelope, sourceReportPath, manifest.current_scope.files);
+    const { errors } = proseUnitIdentity(unit, envelope, sourceReportPath, manifest);
     if (errors.length) throw new Error(formatErrors(errors));
   }
   return { unit, unitTarget };

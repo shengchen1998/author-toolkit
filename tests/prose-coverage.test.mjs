@@ -294,19 +294,107 @@ test("conflicting operation or language coverage blocks both orders on sources a
   const entry = (await read(indexPath)).entries.find((item) => item.operation === "prose");
   await write(".author-toolkit/entry.json", entry);
   const originals = await Promise.all([source, synthesis].map((name) => readFile(file(name), "utf8")));
-  for (const full of ["operation_coverage=full", "coverage=full (zh-Hans)"]) {
-    const partial = full.replace("full", "partial");
-    for (const values of [[full, partial], [partial, full]]) {
+  const scope = `scope_id=${evidenceScopeId}`;
+  for (const [full, conflict, reason] of [
+    ["operation_coverage=full", "operation_coverage=partial", /full operation and language coverage/],
+    ["coverage=full (zh-Hans)", "coverage=partial (zh-Hans)", /full operation and language coverage/],
+    ["coverage=full (zh-Hans)", "partial language coverage (zh-Hans)", /full operation and language coverage/],
+    [scope, "scope_id=other", /scope_id/],
+  ]) {
+    const variants = [[full, conflict], [conflict, full]];
+    if (conflict === "partial language coverage (zh-Hans)") variants.push([conflict]);
+    for (const values of variants) {
       for (const [i, name] of [source, synthesis].entries()) {
         await writeFile(file(name), originals[i].replace(full, values.join("; ")));
       }
       const error = coverage(["--entry", ".author-toolkit/entry.json"], 1, true);
-      assert.match(error, /unit local: standard prose coverage.*synthesis summary: standard prose coverage/);
+      assert.match(error, reason);
       const state = coverage(inspect, 0, true);
-      assert.match(state.invalid[0].reason, /full operation and language coverage/);
-      assert.match(state.synthesis_errors[0], /full operation and language coverage/);
+      assert.match(state.invalid[0].reason, reason);
+      assert.match(state.synthesis_errors[0], reason);
       const diagnosis = check(1, true).evidence.checks.find((item) => item.path === `${indexPath}#prose`);
-      assert.equal(diagnosis.errors.filter((item) => /full operation and language coverage/.test(item.message)).length, 2);
+      assert.equal(diagnosis.errors.filter((item) => reason.test(item.message)).length, 2);
     }
   }
+});
+
+test("standard declarations isolate language coverage from adjacent fields", () => {
+  const unit = { coverage: "full", kind: "local", paths: [], dependencies: [], scope_id: "s", subchecks: checks(first) };
+  const report = { stage: "prose", audit: first, skill: { name: "prose-mechanics" }, language: "zh-CN", inputs: [] };
+  const errors = (declaration, language = "zh-Hans") => proseUnitIdentity(unit, {
+    ...report, engine: { notes: `scope_id=s; ${declaration}; subchecks=${unit.subchecks.join(",")}` },
+  }, "unit", { language }).errors;
+  for (const summary of ["Language coverage: full (zh-CN).", "coverage=full", "coverage=full (zh-Hans)"]) {
+    assert.deepEqual(errors(`operation_coverage=full; ${summary}`), []);
+    assert.deepEqual(errors(`${summary}; operation_coverage=full`, "und"), []);
+    assert.match(errors(`${summary}; operation_coverage=full`, "en-US")[0].message, /conflicting prose language/);
+  }
+  for (const summary of ["partial language coverage (zh-Hans)", "skipped language coverage", "coverage=full (en)",
+    "coverage=full; coverage=full", "coverage=full; scope_id=other", "coverage=full scope_id=other"]) {
+    assert.ok(errors(`operation_coverage=full; ${summary}`).length);
+    assert.ok(errors(`${summary}; operation_coverage=full`).length);
+  }
+});
+
+test("a standard English source and synthesis require an English or mixed project", async (t) => {
+  const { manifest, manifestFile, paths, report, file, coverage, check, write } = await fixture(t);
+  const audit = "dialogue-tags";
+  const source = await report("tags", audit, checks(audit), { inputs: [paths[0]] });
+  const original = await readFile(file(source), "utf8");
+  await writeFile(file(source), original.replaceAll("zh-Hans", "en-US").replace(checks(audit).join(","), audit));
+  const create = ["--scaffold-unit", "--unit-id", "tags", "--unit-out", "reports/coverage/tags.json",
+    "--source-report", source, "--subcheck", audit];
+  const query = ["--inspect", "prose", "--audit", audit, "--path", paths[0]];
+  for (const mode of [["--register"], ["--accumulate", "prose"]]) {
+    assert.match(coverage([...create, ...mode], 1, true), /conflicting prose language/);
+  }
+  await write(manifestFile, { ...manifest, language: "und" });
+  coverage([...create, "--register"], 0, true);
+  for (const language of ["und", "en-GB"]) {
+    await write(manifestFile, { ...manifest, language });
+    const state = coverage(query, 0, true);
+    assert.equal(state.usable.length, 1);
+    assert.deepEqual(state.synthesis_errors, []);
+  }
+  await write(manifestFile, manifest);
+  const state = coverage(query, 0, true);
+  assert.equal(state.usable.length, 0);
+  assert.match(state.invalid[0].reason, /conflicting prose language/);
+  assert.match(state.synthesis_errors[0], /conflicting prose language/);
+  const diagnosis = check(1, true).evidence.checks.find((item) => item.path === `${indexPath}#prose`);
+  assert.equal(diagnosis.errors.filter((item) => /conflicting prose language/.test(item.message)).length, 2);
+});
+
+test("split coverage survives narrowing and accumulation without skipping explicit or unknown dependencies", async (t) => {
+  const { manifest, manifestFile, paths, report, file, coverage, add, write, read } = await fixture(t);
+  const [a, b] = paths;
+  const source = await report("split-old", "prose", checks(first), { inputs: [a, b] });
+  add("a", source, first, ["--path", a]);
+  const stable = add("b", source, first, ["--path", b]);
+  const unit = await read(stable.path);
+  const query = ["--inspect", "prose", "--audit", first, "--path", b];
+  await writeFile(file(a), "changed chapter\n");
+  manifest.current_scope.files[0].sha256 = sha256("changed chapter\n");
+  await write(manifestFile, manifest);
+  assert.equal(coverage(query).usable[0].unit_id, "b");
+  const summary = await report("narrow-summary", "prose", checks(first), { inputs: [b], requested: [first] });
+  await writeFile(file(summary), (await readFile(file(summary), "utf8")).replace(evidenceScopeId, "narrow"));
+  manifest.current_scope.scope_id = "narrow";
+  manifest.current_scope.files = [manifest.current_scope.files[1]];
+  await write(manifestFile, manifest);
+  assert.equal(coverage(query, 0, true).usable[0].unit_id, "b");
+  const registered = coverage(finish(summary), 0, true);
+  assert.deepEqual(registered.excluded.map((item) => item.unit_id), ["a"]);
+  assert.equal(registered.unit_count, 1);
+  const again = coverage(query, 0, true);
+  assert.equal(again.usable[0].unit_id, "b");
+  assert.equal(again.first_needed, null);
+  assert.deepEqual(again.synthesis_errors, []);
+  const oldA = (await read("reports/coverage/a.json")).paths[0];
+  await write(stable.path, { ...unit, dependencies: [oldA] });
+  assert.match(coverage(query).invalid[0].reason, /stale or unverifiable dependency/);
+  await write(stable.path, unit);
+  await writeFile(file("context.md"), "untracked dependency");
+  await writeFile(file(source), (await readFile(file(source), "utf8")).replace(a, "context.md"));
+  assert.match(coverage(query).invalid[0].reason, /stale or unverifiable dependency: context.md/);
 });

@@ -1,5 +1,3 @@
-import { languageCoverageFromEngineNotes, reportEvidenceValue } from "./markdown.mjs";
-
 export const proseAudits = new Map([
   ["active-passive", ["zh-passive-constructions", "zh-agency", "zh-context"]],
   ["parallel-structure", ["zh-parallel-syntax", "zh-semantic-roles"]],
@@ -43,26 +41,47 @@ function error(instancePath, message) {
   return { instancePath, keyword: "prose-coverage", message, params: {} };
 }
 
-function noteList(notes, key) {
-  const fields = [...notes.matchAll(new RegExp(`(?:^|[;\\s])${key}=([^;\\n]*)`, "g"))];
-  if (fields.length === 0) return null;
-  if (fields.length > 1) return [];
-  return fields[0][1].split(",").map((value) => value.trim());
+function declarations(notes) {
+  const fields = new Map();
+  let ambiguous = false;
+  for (const part of notes.split(/[;\r\n]/)) {
+    const field = part.trim();
+    const assignment = field.match(/^(scope_id|operation_coverage|requested_audits|subchecks)=(.*)$/);
+    const summary = field.match(/^(?:language\s+)?coverage\s*(?:[:=]|\bis\b)\s*(full|partial|skipped)(?:\s*\(([a-z]{2,3}(?:-[a-z0-9]{2,8})*)\))?\.?$/i);
+    if (!assignment && !summary) {
+      if (/\b(?:scope_id|operation_coverage|requested_audits|subchecks|coverage)\b/i.test(field)) ambiguous = true;
+      continue;
+    }
+    const key = assignment ? assignment[1] : "coverage";
+    if (fields.has(key)) ambiguous = true;
+    fields.set(key, assignment ? assignment[2].trim() : summary[1].toLowerCase());
+    if (summary?.[2]) fields.set("language", summary[2].trim());
+  }
+  const list = (key) => fields.get(key)?.split(",").map((value) => value.trim());
+  return {
+    checks: list("subchecks") ?? [], requested: list("requested_audits") ?? null,
+    scope: fields.get("scope_id"), language: fields.get("language"),
+    full: !ambiguous && fields.get("operation_coverage") === "full" && fields.get("coverage") === "full",
+  };
 }
 
-function identity(report, scopeId, location, unit) {
+function ruleFamily(language) {
+  return language?.match(/^(en|zh)(?:-|$)/i)?.[1].toLowerCase();
+}
+
+function identity(report, scopeId, projectLanguage, location, unit) {
   const errors = [];
   const label = unit ? `unit ${unit.unit_id}` : `synthesis ${report.report_id}`;
   const fail = (message) => errors.push(error(location, `${label}: ${message}`));
-  const notes = report.engine.notes;
-  const chinese = /^zh(?:-|$)/i.test(report.language);
-  const requested = noteList(notes, "requested_audits");
-  const checks = noteList(notes, "subchecks") ?? [];
+  const { checks, requested, scope, language, full } = declarations(report.engine.notes);
+  const projectFamily = ruleFamily(projectLanguage);
+  const reportFamily = ruleFamily(report.language);
+  const chinese = reportFamily === "zh";
   const named = proseAudits.has(report.audit);
   const matches = [...proseAudits.keys()].filter((audit) =>
     chinese ? proseAudits.get(audit).every((check) => checks.includes(check)) : checks.includes(audit));
   const standard = named || requested !== null || matches.length > 0 ||
-    (chinese && report.skill.name === "prose-mechanics" && report.audit === "prose") ||
+    ((chinese || projectFamily === "zh") && report.skill.name === "prose-mechanics" && report.audit === "prose") ||
     unit?.subchecks.some((name) => proseAudits.has(name) ||
       (chinese && [...proseAudits.values()].some((names) => names.includes(name))));
   if (!standard) return { audits: [], errors };
@@ -82,9 +101,11 @@ function identity(report, scopeId, location, unit) {
   }
   if (!named && report.audit !== "prose") fail(`conflicting standard prose audit: ${report.audit}`);
   if (report.skill.name !== "prose-mechanics") fail(`standard prose requires prose-mechanics, found ${report.skill.name}`);
-  if (report.stage !== "prose" || reportEvidenceValue(notes, "scope_id") !== scopeId ||
-      reportEvidenceValue(notes, "operation_coverage") !== "full" || languageCoverageFromEngineNotes(notes) !== "full" ||
-      /\b(?:operation_)?coverage\s*(?:[:=]|is)\s*(?:partial|skipped)\b/i.test(notes) || report.engine.degraded) {
+  const coverageFamily = ruleFamily(language);
+  if ((projectFamily && reportFamily !== projectFamily) || (coverageFamily && coverageFamily !== reportFamily)) {
+    fail(`conflicting prose language: project=${projectLanguage}, report=${report.language}, coverage=${language ?? "unspecified"}`);
+  }
+  if (report.stage !== "prose" || scope !== scopeId || !full || report.engine.degraded) {
     fail(`standard prose coverage requires the matching scope_id=${scopeId}, full operation and language coverage and a non-degraded run`);
   }
   if (new Set(report.inputs.map((input) => input.path)).size !== report.inputs.length) {
@@ -93,8 +114,9 @@ function identity(report, scopeId, location, unit) {
   return { audits, errors, chinese, explicit: requested !== null };
 }
 
-export function proseUnitIdentity(unit, report, location, scopeFiles) {
-  const result = identity(report, unit.scope_id, location, unit);
+export function proseUnitIdentity(unit, report, location, manifest = {}) {
+  const scopeFiles = manifest.current_scope?.files;
+  const result = identity(report, unit.scope_id, manifest.language, location, unit);
   if (result.audits.length) {
     const paths = new Set();
     const dependencies = new Set(unit.dependencies.map((file) => file.path));
@@ -115,7 +137,8 @@ export function proseUnitIdentity(unit, report, location, scopeFiles) {
   return result;
 }
 
-export function validateProseComposition(records, synthesis, scopeId, files, location, request) {
+export function validateProseComposition(records, synthesis, manifest, location, request) {
+  const { scope_id: scopeId, files } = manifest.current_scope;
   const errors = [];
   const pairs = new Map();
   for (const { unit, identity } of records) {
@@ -127,7 +150,7 @@ export function validateProseComposition(records, synthesis, scopeId, files, loc
     }
   }
   if (!synthesis) return errors;
-  const selected = identity(synthesis, scopeId, location);
+  const selected = identity(synthesis, scopeId, manifest.language, location);
   if (selected.errors.length) return selected.errors;
   if (!selected.audits.length) {
     if (pairs.size || request) errors.push(error(location, "full prose synthesis must identify the requested audits"));
