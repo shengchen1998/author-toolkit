@@ -435,6 +435,10 @@ the agent chooses the files and batch order and adopts the plan automatically.
 It shows the first ready candidate in the same turn, even when resuming an old
 plan approval prompt. If you asked only for a plan, it delivers the plan and stops.
 
+Before adopting a template plan or sharing it for intent and consistency review,
+the agent checks each batch against recorded approvals, backups and execution
+receipts. It checks older or custom plans individually. Plans grant no write permission.
+
 Planning leaves undecided findings open. Rejecting one wording leaves the
 underlying issue open unless you decide otherwise.
 

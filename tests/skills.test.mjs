@@ -1944,6 +1944,10 @@ test("revision plans separate decisions from exact write approvals", async () =>
   assert.doesNotMatch(template, /Plan approval ID|Author approval ID|Plan changes after approval/);
   assert.match(template, /`proposed`.*directly to `in_progress` for candidate review.*`approved` for exact `edit` approval/);
   assert.match(template, /## Story Bible batches/);
+  assert.match(template, /#revision-plan-transition/);
+  assert.match(state, /revision-plan\.mjs patch .*--section 'Finding actions' --id STRUCT-001 --set/);
+  assert.match(state, /Before adoption, reuse or handoff for intent and consistency review.*revision-plan\.mjs verify.*historical or custom formats/);
+  assert.match(state, /split boundaries and whether each intended change still describes the actual target/);
   assert.match(template, /automatic `draft-baseline` refreshes as dependencies outside these write batches/);
   assert.match(state, /Automatic `draft-baseline` updates create no approval rows/);
   assert.match(state, /Every report, coverage unit, synthesis, plan and review depending on the previous version/);

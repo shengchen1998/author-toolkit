@@ -224,7 +224,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "be2ba0002a246438d75f4ac6549af8d42c098e6dadff3d30d2471203fc882b52"
+      "sha256": "1572c1aeb008c250b32e318d280f74622e1c0fb772781b3107aa90b4bbf93ed0"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -297,6 +297,10 @@
     {
       "path": "scripts/lib/review.mjs",
       "sha256": "fd9734772def977d84e01c6836c296eda7017986184ac3faf5d53f2ce90b22b2"
+    },
+    {
+      "path": "scripts/lib/revision-plan.mjs",
+      "sha256": "2e5f6769336729cba769a7447eb94ea4fc67ad9720289f0607dcda0dbd7293f8"
     },
     {
       "path": "scripts/lib/schemas.mjs",
@@ -409,6 +413,10 @@
     {
       "path": "scripts/review-brief.mjs",
       "sha256": "730b7a979d622fc0efd684939b20238fd1344644fb76f0026ae3cf096fd920dd"
+    },
+    {
+      "path": "scripts/revision-plan.mjs",
+      "sha256": "e48625b01735706401b7011c83eadc6e88e0709f96e4e29864c20642b6216794"
     },
     {
       "path": "scripts/scaffold-project.mjs",

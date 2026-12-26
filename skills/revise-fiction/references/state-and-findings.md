@@ -178,7 +178,7 @@ On entry, resume, every transition and after each decision:
 
 Before planning, reuse or skips, match tracker IDs to current reports or reusable coverage. For affected `stale` IDs apply [Revalidating stale findings](#revalidating-stale-findings). In every revision strategy, automatically include all relevant current in-scope `open` findings (including `structure`, `diagnostics` and `characters`), accepted work and confirmed requests in `revision-plan`. Any such open finding, missing required evidence or outstanding edit precludes a no-edit skip.
 
-Automatically adopt the verified revision plan, including batch order and file selection within the confirmed scope and authorized work. Record it under `Work performed` without requesting plan or file approval or creating a `plan` approval row. Adoption neither accepts findings nor authorizes edits. Planning leaves `open` findings unchanged without `decide`. For new or resumed `revision-plan` work, apply [Revision plan transition](#revision-plan-transition).
+For new or resumed `revision-plan` work, apply [Revision plan transition](#revision-plan-transition) before adoption, reuse or sending a plan for intent and consistency review. Automatically adopt the verified revision plan, including batch order and file selection within the confirmed scope and authorized work. Record it under `Work performed` without requesting plan or file approval or creating a `plan` approval row. Adoption neither accepts findings nor authorizes edits. Planning leaves `open` findings unchanged without `decide`.
 
 Apply the table only to explicit author decisions; an accepted fix stays `open` until applied and verified. Open findings block current-draft revision convergence.
 
@@ -204,6 +204,9 @@ After feedback repeat the context-fit check and re-present. Rejecting wording al
 
 ## Revision plan transition
 
+- For [template plans](../assets/revision-plan-template.md), change cells with `node <setup-skill-root>/scripts/revision-plan.mjs patch --project-root <project-root> --plan <relative-path> --section 'Finding actions' --id STRUCT-001 --set 'Author decision=…'`. Use the exact section, first-column ID and column names, including for `Chapter batches` and `Story Bible batches`. Save stdout as a new draft version. Record only actual decisions and write IDs.
+- Before adoption, reuse or handoff for intent and consistency review, run `node <setup-skill-root>/scripts/revision-plan.mjs verify --project-root <project-root> --plan <relative-path>` on the final template version. Reconcile errors against the tracker, backups and execution receipts and recheck before relying on the plan. For historical or custom formats, review the same relationships individually.
+- For every format, check input versions, dependencies, finding mappings, split boundaries and whether each intended change still describes the actual target. Match decisions to session items and approvals. Only the [Revision write gate](#revision-write-gate) governs manuscript writes.
 - On resume, treat a legacy `revision-plan` wait for plan, batch or file approval as history. Honor explicit limits, pauses and decisions. Recheck scope, input versions, dependencies and finding mappings; reuse a current plan or rebuild affected batches automatically. Resume at the first unfinished authorized item. Preserve historical approvals.
 - For plan-only work, deliver the plan and end. For revision, link the plan with `set-pending --operation chapter-revision --status in_progress --session-note-stdin --digest` and present the first ready [concrete edit proposal](#concrete-edit-proposals) in the same turn. Ask about a creative conflict or scope change only when it blocks the next item. Keep independent items moving.
 
