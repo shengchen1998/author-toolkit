@@ -5,11 +5,22 @@ import { cleanTrackerCell, splitTrackerRow } from "./tracker.mjs";
 const HEADING = "Finding history";
 const COLUMNS = ["Finding ID", "Stage", "Audit", "Technique", "Issue", "Last report", "Retention"];
 
-function cell(value) {
-  const text = String(value).replace(/\r?\n/g, " ").trim();
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((match) => match[0].length));
-  const delimiter = "`".repeat(longest + 1);
-  return `${delimiter}${text}${delimiter}`;
+export function codeSpan(value) {
+  const longestRun = Math.max(0, ...[...value.matchAll(/`+/g)].map((match) => match[0].length));
+  const delimiter = "`".repeat(longestRun + 1);
+  const padding = value.startsWith("`") || value.endsWith("`") || value.endsWith("\\") ? " " : "";
+  return `${delimiter}${padding}${value}${padding}${delimiter}`;
+}
+
+function historyRow(entry) {
+  const fields = [entry.id, entry.stage, entry.audit, entry.technique, entry.issue, entry.report, entry.retention];
+  const line = `| ${fields.map(codeSpan).join(" | ")} |`;
+  const cells = splitTrackerRow(line);
+  if (/[\r\n]/.test(line) || cells?.length !== fields.length ||
+      fields.some((value, index) => !value || cleanTrackerCell(cells[index]) !== value)) {
+    throw new Error(`finding history cannot round-trip through the tracker: ${entry.id}`);
+  }
+  return line;
 }
 
 function rows(markdown, errors = []) {
@@ -131,8 +142,7 @@ export function syncTrackerFindingHistory(markdown, reports, retiredPaths = []) 
   const table = [
     `| ${COLUMNS.join(" | ")} |`,
     "|---|---|---|---|---|---|---|",
-    ...[...entries.values()].sort((left, right) => left.id.localeCompare(right.id)).map((entry) =>
-      `| ${[entry.id, entry.stage, entry.audit, entry.technique, entry.issue, entry.report, entry.retention].map(cell).join(" | ")} |`),
+    ...[...entries.values()].sort((left, right) => left.id.localeCompare(right.id)).map(historyRow),
   ];
   const newline = markdown.includes("\r\n") ? "\r\n" : "\n";
   const lines = markdown.split(/\r?\n/);

@@ -9,7 +9,7 @@ import {
 } from "./markdown.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { splitTrackerRow, trackerFindingRows, trackerReportPath } from "./tracker.mjs";
-import { syncTrackerFindingHistory, trackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
+import { codeSpan, syncTrackerFindingHistory, trackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
 
 export const EVIDENCE_REPORT_STAGES = new Set(["draft-baseline", "diagnostics", "current-scope-review", "final-review"]);
 
@@ -125,13 +125,6 @@ export function reuseFindingIdentities(envelope, ids, tracker, history, { bounde
   const validation = validateFindingBatch([{ path: null, envelope: resolved }], tracker, history, { bounded });
   if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
   return resolved;
-}
-
-function codeSpan(value) {
-  const longestRun = Math.max(0, ...[...value.matchAll(/`+/g)].map((match) => match[0].length));
-  const delimiter = "`".repeat(longestRun + 1);
-  const padding = value.startsWith("`") || value.endsWith("`") ? " " : "";
-  return `${delimiter}${padding}${value}${padding}${delimiter}`;
 }
 
 function cell(value, code = false) {

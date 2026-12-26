@@ -9,7 +9,9 @@ import {
   extractReportEnvelope,
   readIntakeInventory,
   syncTrackerFindingHistory,
+  trackerFindingHistory,
   validateEvidenceReport,
+  validateTrackerFindingHistory,
   validateMarkdownReport,
 } from "../scripts/lib/index.mjs";
 import { scaffoldReport, writeScaffoldedReport } from "../scripts/lib/report-scaffold.mjs";
@@ -1815,6 +1817,60 @@ test("reuse requires explicit IDs, unambiguous matching history and valid curren
   await reject(v.source, /current-scope review requires review_mode/);
   await rm(retained);
   await reject(v.source, /missing finding history/);
+});
+
+test("bounded history round-trips code spans and trailing backslashes across ingestion, sync and retired reuse", async (t) => {
+  const v = await reuseFixture(t);
+  v.manifest.evidence_retention = { mode: "bounded" };
+  await writeFile(path.join(v.project, ".author-toolkit/project.json"), JSON.stringify(v.manifest));
+  const identities = [
+    { technique: "`name`", issue: "`Alex` is a new name." },
+    { technique: "prefix | ``name``", issue: "`Alex`" },
+    { technique: "prefix\\", issue: "Trailing backslash\\" },
+  ];
+  const findings = identities.map((identity, index) => ({
+    ...v.repeats[0], id: `INTENT-01${index}`, ...identity,
+  }));
+  const envelope = { ...v.source, findings };
+  delete envelope.report_id;
+  const args = [...argumentsFor(v, v.output), "--record-findings"];
+  const badInput = JSON.stringify({ ...envelope, findings: [{ ...findings[0], audit: "unsafe " }] });
+  await writeFile(v.envelopePath, badInput);
+  const failure = run([...args, "--cleanup-inputs"]);
+  assert.equal(failure.status, 1, failure.stdout);
+  assert.match(failure.stderr, /finding history cannot round-trip/);
+  assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+  assert.equal(await readFile(v.envelopePath, "utf8"), badInput);
+  assert.equal(await readFile(v.bodyPath, "utf8"), v.body);
+  await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  const first = run(args);
+  assert.equal(first.status, 0, first.stderr);
+  const expected = findings.map(({ id, audit, technique, issue }) => ({
+    id, stage: envelope.stage, audit, technique, issue, report: v.output, retention: "current",
+  }));
+  const tracker = await readFile(v.tracker, "utf8");
+  assert.equal(validateTrackerFindingHistory(tracker, [{ envelope }]).valid, true);
+  assert.deepEqual(trackerFindingHistory(tracker), expected);
+  assert.equal(syncTrackerFindingHistory(tracker, []), tracker);
+
+  const retired = findings.map((finding, index) => ({ ...finding, id: `INTENT-02${index}` }));
+  const pathRetired = "reports/retired.md";
+  const history = syncTrackerFindingHistory(tracker, [
+    { path: pathRetired, envelope: { ...envelope, findings: retired } },
+  ], [pathRetired]);
+  await writeFile(v.tracker, history);
+  envelope.findings = retired.map(({ id }) => ({ ...v.repeats[0], id }));
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  const output = "reports/current-scope-review/reused.md";
+  const rerun = run([...argumentsFor(v, output), "--record-findings", ...retired.flatMap(({ id }) => ["--reuse-finding-id", id])]);
+  assert.equal(rerun.status, 0, rerun.stderr);
+  const report = extractReportEnvelope(await readFile(path.join(v.project, output), "utf8"));
+  assert.deepEqual(report.findings, retired);
+  assert.deepEqual(trackerFindingHistory(await readFile(v.tracker, "utf8")), [
+    ...expected, ...expected.map((item, index) => ({ ...item, id: retired[index].id, report: output })),
+  ]);
 });
 
 test("bounded reuse checks tracker identities and supports retired history", async (t) => {

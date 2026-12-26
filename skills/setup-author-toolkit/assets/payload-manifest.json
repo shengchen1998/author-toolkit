@@ -216,7 +216,7 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "df7288244f82156a8b81cd14a00cb8a24b00d1bfffb3ff91a88c74a953c75507"
+      "sha256": "a68363cd068dfb0e78540f72169516fff9678cdcb503e098335b61d1d2d7c994"
     },
     {
       "path": "scripts/lib/index.mjs",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/lib/tracker-history.mjs",
-      "sha256": "46b36b23a5f02a2efedc561219aaf116cbeccd06091e1848a0f6218e6e428039"
+      "sha256": "3c47d27b14afce1f190e03ac95d916a2520991bcbacfd8c285d442f4f648645f"
     },
     {
       "path": "scripts/lib/tracker.mjs",
