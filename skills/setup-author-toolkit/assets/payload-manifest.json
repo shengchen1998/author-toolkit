@@ -112,7 +112,7 @@
     },
     {
       "path": "scripts/coverage-index.mjs",
-      "sha256": "986c41f83343f2424c49664cffc6f4a807cb0096ea301118703a81464c2a9267"
+      "sha256": "78adb129b07b36f6f4797886bcc3d9b63f4d26a13e012b141c0b823716ec6005"
     },
     {
       "path": "scripts/doctor.mjs",
@@ -172,7 +172,7 @@
     },
     {
       "path": "scripts/lib/coverage-index.mjs",
-      "sha256": "5ba3cd979b8cc831a643a63dbb4291b1211a6ff89523a98a304dd749c925d265"
+      "sha256": "c246e9a562d345df2547571350678bbd4803f3ec92006bf40801c1543ae89ddc"
     },
     {
       "path": "scripts/lib/digest.mjs",
@@ -188,7 +188,7 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "84e66f647ef311ec059a8042b29806a8c7d43409ee4445c68deaa198b37dfbbb"
+      "sha256": "7f85743a781d68b81ed1939d7d166d353cd543b25186123a36c62a144afdc160"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
@@ -224,7 +224,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "fe5babc36e065763b4cf8c8553607839f7d70d0392f4a36c053711ea02862274"
+      "sha256": "be2ba0002a246438d75f4ac6549af8d42c098e6dadff3d30d2471203fc882b52"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -275,6 +275,10 @@
       "sha256": "a661adb4457c94fe9c8e82a8e0282cf18271d52bc344024d5828ccc40291a99b"
     },
     {
+      "path": "scripts/lib/prose-coverage.mjs",
+      "sha256": "de50978f4546c03903d76d1dc8bec4aea7b14352ce5551f0bacd4226957067b1"
+    },
+    {
       "path": "scripts/lib/publish-baseline.mjs",
       "sha256": "7c1aeeb797fe3cf4d1443d5374e9e7f26faa12c8837d35681b31ae428fb470f1"
     },
@@ -284,7 +288,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "2aaec08972e951a99571f5b10c4c98aabbce4a206139cf0aea58cb0fdc5b91f4"
+      "sha256": "6a6b689ee5826ee943ba4a4041a01ae21648bb0c9cf2101f81587421452237bc"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -412,7 +416,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "a9ffc7037fae6c533abe846f8fb32437cbc6f2425be1ba0147b65178452a18ec"
+      "sha256": "cfcee00d2722349e64978317a01c8d207ebcdc3f1a509c4cabdd384b912679e2"
     },
     {
       "path": "scripts/set-pending.mjs",

@@ -45,7 +45,9 @@ Same-second reruns can add -002, -003, ... after Z to automatic filenames and
 IDs. Explicit timestamps fix the derived filename and warn if over 5 minutes
 in the future. Supply --created-at as an RFC 3339 date-time, for example 2026-11-29T18:10:56Z. A stage
 preset supplies schema_version, stage, project language, current-scope SHA-256
-inputs, and scope_id in engine.notes. Repeat --input to select scope files;
+inputs, and scope_id in engine.notes. In an und project only, --preset prose
+also accepts an explicit en or zh family tag in envelope.language for selected
+sources. Keep und for a mixed synthesis. Repeat --input to select scope files;
 otherwise all are selected. Repeat --dependency (with or without --preset) to
 hash non-scope regular files inside the project root and append them as SHA-256
 inputs; duplicate input paths are rejected. envelope.inputs supplies additional

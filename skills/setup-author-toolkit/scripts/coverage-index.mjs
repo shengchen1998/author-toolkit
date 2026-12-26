@@ -5,13 +5,13 @@ import path from "node:path";
 
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
+  inspectCoverage,
   projectRootFromManifest,
   scaffoldCoverageUnit,
   updateCoverageIndex,
   validateManifest,
 } from "./lib/index.mjs";
-
-const SYNTHESIS_COVERAGES = new Set(["full", "partial", "skipped"]);
+import { proseAudits } from "./lib/prose-coverage.mjs";
 
 function argumentError(message) {
   const error = new Error(message);
@@ -21,6 +21,9 @@ function argumentError(message) {
 
 function usage() {
   console.log(`Usage:
+  node scripts/coverage-index.mjs --manifest FILE --inspect OPERATION
+    [--audit NAME]... [--path PATH]... [--json]
+
   node scripts/coverage-index.mjs --manifest FILE --entry FILE
     [--updated-at TIMESTAMP] [--cleanup-inputs] [--json]
 
@@ -28,45 +31,37 @@ function usage() {
     --source-report PATH --unit-id ID --unit-out PATH
     --subcheck NAME [--subcheck NAME]...
     [--path PATH]... [--dependency PATH]... [--created-at TIMESTAMP]
-    [--register [--synthesis-report PATH] [--synthesis-coverage full|partial|skipped] [--updated-at TIMESTAMP]]
-    [--json]
+    [--register | --accumulate OPERATION] [--updated-at TIMESTAMP]
+    [--synthesis-report PATH] [--synthesis-coverage full|partial|skipped] [--json]
 
-Mode 1 (--entry):
-Register one complete operation entry in <paths.reports>/coverage-index.json.
-The entry supplies operation, full local coverage unit references, synthesis_report, and
-synthesis_coverage. Existing entries for other operations are preserved. Every
-referenced unit and report, the complete index, and the confirmed current scope
-are validated before a verified atomic replacement under the shared write lock.
---cleanup-inputs removes --entry only after a successful registration, and only
-when it is a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/.
+  node scripts/coverage-index.mjs --manifest FILE --accumulate OPERATION
+    --synthesis-report PATH --synthesis-coverage full|partial|skipped [--updated-at TIMESTAMP] [--json]
 
-Mode 2 (--scaffold-unit):
-Derive and validate one full local coverage unit JSON from a validated source
-report under <paths.reports>, writing it atomically to --unit-out. Paths and
-dependencies are derived from sha256 entries in the source report envelope
-(all current-scope sha256 inputs by default, or an explicit subset via --path;
-all non-scope sha256 inputs by default, or an explicit subset via --dependency).
-With --register, also compose and atomically register the single-unit operation
-entry in <paths.reports>/coverage-index.json under the shared write lock
-(rolling back the unit file if registration fails).
+--inspect reads one operation by key. Select requested audits in order and
+current-scope paths (default all). For prose the default audits are:
+${[...proseAudits.keys()].join(", ")}
 
-This records declared evidence; it does not infer semantic coverage or currency.
+--entry replaces one operation in <paths.reports>/coverage-index.json.
+--cleanup-inputs removes --entry only after success, for regular non-symlink
+files inside <project-root>/.author-toolkit/.tmp/.
+
+--scaffold-unit derives a full local coverage unit from source report sha256
+inputs (all scope paths and non-scope dependencies unless subsets selected).
+--register replaces the operation with this unit, defaulting synthesis to the
+source report and full. --accumulate instead retains reusable units under the
+shared lock and clears prior synthesis unless both synthesis flags are supplied.
+Use a fresh unit output path. Failed registration rolls back the unit file.
+Other operations are preserved. Coverage is declared by the caller.
 Argument errors exit 2; validation and filesystem failures exit 1.`);
 }
 
 function options(args) {
-  const result = {
-    json: false,
-    cleanupInputs: false,
-    scaffoldUnit: false,
-    register: false,
-    subchecks: [],
-    inputPaths: [],
-    dependencyPaths: [],
-  };
+  const result = { subchecks: [], inputPaths: [], dependencyPaths: [], audits: [] };
   const scalarNames = {
-    "--manifest": "manifest",
+    "--manifest": "manifestPath",
     "--entry": "entryFile",
+    "--inspect": "operation",
+    "--accumulate": "accumulate",
     "--updated-at": "updatedAt",
     "--source-report": "sourceReportPath",
     "--unit-id": "unitId",
@@ -76,6 +71,7 @@ function options(args) {
     "--synthesis-coverage": "synthesisCoverage",
   };
   const arrayNames = {
+    "--audit": "audits",
     "--subcheck": "subchecks",
     "--path": "inputPaths",
     "--dependency": "dependencyPaths",
@@ -86,65 +82,46 @@ function options(args) {
     else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (argument === "--scaffold-unit") result.scaffoldUnit = true;
     else if (argument === "--register") result.register = true;
-    else if (scalarNames[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
+    else if (Object.hasOwn(scalarNames, argument) && args[index + 1]?.trim() && !args[index + 1].startsWith("-")) {
+      if (result[scalarNames[argument]]) throw argumentError(`duplicate argument: ${argument}`);
       result[scalarNames[argument]] = args[++index];
-    } else if (arrayNames[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
+    } else if (Object.hasOwn(arrayNames, argument) && args[index + 1] && !args[index + 1].startsWith("-")) {
       result[arrayNames[argument]].push(args[++index]);
     } else {
       throw argumentError(`unknown or incomplete argument: ${argument}`);
     }
   }
-
-  if (!result.manifest) throw argumentError("--manifest is required");
-  if (result.scaffoldUnit && result.entryFile) {
-    throw argumentError("--scaffold-unit and --entry are mutually exclusive");
-  }
-  if (result.scaffoldUnit && result.cleanupInputs) {
-    throw argumentError("--cleanup-inputs is mutually exclusive with --scaffold-unit");
-  }
-
-  const hasScaffoldOnlyOption = Boolean(
-    result.sourceReportPath ||
-    result.unitId ||
-    result.unitOutPath ||
-    result.subchecks.length > 0 ||
-    result.inputPaths.length > 0 ||
-    result.dependencyPaths.length > 0 ||
-    result.createdAt ||
-    result.register ||
-    result.synthesisReport ||
-    result.synthesisCoverage,
-  );
-
-  if (!result.scaffoldUnit) {
-    if (hasScaffoldOnlyOption) {
-      throw argumentError(
-        "--source-report, --unit-id, --unit-out, --subcheck, --path, --dependency, --created-at, --register, --synthesis-report, and --synthesis-coverage require --scaffold-unit",
-      );
-    }
-    if (!result.entryFile) throw argumentError("--manifest and either --entry or --scaffold-unit are required");
-    if (result.updatedAt && !Number.isFinite(Date.parse(result.updatedAt))) {
-      throw argumentError("--updated-at must be a valid timestamp");
-    }
-  } else {
-    if (!result.sourceReportPath || !result.unitId || !result.unitOutPath || result.subchecks.length === 0) {
+  if (!result.manifestPath) throw argumentError("--manifest is required");
+  const modes = [result.operation, result.entryFile, result.accumulate || result.scaffoldUnit];
+  if (modes.filter(Boolean).length !== 1) throw argumentError("select one of --inspect, --entry, or --scaffold-unit/--accumulate");
+  if (result.cleanupInputs && !result.entryFile) throw argumentError("--cleanup-inputs requires --entry");
+  if (result.audits.length && !result.operation) throw argumentError("--audit requires --inspect");
+  if (!result.operation && !result.scaffoldUnit && result.inputPaths.length) throw argumentError("--path requires --inspect or --scaffold-unit");
+  if (result.scaffoldUnit) {
+    if (!result.sourceReportPath || !result.unitId || !result.unitOutPath || !result.subchecks.length) {
       throw argumentError("--scaffold-unit requires --source-report, --unit-id, --unit-out, and at least one --subcheck");
     }
-    if (!result.register && (result.synthesisReport || result.synthesisCoverage || result.updatedAt)) {
-      throw argumentError("--synthesis-report, --synthesis-coverage, and --updated-at require --register with --scaffold-unit");
-    }
-    if (result.synthesisCoverage && !SYNTHESIS_COVERAGES.has(result.synthesisCoverage)) {
-      throw argumentError("--synthesis-coverage must be one of: full, partial, skipped");
-    }
-    if (result.createdAt && !Number.isFinite(Date.parse(result.createdAt))) {
-      throw argumentError("--created-at must be a valid timestamp");
-    }
-    if (result.updatedAt && !Number.isFinite(Date.parse(result.updatedAt))) {
-      throw argumentError("--updated-at must be a valid timestamp");
-    }
+  } else if (result.sourceReportPath || result.unitId || result.unitOutPath || result.subchecks.length ||
+      result.dependencyPaths.length || result.createdAt || result.register) {
+    throw argumentError("unit options require --scaffold-unit");
   }
-
-  result.manifest = path.resolve(result.manifest);
+  if (result.accumulate) {
+    if (result.register) throw argumentError("--accumulate and --register are mutually exclusive");
+    if ((!result.scaffoldUnit || result.synthesisReport || result.synthesisCoverage) &&
+        !(result.synthesisReport && result.synthesisCoverage)) {
+      throw argumentError("provide both --synthesis-report and --synthesis-coverage");
+    }
+  } else if (!result.register && (result.synthesisReport || result.synthesisCoverage || (!result.entryFile && result.updatedAt))) {
+    throw argumentError("synthesis and registration options require --register or --accumulate");
+  }
+  if (result.synthesisCoverage && !["full", "partial", "skipped"].includes(result.synthesisCoverage)) {
+    throw argumentError("--synthesis-coverage must be one of: full, partial, skipped");
+  }
+  for (const flag of ["--created-at", "--updated-at"]) {
+    const value = result[scalarNames[flag]];
+    if (value && !Number.isFinite(Date.parse(value))) throw argumentError(`${flag} must be a valid timestamp`);
+  }
+  result.manifestPath = path.resolve(result.manifestPath);
   return result;
 }
 
@@ -154,56 +131,24 @@ try {
     usage();
   } else {
     const selection = options(args);
-    const manifest = JSON.parse(await readFile(selection.manifest, "utf8"));
-    if (!validateManifest(manifest).valid) {
-      throw new Error("coverage index operation requires a valid v3.1 project manifest");
-    }
-    const projectRoot = projectRootFromManifest(selection.manifest);
-    if (selection.scaffoldUnit) {
-      const result = await scaffoldCoverageUnit({
-        projectRoot,
-        manifestPath: selection.manifest,
-        manifest,
-        sourceReportPath: selection.sourceReportPath,
-        unitId: selection.unitId,
-        unitOutPath: selection.unitOutPath,
-        subchecks: selection.subchecks,
-        inputPaths: selection.inputPaths,
-        dependencyPaths: selection.dependencyPaths,
-        createdAt: selection.createdAt,
-        register: selection.register,
-        synthesisReport: selection.synthesisReport,
-        synthesisCoverage: selection.synthesisCoverage,
-        updatedAt: selection.updatedAt,
-      });
-      if (selection.json) {
-        console.log(JSON.stringify({ valid: true, ...result }, null, 2));
-      } else {
-        console.log(`ok - ${result.path}`);
-        console.log(
-          `operation: ${result.operation}; paths: ${result.path_count}; dependencies: ${result.dependency_count}; subchecks: ${result.subchecks.length}`,
-        );
-        if (result.registration) {
-          console.log(
-            `registered - ${result.registration.path} (units: ${result.registration.unit_count}; synthesis: ${result.registration.synthesis_coverage})`,
-          );
-        }
-      }
+    const manifest = JSON.parse(await readFile(selection.manifestPath, "utf8"));
+    if (!validateManifest(manifest).valid) throw new Error("coverage index operation requires a valid v3.1 project manifest");
+    const projectRoot = projectRootFromManifest(selection.manifestPath);
+    const run = selection.operation ? inspectCoverage : selection.scaffoldUnit ? scaffoldCoverageUnit : updateCoverageIndex;
+    const result = await run({ ...selection, manifest, projectRoot });
+    if (selection.json || selection.operation) {
+      console.log(JSON.stringify({ valid: true, ...result }, null, 2));
     } else {
-      const result = await updateCoverageIndex({
-        projectRoot,
-        manifestPath: selection.manifest,
-        manifest,
-        entryFile: selection.entryFile,
-        updatedAt: selection.updatedAt,
-        cleanupInputs: selection.cleanupInputs,
-      });
-      if (selection.json) {
-        console.log(JSON.stringify({ valid: true, ...result }, null, 2));
+      console.log(`ok - ${result.path}`);
+      if (selection.scaffoldUnit) {
+        console.log(`operation: ${result.operation}; paths: ${result.path_count}; dependencies: ${result.dependency_count}; subchecks: ${result.subchecks.length}`);
+        if (result.registration) {
+          console.log(`registered - ${result.registration.path} (units: ${result.registration.unit_count}; synthesis: ${result.registration.synthesis_coverage})`);
+        }
       } else {
-        console.log(`ok - ${result.path}`);
         console.log(`operation: ${result.operation}; units: ${result.unit_count}; synthesis: ${result.synthesis_coverage}`);
       }
+      for (const item of (result.registration ?? result).excluded ?? []) console.log(`excluded ${item.path}: ${item.reason}`);
     }
   }
 } catch (error) {

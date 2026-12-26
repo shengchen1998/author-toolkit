@@ -1129,9 +1129,17 @@ keep new evidence in the body by ID.
 It copies every resolved and dismissed tracker location, decision reason, and
 report path, validates the complete result, and atomically replaces the brief.
 
-`coverage-index.mjs --help` describes the living coverage-index updater. One
-complete operation entry supplies its full local coverage units and synthesis pointer;
-the CLI validates those references—including checking that every coverage unit's
+`coverage-index.mjs --manifest FILE --inspect prose` checks the 18 standard audits
+by source identity and manuscript path. Repeat `--audit NAME` and `--path PATH`
+for a narrower request. Resume at `first_needed`. `--scaffold-unit --accumulate prose`
+keeps matching units under the write lock and reports excluded units. Register the
+synthesis explicitly after completing the selection. Registration and `check --full`
+verify the Chinese subchecks against the numbered rules and check each required
+path and audit together. Input changes still surface as non-blocking mismatches
+in `check --full` and prevent reuse.
+
+For complete replacement, `--entry` supplies one operation's full local coverage units and synthesis pointer.
+The CLI validates those references—including checking that every coverage unit's
 `dependencies` `(path, sha256)` entry matches `source_report.inputs`
 (`version_type: "sha256"`), a check shared with `preflight --full`—preserves
 other operations, and atomically updates `<paths.reports>/coverage-index.json`
