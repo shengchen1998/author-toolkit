@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
-import { reportFindingIdentities } from "./findings.mjs";
+import { reportFindingIdentities, reuseFindingIdentities } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
 import {
   reportEvidenceValue,
@@ -565,9 +565,13 @@ export async function writeScaffoldedReport({
   dependencyPaths = [],
   noBaselineDependency = false,
   recordFindings = false,
+  reuseFindingIds = [],
   cleanupInputs = false,
   removeFile = rm,
 }) {
+  if (reuseFindingIds.length && !recordFindings) {
+    throw reportError("--reuse-finding-id requires --record-findings");
+  }
   if (destination && outputDir) {
     throw reportError("--output and --output-dir are mutually exclusive");
   }
@@ -629,8 +633,12 @@ export async function writeScaffoldedReport({
       inputPaths,
     });
   }
-  let result = scaffoldReport({ body, envelope: resolvedEnvelope, createdAt });
-  await verifyFindingQuotes(projectRoot, result.envelope);
+  async function prepareReport(input) {
+    const prepared = scaffoldReport({ body, envelope: input, createdAt });
+    await verifyFindingQuotes(projectRoot, prepared.envelope);
+    return prepared;
+  }
+  let result = reuseFindingIds.length ? null : await prepareReport(resolvedEnvelope);
   const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
   const autoId = envelope.report_id === undefined;
 
@@ -700,9 +708,15 @@ export async function writeScaffoldedReport({
           throw new Error("project manifest changed before finding recording; reread it before retrying");
         }
       }
-      const lockedHistory = autoId || autoFilename
-        ? await reportFindingIdentities(projectRoot, manifest.paths.reports)
+      const lockedHistory = autoId || autoFilename || reuseFindingIds.length
+        ? await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds)
         : undefined;
+      if (reuseFindingIds.length) {
+        const tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
+        const bounded = manifest.evidence_retention?.mode === "bounded";
+        const reused = reuseFindingIdentities(resolvedEnvelope, reuseFindingIds, tracker, lockedHistory, { bounded });
+        result = await prepareReport(reused);
+      }
       await writeAndVerifyReport(lockedHistory);
       if (!recordFindings) return null;
       try {

@@ -669,6 +669,10 @@ node scripts/intake-inventory.mjs --project-root /path/to/writing-project
 node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:1:56-71"
 ```
 
+`validate.mjs --review-job FILE` 逐项显示通过校验的复核任务所声明的进度和下一步。
+调用者核实证据后，在授权范围内同轮推进到分卷和全书综合报告及结果汇总。
+单独指定 `collect` 时，仅评估已有证据并列出缺口。
+
 `intake-inventory.mjs` 以只读 JSON 返回全部正文路径, Unicode 码点数, 原始字节 SHA-256 和非正文排除项.
 文件必须是合法 UTF-8. 确定性的盘点顺序不代表阅读顺序或 scope 确认; `record-scope` 仍在共享写锁内重新计算哈希.
 
@@ -691,6 +695,10 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 `location.file` 匹配当前哈希 `sha256` 输入的发现项, CLI 都会按原文或有序省略号片段核对引文
 （提供 `location.line` 时限定在 `location.line` 至可选 `location.end_line` 行区间内）.
 CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设仍使用 scope 中记录的哈希.
+
+调用者核实是同一问题且报告 `stage` 和发现项 `audit` 相同后，可在 `scaffold-report.mjs --record-findings`
+中为每个重复发现项传入一次 `--reuse-finding-id ID`，同时省略 `technique` 和 `issue`。
+CLI 在写锁内按历史记录补齐这两个字段。调用者仍须提供当前位置，并在报告正文中按 ID 保留新证据。
 
 `evidence-retention.mjs --help` 说明可选的有界证据保留. 默认项目保留所有历史证据.
 只有显式 `--enable --apply` 才迁移发现项身份并删除无引用的旧审计产物;

@@ -104,6 +104,20 @@ test("review completion requires complete source ranges and chunk-volume-book sy
   assert.equal(validateReviewJob(lineGap).valid, false);
 });
 
+test("review progress respects the resume pointer and identifies missing synthesis links", () => {
+  const job = { ...reviewJob(), status: "interrupted", coverage: "partial", perspective: "intent" };
+  job.volumes[0].chunk_ids.pop();
+  assert.equal(validateReviewJob(job).next, "check:unsynthesized_chunks:chunk-002");
+  job.volumes.push({ ...job.volumes[0], chunk_ids: ["chunk-002"], volume_id: "volume-002" });
+  assert.equal(validateReviewJob(job).next, "check:unsynthesized_volumes:volume-002");
+  for (const unit of [...job.chunks, ...job.volumes, job.book]) {
+    Object.assign(unit, { status: "interrupted", report: null });
+  }
+  assert.equal(validateReviewJob(job).next, "chunk:chunk-001");
+  job.next_chunk_id = "chunk-002";
+  assert.equal(validateReviewJob(job).next, "chunk:chunk-002");
+});
+
 test("fresh review sequence numbers are continuous for resumable state", () => {
   const job = reviewJob();
   job.chunks[1].sequence = 3;

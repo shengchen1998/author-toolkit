@@ -294,6 +294,16 @@ export function checkReviewCoverage(job) {
   };
 }
 
+function nextReviewStep(job, coverage) {
+  if (coverage.incomplete_chunks.length) return `chunk:${job.next_chunk_id ?? coverage.incomplete_chunks[0]}`;
+  if (coverage.uncovered_files.length) return "check:uncovered_files";
+  if (coverage.unsynthesized_chunks.length) return `check:unsynthesized_chunks:${coverage.unsynthesized_chunks[0]}`;
+  if (coverage.incomplete_volumes.length) return `volume:${coverage.incomplete_volumes[0]}`;
+  if (coverage.unsynthesized_volumes.length) return `check:unsynthesized_volumes:${coverage.unsynthesized_volumes[0]}`;
+  if (!coverage.book_complete) return "book";
+  return job.status === "complete" && job.coverage === "full" ? "collect" : "check:status+coverage";
+}
+
 export function validateReviewJob(value) {
   const result = validateReviewJobSchema(value);
   const errors = [...result.errors, ...structureErrors(value)];
@@ -334,7 +344,8 @@ export function validateReviewJob(value) {
       ),
     );
   }
-  return { ...result, valid: errors.length === 0, errors, coverage };
+  const valid = errors.length === 0;
+  return { ...result, valid, errors, coverage, ...(valid ? { next: nextReviewStep(value, coverage) } : {}) };
 }
 
 export function validateReaderState(value) {
