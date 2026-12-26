@@ -151,7 +151,15 @@ function verifyBatch(row, section, scopeId, approvals, index, used) {
   if (status === "done" && !receipt) fail(`missing execution receipt for ${approvalId}`);
   if (status === "approved" && receipt) fail(`execution receipt exists for ${approvalId}, reconcile before marking done`);
   const backups = [...index.backups, ...(index.pending_backups ?? [])].filter((item) => item.approval_id === approvalId);
-  if (!receipt && backups.length) {
+  if (receipt) {
+    for (const target of receipt.files) {
+      if (target.action === "create") continue;
+      const preserved = backups.some((record) => receipt.backup_ids.includes(record.backup_id) &&
+        record.manifest_path && record.input_hashes?.[target.path] === target.input_sha256 &&
+        record.files?.some((file) => file.source_path === target.path && validateRelativePath(file.backup_path).valid));
+      if (!preserved) fail(`missing verified backup for ${target.path} in ${approvalId}`);
+    }
+  } else if (backups.length) {
     const sources = backups.flatMap((item) => (item.files ?? []).map((file) => file.source_path));
     if (!sameIds(paths, sources)) fail(`backup source paths must match Files for ${approvalId}`);
   }
