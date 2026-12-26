@@ -109,6 +109,12 @@ test("verify distinguishes approval, pending backup, validated receipt and tampe
   const { backup_id: backup } = JSON.parse(run(writes, ["record-backup", ...common, "--batch", batchPath]).stdout);
   const pending = patch(approved, [`Backup ID=${backup}`]);
   assert.equal((await verifyRevisionPlan(project, pending)).valid, true);
+  const tracker = path.join(project, "audit-tracker.md");
+  const original = await readFile(tracker, "utf8");
+  const other = scope.files[1].path;
+  await writeFile(tracker, original.replace(/^(\| EDIT-001 \|.*)$/m, (row) => row.replace(file.path, other)));
+  await assert.rejects(verifyRevisionPlan(project, patch(pending, [`Files=${other}`])), /backup source paths.*Files/);
+  await writeFile(tracker, original);
   await assert.rejects(verifyRevisionPlan(project, patch(approved, ["Backup ID=other"])), /Backup ID/);
   const done = patch(pending, ["Revision status=done"]);
   await assert.rejects(verifyRevisionPlan(project, done), /missing execution receipt/);

@@ -300,7 +300,7 @@
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
-      "sha256": "a25897643d64fcb5b415b0a1d2ba39aa007b156109a190aa58d5436714654c46"
+      "sha256": "1414c16e3bdb3448e0f0e207776e917384b8f2c666574f378214aaff8e30dcc8"
     },
     {
       "path": "scripts/lib/schemas.mjs",

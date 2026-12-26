@@ -150,8 +150,12 @@ function verifyBatch(row, section, scopeId, approvals, index, used) {
   const receipt = index.executions?.find((item) => item.approval_id === approvalId);
   if (status === "done" && !receipt) fail(`missing execution receipt for ${approvalId}`);
   if (status === "approved" && receipt) fail(`execution receipt exists for ${approvalId}, reconcile before marking done`);
-  const recorded = receipt?.backup_ids ?? [...index.backups, ...index.pending_backups ?? []]
-    .filter((item) => item.approval_id === approvalId).map((item) => item.backup_id);
+  const backups = [...index.backups, ...(index.pending_backups ?? [])].filter((item) => item.approval_id === approvalId);
+  if (!receipt && backups.length) {
+    const sources = backups.flatMap((item) => (item.files ?? []).map((file) => file.source_path));
+    if (!sameIds(paths, sources)) fail(`backup source paths must match Files for ${approvalId}`);
+  }
+  const recorded = receipt?.backup_ids ?? backups.map((item) => item.backup_id);
   const cited = missing(backup) ? [] : row.cells[5].split(",").map(cleanTrackerCell);
   if (!sameIds(cited, recorded)) fail(`Backup ID must match records for ${approvalId}`);
 }
