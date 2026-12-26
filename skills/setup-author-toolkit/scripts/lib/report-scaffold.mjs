@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
-import { reportFindingIdentities, reuseFindingIdentities } from "./findings.mjs";
+import { EVIDENCE_REPORT_STAGES, reportFindingIdentities, reuseFindingIdentities } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
 import {
   reportEvidenceValue,
@@ -60,9 +60,7 @@ export function scaffoldReport({ body, envelope, createdAt }) {
   };
   const markdown = `${body.trimEnd()}\n\n\`\`\`json\n${JSON.stringify(resolved, null, 2)}\n\`\`\`\n`;
   const validation = checkResult(
-    ["draft-baseline", "diagnostics", "current-scope-review", "final-review"].includes(
-      resolved.stage,
-    )
+    EVIDENCE_REPORT_STAGES.has(resolved.stage)
       ? validateEvidenceReport(markdown)
       : validateMarkdownReport(markdown),
   );

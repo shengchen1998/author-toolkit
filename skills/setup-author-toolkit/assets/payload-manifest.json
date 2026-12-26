@@ -216,7 +216,7 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "2ca0d53b0a4ee69a356ded2f2e9359e3571c97f9832334a4a0c746e1253f3a4d"
+      "sha256": "df7288244f82156a8b81cd14a00cb8a24b00d1bfffb3ff91a88c74a953c75507"
     },
     {
       "path": "scripts/lib/index.mjs",
@@ -280,7 +280,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "04f53b33887eec9bf58160b8c7847297390a4df8531ae5d3cdf2aade749123de"
+      "sha256": "2aaec08972e951a99571f5b10c4c98aabbce4a206139cf0aea58cb0fdc5b91f4"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/lib/tracker-history.mjs",
-      "sha256": "ba6900e9b62f79d251855da8e3900f95c010807a89fd1caf82092ee1a7b1ec28"
+      "sha256": "46b36b23a5f02a2efedc561219aaf116cbeccd06091e1848a0f6218e6e428039"
     },
     {
       "path": "scripts/lib/tracker.mjs",

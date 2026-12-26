@@ -12,17 +12,32 @@ function cell(value) {
   return `${delimiter}${text}${delimiter}`;
 }
 
-function rows(markdown) {
+function rows(markdown, errors = []) {
   const lines = markdown.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trim() === `## ${HEADING}`);
   if (start === -1) return [];
   const end = lines.findIndex((line, index) => index > start && /^ {0,3}##[ \t]+/.test(line));
   const result = [];
-  for (const line of lines.slice(start + 1, end === -1 ? lines.length : end)) {
+  let header = false;
+  let separator = false;
+  for (let index = start + 1; index < (end === -1 ? lines.length : end); index += 1) {
+    const line = lines[index];
+    if (!line.trim()) continue;
     const values = splitTrackerRow(line);
-    if (!values || values.length !== COLUMNS.length) continue;
-    const id = cleanTrackerCell(values[0]);
-    if (!/^[A-Z][A-Z0-9]*-[0-9]{3,}$/.test(id)) continue;
+    if (!header && values?.length === COLUMNS.length && values.every((value, i) => cleanTrackerCell(value) === COLUMNS[i])) {
+      header = true;
+      continue;
+    }
+    if (header && !separator && values?.length === COLUMNS.length && values.every((value) => /^:?-{3,}:?$/.test(value))) {
+      separator = true;
+      continue;
+    }
+    const id = cleanTrackerCell(values?.[0]);
+    if (values?.length !== COLUMNS.length || !/^[A-Z][A-Z0-9]*-[0-9]{3,}$/.test(id)) {
+      errors.push(error(`invalid finding history row at line ${index + 1}`));
+      continue;
+    }
+    if (!separator) errors.push(error(`missing finding history header or separator before line ${index + 1}`));
     result.push({
       id,
       stage: cleanTrackerCell(values[1]),
@@ -45,9 +60,9 @@ export function trackerFindingHistory(markdown) {
 }
 
 export function validateTrackerFindingHistory(markdown, currentReports = []) {
-  const entries = rows(markdown);
-  const byId = new Map();
   const errors = [];
+  const entries = rows(markdown, errors);
+  const byId = new Map();
   for (const entry of entries) {
     if (byId.has(entry.id)) errors.push(error(`duplicate finding history ID: ${entry.id}`));
     byId.set(entry.id, entry);
@@ -87,6 +102,8 @@ export function trackerHistoryAsReports(markdown) {
 }
 
 export function syncTrackerFindingHistory(markdown, reports, retiredPaths = []) {
+  const validation = validateTrackerFindingHistory(markdown);
+  if (!validation.valid) throw new Error(validation.errors.map((item) => item.message).join("; "));
   const entries = new Map(rows(markdown).map((entry) => [entry.id, entry]));
   const retired = new Set(retiredPaths);
   for (const report of reports) {

@@ -6,11 +6,12 @@ import {
   languageCoverageFromEngineNotes,
   reportEvidenceValue,
   validateEvidenceReport,
-  validateMarkdownReport,
 } from "./markdown.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { splitTrackerRow, trackerFindingRows, trackerReportPath } from "./tracker.mjs";
 import { syncTrackerFindingHistory, trackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
+
+export const EVIDENCE_REPORT_STAGES = new Set(["draft-baseline", "diagnostics", "current-scope-review", "final-review"]);
 
 export async function readReportFindings(file, projectRoot) {
   const relative = path.relative(projectRoot, path.resolve(file)).replaceAll(path.sep, "/");
@@ -44,10 +45,12 @@ export async function reportFindingIdentities(projectRoot, reportsPath, reuseFin
     throw error;
   }
   for (const file of files) {
-    const result = validateMarkdownReport(await readFile(file, "utf8"));
+    const result = validateEvidenceReport(await readFile(file, "utf8"));
     if (!result.valid && reuseFindingIds.length && Array.isArray(result.envelope?.findings) &&
         result.envelope.findings.some((finding) => reuseFindingIds.includes(finding?.id))) {
-      throw new Error(`invalid finding history in ${file}: ${result.errors.map((error) => error.message).join("; ")}`);
+      const errors = result.errors.filter((error) =>
+        error.keyword !== "evidence" || EVIDENCE_REPORT_STAGES.has(result.envelope.stage));
+      if (errors.length) throw new Error(`invalid finding history in ${file}: ${errors.map((error) => error.message).join("; ")}`);
     }
     if (result.envelope) reports.push({
       path: path.relative(projectRoot, file).replaceAll(path.sep, "/"),
@@ -88,7 +91,6 @@ export function validateFindingBatch(reports, trackerMarkdown, history = [], { b
 
 export function reuseFindingIdentities(envelope, ids, tracker, history, { bounded }) {
   const rows = trackerFindingRows(tracker);
-  const entries = bounded ? trackerFindingHistory(tracker) : [];
   if (bounded) {
     if ((tracker.match(/^ {0,3}##[ \t]+Finding history[ \t]*$/gm) ?? []).length !== 1) {
       throw new Error("expected exactly one ## Finding history section for bounded reuse");
@@ -96,6 +98,7 @@ export function reuseFindingIdentities(envelope, ids, tracker, history, { bounde
     const validation = validateTrackerFindingHistory(tracker);
     if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
   }
+  const entries = bounded ? trackerFindingHistory(tracker) : [];
   if (!Array.isArray(envelope.findings)) throw new Error("--reuse-finding-id requires envelope.findings");
   const findings = [...envelope.findings];
   for (const id of ids) {
@@ -107,7 +110,8 @@ export function reuseFindingIdentities(envelope, ids, tracker, history, { bounde
     }
     const row = rows.find((candidate) => candidate.id === id);
     const entry = entries.find((candidate) => candidate.id === id);
-    const current = history.find((report) => report.path === (row?.report ?? entry?.report));
+    const reportPath = row ? trackerReportPath(row.report) : entry?.report;
+    const current = history.find((report) => report.path === reportPath);
     const source = !row && !current && entry?.retention === "retired"
       ? entry
       : current?.envelope.findings?.find((candidate) => candidate.id === id);
@@ -184,7 +188,8 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
     for (const finding of report.envelope.findings) {
       const old = existing.find((candidate) => candidate.id === finding.id);
       if (old) {
-        const current = history.find((candidate) => candidate.path === old.report);
+        const reportPath = trackerReportPath(old.report);
+        const current = history.find((candidate) => candidate.path === reportPath);
         const previousIdentity = bounded
           ? trackerFindingHistory(markdown).find((candidate) => candidate.id === finding.id)
           : current?.envelope.findings.find((candidate) => candidate.id === finding.id);
