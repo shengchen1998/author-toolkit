@@ -40,6 +40,7 @@ export {
   recordBackup,
   recordExecution,
 } from "./write-operations.mjs";
+export { prepareEditBatch } from "./edit-batch.mjs";
 export { publishBaseline } from "./publish-baseline.mjs";
 export {
   canReuseCoverageUnit,

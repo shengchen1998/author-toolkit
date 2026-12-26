@@ -84,6 +84,35 @@ test("bounded cleanup preserves reused reports, other operations, recovery and u
   await access(manifestPath);
 });
 
+test("bounded cleanup retains every session item cited by edit approval and pending candidates", async (t) => {
+  const { projectRoot, manifestPath, manifest } = await fixture(t);
+  manifest.paths.sessions = "working notes";
+  await mkdir(path.join(projectRoot, manifest.paths.sessions));
+  const notes = ["", "-002", "-003", "-004", "-005"].map((suffix) =>
+    `${manifest.paths.sessions}/2026-11-15T020000Z${suffix}_chapter-revision.md`);
+  for (const [index, note] of notes.entries()) {
+    await writeFile(path.join(projectRoot, note), `- Operation: chapter-revision\n- Work performed: C${index + 1}\n`);
+  }
+  const [first, stale, third, pending, latest] = notes;
+  manifest.pending_action.artifacts.push(pending);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const tracker = path.join(projectRoot, manifest.paths.audit_tracker);
+  const recorded = spawnSync(process.execPath, [
+    path.join(root, "scripts/writes.mjs"), "record-approval", "--manifest", manifestPath,
+    "--approval-id", "EDIT-001", "--type", "edit", "--operation", "chapter-revision",
+    "--scope-id", manifest.current_scope.scope_id, "--path", manifest.current_scope.files[0].path,
+    "--reason", `Accepted ${first}#C1 and ${third}#C3`,
+  ], { encoding: "utf8" });
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.ok((await readFile(tracker, "utf8")).includes(`${third}#C3`));
+  const result = run(["--project-root", projectRoot, "--operation", "chapter-revision", "--enable", "--apply"]);
+  assert.equal(result.status, 0, result.stderr);
+  const { deleted } = JSON.parse(result.stdout);
+  assert.deepEqual(deleted, [stale]);
+  await assert.rejects(access(path.join(projectRoot, stale)), { code: "ENOENT" });
+  for (const note of [first, third, pending, latest]) await access(path.join(projectRoot, note));
+});
+
 test("bounded cleanup protects tracker reports, pending recovery, and preserves finding IDs", async (t) => {
   const { projectRoot, manifestPath, manifest } = await fixture(t);
   const trackerReport = "reports/structure/2026-01-17_structure.md";

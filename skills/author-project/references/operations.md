@@ -32,7 +32,7 @@ For [Evidence retention](#evidence-retention), refresh superseded pending artifa
 |---|---|---|---|---|---|---|---|
 | EDIT-001 | edit | chapter-revision | scope-001 | `manuscript/1.md` | approved | Author approved the exact chapter edit; action=modify; input_sha256=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef. | 2026-12-09T00:00:00Z |
 
-Approval statuses are `approved`, `deferred`, `cancelled`, and `superseded`. For manuscript revision, cite explicit decisions under the [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate) in `Reason`. Supersede changed unexecuted batches with new approval IDs.
+For revision, add all and only accepted `session_note.path#C<number>` references to `Reason` per the [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate). Supersede changed unexecuted batches with new approval IDs.
 
 Allocate unused approval IDs for uppercase `<PREFIX>` (`EDIT`, `PLAN`, `SCOPE`, `RESTORE`, etc.):
 
