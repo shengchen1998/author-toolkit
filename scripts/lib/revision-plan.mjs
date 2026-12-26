@@ -151,17 +151,28 @@ function verifyBatch(row, section, scopeId, approvals, index, used) {
   if (status === "done" && !receipt) fail(`missing execution receipt for ${approvalId}`);
   if (status === "approved" && receipt) fail(`execution receipt exists for ${approvalId}, reconcile before marking done`);
   const backups = [...index.backups, ...(index.pending_backups ?? [])].filter((item) => item.approval_id === approvalId);
-  if (receipt) {
-    for (const target of receipt.files) {
-      if (target.action === "create") continue;
-      const preserved = backups.some((record) => receipt.backup_ids.includes(record.backup_id) &&
-        record.manifest_path && record.input_hashes?.[target.path] === target.input_sha256 &&
-        record.files?.some((file) => file.source_path === target.path && validateRelativePath(file.backup_path).valid));
-      if (!preserved) fail(`missing verified backup for ${target.path} in ${approvalId}`);
+  if (backups.length || receipt?.files.some((file) => file.action !== "create")) {
+    const sources = backups.flatMap((record) => (record.files ?? []).map((file) => file.source_path));
+    if (!sameIds(paths, sources)) {
+      const absent = paths.find((file) => !sources.includes(file));
+      fail(`backup source paths must match Files for ${approvalId}${absent ? `, missing ${absent}` : ""}`);
     }
-  } else if (backups.length) {
-    const sources = backups.flatMap((item) => (item.files ?? []).map((file) => file.source_path));
-    if (!sameIds(paths, sources)) fail(`backup source paths must match Files for ${approvalId}`);
+    const targets = new Map(receipt?.files.map((file) => [file.path, file]));
+    for (const record of backups) {
+      if (!record.manifest_path || (receipt && !receipt.backup_ids.includes(record.backup_id))) {
+        fail(`unverified backup ${record.backup_id} for ${approvalId}`);
+      }
+      for (const file of record.files ?? []) {
+        const source = file.source_path;
+        const input = record.input_hashes?.[source];
+        const target = targets.get(source);
+        const created = target ? target.action === "create" : input === null;
+        if (input === undefined || (receipt && target?.input_sha256 !== input) ||
+            (created ? file.backup_path !== null : !validateRelativePath(file.backup_path).valid)) {
+          fail(`invalid backup for ${source} in ${approvalId}`);
+        }
+      }
+    }
   }
   const recorded = receipt?.backup_ids ?? backups.map((item) => item.backup_id);
   const cited = missing(backup) ? [] : row.cells[5].split(",").map(cleanTrackerCell);

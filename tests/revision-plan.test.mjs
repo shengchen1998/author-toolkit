@@ -131,7 +131,8 @@ for (const [existing, create] of [[2, false], [0, true], [2, true]]) {
   test(`verify checks completed backups for ${existing} modified files (create=${create})`, async (t) => {
     const project = await fixture(t);
     const manifest = path.join(project, ".author-toolkit/project.json");
-    const common = ["--manifest", manifest, "--operation", "chapter-revision", "--scope-id", scope.scope_id, "--approval-id", "EDIT-001"];
+    const scopeArgs = ["--manifest", manifest, "--scope-id", create ? "expanded" : scope.scope_id];
+    const common = [...scopeArgs, "--operation", "chapter-revision", "--approval-id", "EDIT-001"];
     const writes = "scripts/writes.mjs";
     const targets = scope.files.slice(0, existing);
     if (create) targets.push({ path: "manuscript/new.md", sha256: null });
@@ -141,20 +142,20 @@ for (const [existing, create] of [[2, false], [0, true], [2, true]]) {
     });
     const paths = files.map((item) => item.path);
     run(writes, ["record-approval", ...common, "--type", "edit", ...paths.flatMap((file) => ["--path", file]), "--reason", "Test."]);
-    const approved = patch(plan, ["Revision status=approved", "Edit approval ID=EDIT-001", `Files=${paths.join(", ")}`]);
-    assert.equal((await verifyRevisionPlan(project, approved)).valid, true);
+    const selected = create ? plan.replace(scope.scope_id, "expanded") : plan;
+    const approved = patch(selected, ["Revision status=approved", "Edit approval ID=EDIT-001", `Files=${paths.join(", ")}`]);
+    if (!create) assert.equal((await verifyRevisionPlan(project, approved)).valid, true);
     const batchPath = path.join(project, "batch.json");
     await writeFile(batchPath, JSON.stringify({ files }));
     const { backup_id: backup } = JSON.parse(run(writes, ["record-backup", ...common, "--batch", batchPath]).stdout);
-    assert.equal((await verifyRevisionPlan(project, patch(approved, [`Backup ID=${backup}`]))).valid, true);
+    if (!create) assert.equal((await verifyRevisionPlan(project, patch(approved, [`Backup ID=${backup}`]))).valid, true);
     const flags = create ? [] : ["--verify", "--propose-scope", "--auto-confirm-scope"];
     run(writes, ["complete-write", ...common, "--batch", batchPath, ...flags]);
     if (create) {
-      const current = await readManifest();
-      const versions = new Map(scope.files.map((file) => [file.path, file.sha256]));
-      for (const file of files) versions.set(file.path, file.output_sha256);
-      current.current_scope.files = Array.from(versions, ([path, sha256]) => ({ path, sha256 }));
-      await writeFile(manifest, JSON.stringify(current));
+      const ordered = [...scope.files.map((file) => file.path), "manuscript/new.md"];
+      run("scripts/record-scope.mjs", [...scopeArgs, "--status", "proposed", "--description", "Include new chapter",
+        ...ordered.flatMap((file) => ["--file", file])]);
+      run("scripts/record-scope.mjs", [...scopeArgs, "--confirm"]);
     }
     const done = patch(approved, ["Revision status=done", `Backup ID=${existing ? backup : "—"}`]);
     assert.equal((await verifyRevisionPlan(project, done)).valid, true);
@@ -166,6 +167,16 @@ for (const [existing, create] of [[2, false], [0, true], [2, true]]) {
     const indexPath = path.join(project, "backups/index.json");
     const original = JSON.parse(await readFile(indexPath, "utf8"));
     for (const corrupt of [
+      (record) => {
+        const unrelated = { source_path: scope.files[2].path, backup_path: null };
+        if (create) record.files[2] = unrelated;
+        else record.files.push(unrelated);
+      },
+      ...(create ? [
+        (record) => record.files.pop(),
+        (record) => { record.files[2].backup_path = record.files[0].backup_path; },
+      ] : []),
+      (record) => record.files.push({ ...record.files[0] }),
       (record) => record.files.splice(1, 1),
       (record) => { record.files[1].backup_path = null; },
       (record) => { record.files[1].backup_path = record.files[0].backup_path; },
@@ -175,8 +186,12 @@ for (const [existing, create] of [[2, false], [0, true], [2, true]]) {
       corrupt(index.backups[0]);
       await writeFile(indexPath, JSON.stringify(index));
       await assert.rejects(verifyRevisionPlan(project, done), /backup/i);
-      if (index.backups[0].files.length < files.length) {
-        assert.match(run(cli, args, 1).stderr, /B3.*missing verified backup.*chapter-02\.md/);
+      const sources = index.backups[0].files.map((file) => file.source_path);
+      if (sources.length !== files.length || !sources.includes(paths.at(-1))) {
+        const error = run(cli, args, 1).stderr;
+        assert.match(error, /B3.*backup source paths.*Files/);
+        const missing = paths.find((file) => !sources.includes(file));
+        if (missing) assert.ok(error.includes(missing));
       }
     }
   });
