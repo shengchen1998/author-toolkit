@@ -39,6 +39,9 @@ test("Chinese prose rules cover segmentation, grammar, catalogs, and punctuation
   for (const pattern of [
     /按中文边界分句/,
     /声明计数单位/,
+    /scripts\/chinese-sentences\.mjs.*--lines.*--tolerance/,
+    /sentences\.total.*triples\.total.*items/,
+    /改前改后分别实测/,
     /segmentation=conversational/,
     /被`、`由`、`让`/,
     /着、了、过/,
