@@ -13,8 +13,8 @@ function operationalRoots(paths) {
     ...ALWAYS_OPERATIONAL,
     ...Object.values(paths).filter((value) => typeof value === "string"),
   ]
-    .map((value) => value.replace(/\/$/, ""))
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((value) => path.posix.normalize(value).replace(/\/$/, ""));
 }
 
 function isOperational(relativePath, roots) {

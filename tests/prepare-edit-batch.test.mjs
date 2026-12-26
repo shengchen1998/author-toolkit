@@ -133,6 +133,35 @@ test("checks the accepted version, confirmed scope and actual bytes for the whol
   await assert.rejects(readFile(path.join(project, next)), { code: "ENOENT" });
 });
 
+for (const [key, registered, target, neighbor] of [
+  ["story_bible", "./manuscript/chapter-01.md", "manuscript/chapter-01.md", "manuscript/chapter-01.md.txt"],
+  ["creation", "./manuscript//staging/./", "manuscript/staging/1.md", "manuscript/staging-copy/1.md"],
+]) {
+  test(`preparation excludes aliased ${key} paths but retains adjacent manuscript files`, async (t) => {
+    const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
+    manifest.paths[key] = registered;
+    const destination = path.join(project, target);
+    if (destination !== filePath) {
+      await mkdir(path.dirname(destination), { recursive: true });
+      await rename(filePath, destination);
+    }
+    await mkdir(path.dirname(path.join(project, neighbor)), { recursive: true });
+    await writeFile(path.join(project, neighbor), original);
+    const scope = manifest.current_scope;
+    scope.files[0].path = target;
+    scope.files.push({ path: neighbor, sha256: file.input_sha256 });
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const prepare = (name) => prepareEditBatch(project, scopeId, output, { files: [{ ...file, path: name }] });
+    await assert.rejects(prepare(target), /outside manuscript inventory/);
+    await assert.rejects(readFile(path.join(project, output)), { code: "ENOENT" });
+    scope.files.shift();
+    scope.excluded_files.push(target);
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    assert.equal((await prepare(neighbor)).files[0].path, neighbor);
+    assert.equal(await readFile(destination, "utf8"), original);
+  });
+}
+
 test("rejects invalid manuscript UTF-8 even when the expected hash matches", async (t) => {
   const { project, scopeId, file } = await fixture(t, Buffer.from([0xc3, 0x28]));
   await assert.rejects(prepareEditBatch(project, scopeId, output, { files: [file] }), /utf-8/i);

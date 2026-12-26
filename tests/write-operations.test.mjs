@@ -1662,6 +1662,8 @@ test("complete-write --propose-scope refuses scope, input, inventory and externa
     { files: [{ ...scope.files[0], sha256: "0".repeat(64) }, ...scope.files.slice(1)] },
   ]) await reject({ ...manifest, current_scope: { ...scope, ...changes } }, /input does not match/);
   await reject({ ...manifest, current_scope: { ...scope, files: [...scope.files, { ...scope.files[0], path: "story-bible.md" }] } }, /outside manuscript inventory/);
+  await reject({ ...manifest, paths: { ...manifest.paths, story_bible: `./${project.files[0].path}` } }, /outside manuscript inventory/);
+  await reject({ ...manifest, paths: { ...manifest.paths, creation: "./manuscript//" } }, /outside manuscript inventory/);
   await reject({ ...manifest, current_scope: { ...scope, excluded_files: ["missing.png"] } }, /non-manuscript inventory exclusion/);
   await writeFile(path.join(projectRoot, "manuscript/new.md"), "External addition");
   await reject(manifest, /not registered in the current scope/);
