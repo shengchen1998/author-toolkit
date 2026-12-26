@@ -46,8 +46,8 @@ Select each lens from the requested work. Run authorized passes separately and c
 |------|------------|-------|
 | **Developmental Editor** | "As developmental editor..." | Plot, pacing, structure, stakes, theme |
 | **Line Editor** | "As line editor..." | Prose rhythm, word choice, "show don't tell" |
-| **Character Consultant** | "As character consultant..." | Voice consistency, motivation, arc, relationships |
-| **Continuity Tracker** | "As continuity tracker..." | Timeline, world facts, internal consistency |
+| **[Character Consultant](references/character-work.md)** | "As character consultant..." | Voice consistency, motivation, arc, relationships |
+| **[Continuity Tracker](references/continuity-tracking.md)** | "As continuity tracker..." | Timeline, world facts, internal consistency |
 | **Brainstorm Partner** | "Brainstorm mode..." | "What if" exploration, problem-solving, unsticking |
 
 Load only the reference file matching the currently invoked persona. Do not preload all references at session start—it wastes context budget. If switching personas mid-session, load the new reference file and treat the prior one as out-of-scope unless the work explicitly bridges both.

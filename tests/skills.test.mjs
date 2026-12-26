@@ -571,7 +571,14 @@ test("draft baseline source fidelity produces an auditable review before publica
 
   assert.match(reviewerPrompt, /\*\*Atomicity:\*\* all supported=`keep`; else `revise` \(no `split`\)/);
   assert.match(reviewerPrompt, /\*\*Epistemic qualifiers:\*\* Preserve uncertainty, beliefs, plans, negation, completion/);
-  assert.match(reviewerPrompt, /\*\*Sequence:\*\* Match event\/causal order/);
+  assert.match(reviewerPrompt, /\*\*Sequence:\*\* Match event\/causal order.*Bind each time or duration to its stated event/);
+  assert.match(reviewerPrompt, /`revise`: .*「八点入场，十点离场」→`演出八点到十点`/);
+  const caller = sourceFidelityContract.split("In the main drafting flow,")[1].split("validate.mjs")[0];
+  assert.match(caller, /Cross-check each event's timing.*cited manuscript lines.*across batches/);
+  for (const heading of ["Premise and current conflict", "World facts and timeline constraints", "Chapter order and manuscript events"]) {
+    assert.ok(template.includes(`### ${heading}\n`) && caller.includes(`\`${heading}\``), heading);
+    assert.ok(!reviewerPrompt.includes(heading), heading);
+  }
   assert.match(reviewerPrompt, /\*\*Line coverage:\*\* Missing a line supporting any clause requires a citation-only `revise`/);
 
   assert.match(sourceFidelityContract, /validate\.mjs --project-root <project-root> --draft-baseline \.author-toolkit\/proposals\/<scope-id>-draft-baseline\.md/);
@@ -1724,7 +1731,23 @@ test("revise-draft literal reading routes and exact-heading pointers execute thr
   assert.ok(diagnosticsRouteOutput.includes("--route revise-draft:diagnostics-new"));
   assert.doesNotMatch(diagnosticsRouteOutput, /^\*\*Inputs:\*\* Current manuscript, draft-baseline, and scope\.$/m);
 
+  const workshop = path.join(root, "skills", "fiction-workshop");
+  const personas = readSection(path.join(workshop, "SKILL.md"), "Editorial Personas", "Editorial Personas");
+  const characters = readSection(stageGatesPath, "4. Characters", "4. Characters");
+  for (const [role, file] of [["Character Consultant", "character-work.md"], ["Continuity Tracker", "continuity-tracking.md"]]) {
+    assert.ok(personas.includes(`[${role}](references/${file})`), role);
+    assert.ok(characters.includes(`[${role}](../../fiction-workshop/references/${file})`), role);
+    assert.ok((await readFile(path.join(workshop, "references", file), "utf8")).trim(), file);
+  }
+
   const operationsPath = path.join(root, "skills", "author-project", "references", "operations.md");
+  const chapter = readSection(stageGatesPath, "6. Chapter revision", "6. Chapter revision");
+  for (const heading of ["Tracker and approvals", "Backup and creation commit", "Complete write", "Revision scope after edits"]) {
+    const anchor = heading.toLowerCase().replaceAll(" ", "-");
+    const pointer = `[${heading}](../../author-project/references/operations.md#${anchor})`;
+    assert.ok(chapter.includes(pointer), `Missing chapter write pointer: ${pointer}`);
+    readSection(operationsPath, heading, pointer);
+  }
   for (const [label, anchor] of [
     ["Coverage index", "coverage-index"],
     ["Review brief", "review-brief"],
@@ -2853,7 +2876,12 @@ test("revise-draft stage-gates stopping checklists and reviewer prompt enforce M
   assert.match(baselineWork, /Leave `- Updated at:` empty.*`publish-baseline` supplies the final UTC timestamp/);
   assert.match(
     sourceFidelity,
-    /Freeze after that single independent pass: apply only its `revise` and move fixes, leave `keep` items untouched, record any residual doubts under `Open questions and scope notes`, and proceed straight to automatic publication once validation passes\./,
+    /demonstrably unsupported or conflicting observations, including `keep`, rebuild and repeat source review only for affected IDs/,
+  );
+  assert.match(sourceFidelity, /Correct `Inferred from the text` and `Unknown or unwritten` in place without new review rows/);
+  assert.match(
+    sourceFidelity,
+    /Freeze other `keep` items after one pass and record residual doubts under `Open questions and scope notes`/,
   );
   assert.match(baselineWork, /Omit confirmation history/);
   assert.match(bothPublicationRoutes, /baseline-only stop record `--operation draft-baseline --status awaiting_author` with that reason.*--session-note-stdin --digest/);
