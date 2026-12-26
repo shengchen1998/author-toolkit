@@ -8,6 +8,8 @@
 - Relevant Story Bible or draft-baseline versions:
 - Manuscript scope and exclusions:
 
+Start `Scope ID and input versions` with the exact scope ID followed by `;` and the versions. Keep the `Finding actions`, `Chapter batches` and `Story Bible batches` tables, even when empty. Use unique first-column IDs within each table and comma-separated project-relative paths in `Files` as in tracker approvals. Use `—` for absent IDs. Follow [Revision plan transition](../references/state-and-findings.md#revision-plan-transition) for row changes and verification.
+
 ## Finding actions
 
 Draft automatically for every revision strategy. Include confirmed requests, accepted work and every relevant current in-scope `open` finding, including `structure`, `diagnostics` and `characters`. Link each ID to its evidence, proposed action and batch. In `Author decision`, enter `—` until the author explicitly decides that finding; preserve any recorded decision. For revision, automatically adopt the verified batches within the authorized scope and present the first ready candidate during `chapter-revision`.
