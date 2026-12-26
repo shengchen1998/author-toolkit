@@ -276,7 +276,7 @@
     },
     {
       "path": "scripts/lib/prose-coverage.mjs",
-      "sha256": "54d0818670f80c1886a32b995cc8ac2beecd543ae5f5dba68a8e07c57b4bd363"
+      "sha256": "46c45e414c316b421818463ae138f25d87ea54c7b94247c7b609873269f4078f"
     },
     {
       "path": "scripts/lib/publish-baseline.mjs",

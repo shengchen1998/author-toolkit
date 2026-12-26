@@ -94,8 +94,9 @@ function identity(report, scopeId, projectLanguage, location, unit) {
     fail(`invalid standard prose audit identity for ${report.audit}: ${detail}`);
     return { audits: [], errors };
   }
+  const mixed = !unit && projectLanguage?.toLowerCase() === "und" && report.language.toLowerCase() === "und";
   const expected = new Set(audits.flatMap((audit) => chinese ? proseAudits.get(audit) : [audit]));
-  if (!sameChecks(checks, expected)) fail(`report prose subchecks: ${differences(checks, expected)}`);
+  if (!mixed && !sameChecks(checks, expected)) fail(`report prose subchecks: ${differences(checks, expected)}`);
   if (unit && !sameChecks(unit.subchecks, expected) && !sameChecks(unit.subchecks, new Set(checks))) {
     fail(`unit prose subchecks: ${differences(unit.subchecks, expected)}`);
   }
@@ -110,7 +111,7 @@ function identity(report, scopeId, projectLanguage, location, unit) {
   if (new Set(report.inputs.map((input) => input.path)).size !== report.inputs.length) {
     fail("duplicate prose report input path");
   }
-  return { audits, errors, chinese, explicit: requested !== null };
+  return { audits, errors, checks, chinese, mixed, explicit: requested !== null };
 }
 
 export function proseUnitIdentity(unit, report, location, manifest = {}) {
@@ -140,12 +141,12 @@ export function validateProseComposition(records, synthesis, manifest, location,
   const { scope_id: scopeId, files } = manifest.current_scope;
   const errors = [];
   const pairs = new Map();
-  for (const { unit, identity } of records) {
-    if (!identity?.audits.length) continue;
+  for (const { unit, identity, errors: unitErrors } of records) {
+    if (!identity?.audits.length || unitErrors.length) continue;
     const [audit] = identity.audits;
     for (const file of unit.paths) {
       const key = `${file.path}\0${audit}`;
-      pairs.set(key, { ...file, audit, chinese: identity.chinese });
+      pairs.set(key, { ...file, audit, chinese: identity.chinese, checks: identity.checks });
     }
   }
   if (!synthesis) return errors;
@@ -162,14 +163,20 @@ export function validateProseComposition(records, synthesis, manifest, location,
       !sameChecks(targets.map((file) => file.path), new Set(request.paths)))) {
     errors.push(error(location, "prose synthesis selection differs from the requested paths or audits"));
   }
+  const expected = new Set();
   for (const target of targets) {
     for (const audit of selected.audits) {
       const file = pairs.get(`${target.path}\0${audit}`);
-      if (!file || file.chinese !== selected.chinese || target.version_type !== "sha256" ||
+      if (!file || (!selected.mixed && file.chinese !== selected.chinese) || target.version_type !== "sha256" ||
           target.version.toLowerCase() !== file.sha256) {
         errors.push(error(location, `missing or inconsistent prose coverage for ${target.path} / ${audit}`));
+      } else if (selected.mixed) {
+        for (const check of file.checks) expected.add(check);
       }
     }
+  }
+  if (selected.mixed && !sameChecks(selected.checks, expected)) {
+    errors.push(error(location, `synthesis ${synthesis.report_id}: report prose subchecks: ${differences(selected.checks, expected)}`));
   }
   if (!selected.explicit) {
     for (const file of pairs.values()) {

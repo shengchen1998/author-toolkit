@@ -432,3 +432,50 @@ test("split coverage survives narrowing and accumulation without skipping explic
   await writeFile(file(source), (await readFile(file(source), "utf8")).replace(a, "context.md"));
   assert.match(coverage(query).invalid[0].reason, /stale or unverifiable dependency: context.md/);
 });
+
+test("installed CLI composes mixed und checks only from selected path and audit pairs", async (t) => {
+  const { manifest, manifestFile, paths, report, file, read, write, coverage, check } = await fixture(t);
+  const [a, b, c] = paths;
+  const audit = "dialogue-tags";
+  const union = [audit, ...checks(audit)];
+  const query = ["--inspect", "prose", "--audit", audit];
+  await write(manifestFile, { ...manifest, language: "und" });
+  const publish = async (id, language, inputs, subchecks, requested) => {
+    const name = await report(id, requested ? "prose" : audit, subchecks, { inputs, requested, installed: true });
+    const text = await readFile(file(name), "utf8");
+    await writeFile(file(name), text.replaceAll("zh-Hans", language).replace('"language": "und"', `"language": "${language}"`));
+    return name;
+  };
+  for (const [language, inputs, subchecks] of [["en", [a, c], [audit]], ["zh-Hans", [b], checks(audit)]]) {
+    const source = await publish(language, language, inputs, subchecks);
+    coverage(["--scaffold-unit", "--unit-id", language, "--unit-out", `reports/coverage/${language}.json`,
+      "--source-report", source, ...subchecks.flatMap((name) => ["--subcheck", name]), "--accumulate", "prose"], 0, true);
+  }
+  const synthesis = await publish("both", "und", paths, union, [audit]);
+  assert.equal(coverage(finish(synthesis), 0, true).unit_count, 2);
+  const entry = (await read(indexPath)).entries.find((item) => item.operation === "prose");
+  await write(".author-toolkit/entry.json", entry);
+  const register = ["--entry", ".author-toolkit/entry.json"];
+  coverage(register, 0, true);
+  assert.ok(check(0, true).valid);
+  const result = coverage(query, 0, true);
+  assert.equal(result.first_needed, null);
+  assert.deepEqual(result.synthesis_errors, []);
+  const narrow = await publish("narrow", "und", [b], checks(audit), [audit]);
+  assert.equal(coverage(finish(narrow), 0, true).unit_count, 2);
+  assert.deepEqual(coverage([...query, "--path", b], 0, true).synthesis_errors, []);
+  assert.ok(check(0, true).valid);
+  for (const [id, language, inputs, subchecks, requested, reason] of [
+    ["missing-zh", "und", paths, [audit], [audit], /missing=zh-dialogue/],
+    ["missing-en", "und", paths, checks(audit), [audit], /missing=dialogue-tags/],
+    ["extra", "und", [b], union, [audit], /extra=dialogue-tags/],
+    ["gap", "und", paths, union, [audit, first], /missing or inconsistent prose coverage/],
+    ["monolingual", "en", paths, [audit], [audit], /missing or inconsistent prose coverage/],
+  ]) {
+    const invalid = await publish(id, language, inputs, subchecks, requested);
+    assert.match(coverage(finish(invalid), 1, true), reason);
+  }
+  await writeFile(file(synthesis), (await readFile(file(synthesis), "utf8"))
+    .replace(manifest.current_scope.files[2].sha256, "0".repeat(64)));
+  assert.match(coverage(register, 1, true), /missing or inconsistent prose coverage for manuscript\/chapter-03/);
+});
