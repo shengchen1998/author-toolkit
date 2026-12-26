@@ -69,6 +69,30 @@ test("measures mixed units, Chinese punctuation, dialogue and soft wraps without
   assert.deepEqual(await readdir(cwd), ["合成 稿.md"]);
 });
 
+test("soft wraps inside dialogue and following narration preserve lengths and triple counts", async (t) => {
+  const args = ["--tolerance", "0.2"];
+  for (const [plain, wrapped, lengths] of [
+    ["“甲乙。”丙。丁。", "“甲\n乙。”丙。丁。", [2, 1, 1]],
+    ["「甲。」乙丙。丁。", "「甲。」乙\n丙。丁。", [1, 2, 1]],
+    ["‘甲。’乙‘丙’丁。戊。", "‘甲。’乙‘丙’\n丁。戊。", [1, 3, 1]],
+  ]) {
+    for (const text of [plain, wrapped]) {
+      const result = measure(await fixture(t, text), ...args);
+      assert.deepEqual(result.sentences.items.map(({ length }) => length), lengths, text);
+      assert.equal(result.triples.total, 0, text);
+    }
+  }
+});
+
+test("only a standalone quoted line closes unpunctuated dialogue and preserves following ordinals", async (t) => {
+  const cwd = await fixture(t, "甲\n 『乙』 \n丙。\n“丁\n戊。”己。庚。");
+  const result = measure(cwd, "--tolerance", "0");
+  assert.deepEqual(result.sentences.items.map(({ line, ordinal, length }) => [line, ordinal, length]), [
+    [1, 1, 1], [2, 1, 1], [3, 1, 1], [4, 1, 2], [5, 1, 1], [5, 2, 1],
+  ]);
+  assert.equal(result.triples.total, 1);
+});
+
 test("paginates complete counts and keeps triples within scenes", async (t) => {
   const cwd = await fixture(t, "甲。乙。\n* * *\n丙。丁。\n## 标题\n" + "甲。".repeat(50));
   const first = measure(cwd, "--tolerance", "0");

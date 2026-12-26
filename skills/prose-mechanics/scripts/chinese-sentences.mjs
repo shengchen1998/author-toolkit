@@ -55,7 +55,7 @@ function* sentences(lines) {
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim();
     const divider = /^(?:#{1,6}(?:\s|$)|(?:[-*_—＊=]\s*){3,}$)/u.test(line);
-    const dialogue = /^[“‘「『]/u.test(line);
+    const dialogue = /^(?:“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』)$/u.test(line);
     if (current && (!line || divider || dialogue)) {
       yield current;
       current = null;
