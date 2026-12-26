@@ -45,7 +45,7 @@ function declarations(notes) {
   const fields = new Map();
   let ambiguous = false;
   for (const part of notes.split(/[;\r\n]/)) {
-    const field = part.trim();
+    const field = part.trim().replace(/^(full|partial|skipped)\s+(?:language\s+)?coverage\b/i, "coverage=$1");
     const assignment = field.match(/^(scope_id|operation_coverage|requested_audits|subchecks)=(.*)$/);
     const summary = field.match(/^(?:language\s+)?coverage\s*(?:[:=]|\bis\b)\s*(full|partial|skipped)(?:\s*\(([a-z]{2,3}(?:-[a-z0-9]{2,8})*)\))?\.?$/i);
     if (!assignment && !summary) {
@@ -101,8 +101,7 @@ function identity(report, scopeId, projectLanguage, location, unit) {
   }
   if (!named && report.audit !== "prose") fail(`conflicting standard prose audit: ${report.audit}`);
   if (report.skill.name !== "prose-mechanics") fail(`standard prose requires prose-mechanics, found ${report.skill.name}`);
-  const coverageFamily = ruleFamily(language);
-  if ((projectFamily && reportFamily !== projectFamily) || (coverageFamily && coverageFamily !== reportFamily)) {
+  if ((projectFamily && reportFamily !== projectFamily) || (language && ruleFamily(language) !== reportFamily)) {
     fail(`conflicting prose language: project=${projectLanguage}, report=${report.language}, coverage=${language ?? "unspecified"}`);
   }
   if (report.stage !== "prose" || scope !== scopeId || !full || report.engine.degraded) {

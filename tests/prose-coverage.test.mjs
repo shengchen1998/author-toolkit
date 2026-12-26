@@ -318,18 +318,52 @@ test("conflicting operation or language coverage blocks both orders on sources a
   }
 });
 
+test("installed CLI accepts reversed full coverage and rejects foreign tags on both source and synthesis", async (t) => {
+  const { report, paths, file, coverage, check } = await fixture(t);
+  const options = { inputs: [paths[0]], installed: true };
+  const source = await report("local", first, checks(first), options);
+  const summary = await report("summary", "prose", checks(first), { ...options, requested: [first] });
+  const originals = await Promise.all([source, summary].map((name) => readFile(file(name), "utf8")));
+  const replace = async (declaration) => {
+    for (const [i, name] of [source, summary].entries()) {
+      await writeFile(file(name), originals[i].replace("coverage=full (zh-Hans)", declaration));
+    }
+  };
+  const create = ["--scaffold-unit", "--source-report", source, "--unit-id", "local", "--unit-out", "reports/coverage/local.json",
+    ...checks(first).flatMap((name) => ["--subcheck", name]), "--register", "--synthesis-report", summary];
+  const query = ["--inspect", "prose", "--audit", first, "--path", paths[0]];
+  await replace("full language coverage (zh-Hans)");
+  coverage(create, 0, true);
+  assert.ok(check(0, true).valid);
+  const valid = coverage(query, 0, true);
+  assert.equal(valid.usable.length, 1);
+  assert.deepEqual(valid.synthesis_errors, []);
+  for (const field of ["coverage=full (fr)", "full language coverage (fr)"]) {
+    await replace(field);
+    assert.match(coverage(create, 1, true), /conflicting prose language/);
+    const invalid = coverage(query, 0, true);
+    assert.match(invalid.invalid[0].reason, /coverage=fr/);
+    assert.match(invalid.synthesis_errors[0], /coverage=fr/);
+    const failure = check(1, true).evidence.checks.find((item) => item.path === `${indexPath}#prose`);
+    assert.equal(failure.errors.filter((item) => /coverage=fr/.test(item.message)).length, 2);
+  }
+});
+
 test("standard declarations isolate language coverage from adjacent fields", () => {
   const unit = { coverage: "full", kind: "local", paths: [], dependencies: [], scope_id: "s", subchecks: checks(first) };
   const report = { stage: "prose", audit: first, skill: { name: "prose-mechanics" }, language: "zh-CN", inputs: [] };
   const errors = (declaration, language = "zh-Hans") => proseUnitIdentity(unit, {
     ...report, engine: { notes: `scope_id=s; ${declaration}; subchecks=${unit.subchecks.join(",")}` },
   }, "unit", { language }).errors;
-  for (const summary of ["Language coverage: full (zh-CN).", "coverage=full", "coverage=full (zh-Hans)"]) {
+  for (const summary of ["Language coverage: full (zh-CN).", "coverage=full", "coverage=full (zh-Hans)",
+    "full language coverage (zh-Hans)", "Full language coverage."]) {
     assert.deepEqual(errors(`operation_coverage=full; ${summary}`), []);
     assert.deepEqual(errors(`${summary}; operation_coverage=full`, "und"), []);
     assert.match(errors(`${summary}; operation_coverage=full`, "en-US")[0].message, /conflicting prose language/);
   }
   for (const summary of ["partial language coverage (zh-Hans)", "skipped language coverage", "coverage=full (en)",
+    "coverage=full (fr)", "full language coverage (fr-CA)", "full; language coverage (zh-Hans)",
+    "full language\ncoverage (zh-Hans)", "coverage=full; full language coverage (zh-Hans)",
     "coverage=full; coverage=full", "coverage=full; scope_id=other", "coverage=full scope_id=other"]) {
     assert.ok(errors(`operation_coverage=full; ${summary}`).length);
     assert.ok(errors(`${summary}; operation_coverage=full`).length);
