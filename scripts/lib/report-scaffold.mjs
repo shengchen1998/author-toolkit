@@ -14,6 +14,7 @@ import {
 } from "./markdown.mjs";
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
+import { proseLanguageFamily } from "./prose-coverage.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
@@ -102,7 +103,8 @@ export function applyReportPreset({ manifest, envelope, preset, scopeId, inputPa
   const generated = {
     schema_version: "2.0.0",
     stage: preset,
-    language: manifest.language,
+    language: preset === "prose" && manifest.language.toLowerCase() === "und" && proseLanguageFamily(envelope.language)
+      ? envelope.language : manifest.language,
   };
   for (const [field, value] of Object.entries(generated)) {
     if (field in envelope && envelope[field] !== value) {

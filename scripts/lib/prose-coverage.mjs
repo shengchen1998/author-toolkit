@@ -44,7 +44,7 @@ function error(instancePath, message) {
 function declarations(notes) {
   const fields = new Map();
   let ambiguous = false;
-  for (const part of notes.split(/[;\r\n]/)) {
+  for (const part of notes.split(/[;\r\n]|[ \t]+(?=[a-z][\w-]*=)/i)) {
     const field = part.trim().replace(/^(full|partial|skipped)\s+(?:language\s+)?coverage\b/i, "coverage=$1");
     const assignment = field.match(/^(scope_id|operation_coverage|requested_audits|subchecks)=(.*)$/);
     const summary = field.match(/^(?:language\s+)?coverage\s*(?:[:=]|\bis\b)\s*(full|partial|skipped)(?:\s*\(([a-z]{2,3}(?:-[a-z0-9]{2,8})*)\))?\.?$/i);
@@ -65,8 +65,8 @@ function declarations(notes) {
   };
 }
 
-function ruleFamily(language) {
-  return language?.match(/^(en|zh)(?:-|$)/i)?.[1].toLowerCase();
+export function proseLanguageFamily(language) {
+  return typeof language === "string" ? language.match(/^(en|zh)(?:-|$)/i)?.[1].toLowerCase() : undefined;
 }
 
 function identity(report, scopeId, projectLanguage, location, unit) {
@@ -74,8 +74,8 @@ function identity(report, scopeId, projectLanguage, location, unit) {
   const label = unit ? `unit ${unit.unit_id}` : `synthesis ${report.report_id}`;
   const fail = (message) => errors.push(error(location, `${label}: ${message}`));
   const { checks, requested, scope, language, full } = declarations(report.engine.notes);
-  const projectFamily = ruleFamily(projectLanguage);
-  const reportFamily = ruleFamily(report.language);
+  const projectFamily = proseLanguageFamily(projectLanguage);
+  const reportFamily = proseLanguageFamily(report.language);
   const chinese = reportFamily === "zh";
   const named = proseAudits.has(report.audit);
   const matches = [...proseAudits.keys()].filter((audit) =>
@@ -102,7 +102,9 @@ function identity(report, scopeId, projectLanguage, location, unit) {
   }
   if (!named && report.audit !== "prose") fail(`conflicting standard prose audit: ${report.audit}`);
   if (report.skill.name !== "prose-mechanics") fail(`standard prose requires prose-mechanics, found ${report.skill.name}`);
-  if ((projectFamily && reportFamily !== projectFamily) || (language && ruleFamily(language) !== reportFamily)) {
+  const coverageFamily = mixed ? language?.toLowerCase() : proseLanguageFamily(language);
+  if ((!mixed && !reportFamily) || (projectFamily && reportFamily !== projectFamily) ||
+      (language && coverageFamily !== (mixed ? "und" : reportFamily))) {
     fail(`conflicting prose language: project=${projectLanguage}, report=${report.language}, coverage=${language ?? "unspecified"}`);
   }
   if (report.stage !== "prose" || scope !== scopeId || !full || report.engine.degraded) {

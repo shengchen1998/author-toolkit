@@ -113,7 +113,7 @@ node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.a
 
 Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. The CLI enforces installed `skill.version`. Omit timestamps for current UTC. Use returned `path` and `report_id` for same-second suffixes.
 
-Presets require the current scope ID. Repeat `--input` for an ordered subset or omit for all scope files. Repeat `--dependency <path>` to hash regular non-scope project files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs (use `--dependency draft-baseline.md`) or an explicit `--no-baseline-dependency`, never both. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current-hash `sha256` inputs.
+Presets require the current scope ID. In `und` projects `--preset prose` accepts `en` or `zh` tags in `envelope.language`. Repeat `--input` for an ordered subset or omit for all scope files. Repeat `--dependency <path>` to hash regular non-scope project files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs (use `--dependency draft-baseline.md`) or an explicit `--no-baseline-dependency`, never both. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current-hash `sha256` inputs.
 
 For `revise-draft` `--preset intake`, omit `--input`. The CLI checks scope membership/hashes and the Manuscript inventory table (order, code points, hashes).
 

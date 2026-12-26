@@ -38,20 +38,23 @@ async function fixture(t) {
   };
   const coverage = (args, ...rest) => run("coverage-index", ["--manifest", manifestFile, ...args], ...rest);
   const check = (status = 0, installed = false) => run("check", ["--project-root", projectRoot, "--full"], status, installed);
-  const report = async (id, audit, subchecks, { inputs = paths, requested, dependency, skill = "prose-mechanics", installed = false } = {}) => {
+  const report = async (id, audit, subchecks, {
+    inputs = paths, requested, dependency, skill = "prose-mechanics", installed = false,
+    language, tag = language ?? manifest.language, declarations, preset = "prose", status = 0,
+  } = {}) => {
     const name = `reports/${id}.md`;
     const notes = ["execution=interactive", "fallback=none", "context=current-scope", "mode=shared", "operation_coverage=full",
-      "coverage=full (zh-Hans)", "segmentation=conversational", "count_unit=mixed", `subchecks=${subchecks.join(",")}`];
+      tag ? `coverage=full (${tag})` : "coverage=full", "segmentation=conversational", "count_unit=mixed", `subchecks=${subchecks.join(",")}`];
     if (requested) notes.push(`requested_audits=${requested.join(",")}`);
-    await writeFile(file(".author-toolkit/body.md"), "# Unrelated heading\n\n## Language coverage\n\nfull (zh-Hans)\n");
+    await writeFile(file(".author-toolkit/body.md"), `# Unrelated heading\n\n## Language coverage\n\nfull (${language ?? manifest.language})\n`);
     await write(".author-toolkit/envelope.json", {
-      audit, report_id: id, skill: { name: skill },
-      engine: { name: "conversational", version: "unknown", degraded: false, notes: notes.join("; ") },
+      audit, language, report_id: id, skill: { name: skill },
+      engine: { name: "conversational", version: "unknown", degraded: false, notes: declarations ?? notes.join("; ") },
     });
-    const output = run("scaffold-report", ["--manifest", manifestFile, "--preset", "prose", "--scope-id", evidenceScopeId,
+    const output = run("scaffold-report", ["--manifest", manifestFile, "--preset", preset, "--scope-id", evidenceScopeId,
       "--output", name, "--record-findings", "--body", ".author-toolkit/body.md", "--envelope", ".author-toolkit/envelope.json",
-      ...inputs.flatMap((item) => ["--input", item]), ...(dependency ? ["--dependency", dependency] : [])], 0, installed);
-    return output.path;
+      ...inputs.flatMap((item) => ["--input", item]), ...(dependency ? ["--dependency", dependency] : [])], status, installed);
+    return status ? output : output.path;
   };
   const add = (id, source, audit, extra = [], status = 0) => coverage(["--scaffold-unit", "--source-report", source,
     "--unit-id", id, "--unit-out", `reports/coverage/${id}.json`, ...checks(audit).flatMap((check) => ["--subcheck", check]),
@@ -371,11 +374,11 @@ test("standard declarations isolate language coverage from adjacent fields", () 
 });
 
 test("a standard English source and synthesis require an English or mixed project", async (t) => {
-  const { manifest, manifestFile, paths, report, file, coverage, check, write } = await fixture(t);
+  const { manifest, manifestFile, paths, report, coverage, check, write } = await fixture(t);
   const audit = "dialogue-tags";
-  const source = await report("tags", audit, checks(audit), { inputs: [paths[0]] });
-  const original = await readFile(file(source), "utf8");
-  await writeFile(file(source), original.replaceAll("zh-Hans", "en-US").replace(checks(audit).join(","), audit));
+  await write(manifestFile, { ...manifest, language: "und" });
+  const source = await report("tags", audit, [audit], { inputs: [paths[0]], language: "en-US", installed: true });
+  await write(manifestFile, manifest);
   const create = ["--scaffold-unit", "--unit-id", "tags", "--unit-out", "reports/coverage/tags.json",
     "--source-report", source, "--subcheck", audit];
   const query = ["--inspect", "prose", "--audit", audit, "--path", paths[0]];
@@ -434,18 +437,20 @@ test("split coverage survives narrowing and accumulation without skipping explic
 });
 
 test("installed CLI composes mixed und checks only from selected path and audit pairs", async (t) => {
-  const { manifest, manifestFile, paths, report, file, read, write, coverage, check } = await fixture(t);
+  const { manifest, manifestFile, paths, report, read, write, coverage, check } = await fixture(t);
   const [a, b, c] = paths;
   const audit = "dialogue-tags";
   const union = [audit, ...checks(audit)];
   const query = ["--inspect", "prose", "--audit", audit];
-  await write(manifestFile, { ...manifest, language: "und" });
-  const publish = async (id, language, inputs, subchecks, requested) => {
-    const name = await report(id, requested ? "prose" : audit, subchecks, { inputs, requested, installed: true });
-    const text = await readFile(file(name), "utf8");
-    await writeFile(file(name), text.replaceAll("zh-Hans", language).replace('"language": "und"', `"language": "${language}"`));
-    return name;
-  };
+  const conflict = /envelope.language conflicts with --preset/;
+  const refused = { language: "en", status: 1, installed: true };
+  assert.match(await report("fixed", audit, [audit], refused), conflict);
+  manifest.language = "und";
+  await write(manifestFile, manifest);
+  assert.match(await report("foreign", audit, [audit], { ...refused, language: "fr" }), conflict);
+  assert.match(await report("other", audit, [audit], { ...refused, preset: "structure" }), conflict);
+  const publish = (id, language, inputs, subchecks, requested) => report(id, requested ? "prose" : audit, subchecks,
+    { inputs, requested, installed: true, language: language === "und" ? undefined : language });
   for (const [language, inputs, subchecks] of [["en", [a, c], [audit]], ["zh-Hans", [b], checks(audit)]]) {
     const source = await publish(language, language, inputs, subchecks);
     coverage(["--scaffold-unit", "--unit-id", language, "--unit-out", `reports/coverage/${language}.json`,
@@ -475,7 +480,38 @@ test("installed CLI composes mixed und checks only from selected path and audit 
     const invalid = await publish(id, language, inputs, subchecks, requested);
     assert.match(coverage(finish(invalid), 1, true), reason);
   }
-  await writeFile(file(synthesis), (await readFile(file(synthesis), "utf8"))
-    .replace(manifest.current_scope.files[2].sha256, "0".repeat(64)));
+  for (const tag of [null, "fr", "en"]) {
+    const name = await report(`summary-${tag}`, "prose", union, { tag, requested: [audit], installed: true });
+    if (tag) assert.match(coverage(finish(name), 1, true), /conflicting prose language/);
+    else assert.equal(coverage(finish(name), 0, true).unit_count, 2);
+  }
+  const stale = structuredClone(manifest);
+  stale.current_scope.files[2].sha256 = "0".repeat(64);
+  await write(manifestFile, stale);
+  const outdated = await publish("outdated", "und", paths, union, [audit]);
+  await write(manifestFile, manifest);
+  await write(".author-toolkit/entry.json", { ...entry, synthesis_report: outdated });
   assert.match(coverage(register, 1, true), /missing or inconsistent prose coverage for manuscript\/chapter-03/);
+});
+
+test("installed CLI reads legacy space-delimited prose declarations and rejects repeated keys", async (t) => {
+  const { paths, report, coverage, check } = await fixture(t);
+  const audit = "dialogue-tags";
+  const names = checks(audit);
+  const fields = `scope_id=${evidenceScopeId} operation_coverage=full subchecks=${names.join(",")}`;
+  const publish = (id, declarations) => report(id, "prose", names, { declarations, installed: true, inputs: [paths[0]] });
+  const source = await publish("legacy", `coverage=full (zh-Hans); ${fields}`);
+  const synthesis = await publish("combined", `Coverage: full. ${fields} requested_audits=${audit}`);
+  const create = (name) => ["--scaffold-unit", "--source-report", name, "--unit-id", "unit", "--unit-out",
+    "reports/coverage/unit.json", ...names.flatMap((item) => ["--subcheck", item]), "--register", "--synthesis-report", synthesis];
+  coverage(create(source), 0, true);
+  const state = coverage(["--inspect", "prose", "--audit", audit, "--path", paths[0]], 0, true);
+  assert.equal(state.first_needed, null);
+  assert.deepEqual(state.synthesis_errors, []);
+  assert.ok(check(0, true).valid);
+  for (const [i, duplicate] of ["scope_id=other", "operation_coverage=partial", "coverage=skipped", `subchecks=${names.join(",")}`].entries()) {
+    const invalid = await publish(`duplicate-${i}`, `coverage=full ${fields} ${duplicate}`);
+    assert.match(coverage(create(invalid), 1, true), /standard prose coverage/);
+    assert.match(coverage(finish(invalid), 1, true), /standard prose coverage/);
+  }
 });
