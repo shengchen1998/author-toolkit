@@ -237,7 +237,7 @@ async function readUnits(projectRoot, manifest, index, operation, verify) {
       const report = source.envelope;
       errors.push(...validateCoverageUnitDependencies(unit, report, location).errors);
       if (operation === "prose") {
-        record.identity = proseUnitIdentity(unit, report, location);
+        record.identity = proseUnitIdentity(unit, report, location, manifest.current_scope.files);
         errors.push(...record.identity.errors);
       }
       record.audit = record.identity?.audits[0] ?? report.audit;
@@ -672,7 +672,7 @@ async function buildScaffoldedCoverageUnit({
   }
 
   if (operation === "prose") {
-    const { errors } = proseUnitIdentity(unit, envelope, sourceReportPath);
+    const { errors } = proseUnitIdentity(unit, envelope, sourceReportPath, manifest.current_scope.files);
     if (errors.length) throw new Error(formatErrors(errors));
   }
   return { unit, unitTarget };

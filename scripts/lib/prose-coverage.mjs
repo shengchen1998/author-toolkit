@@ -80,10 +80,11 @@ function identity(report, scopeId, location, unit) {
   if (unit && !sameChecks(unit.subchecks, expected) && !sameChecks(unit.subchecks, new Set(checks))) {
     fail(`unit prose subchecks: ${differences(unit.subchecks, expected)}`);
   }
-  if (unit && report.skill.name !== "prose-mechanics") fail("standard prose source requires prose-mechanics");
+  if (!named && report.audit !== "prose") fail(`conflicting standard prose audit: ${report.audit}`);
+  if (report.skill.name !== "prose-mechanics") fail(`standard prose requires prose-mechanics, found ${report.skill.name}`);
   if (report.stage !== "prose" || reportEvidenceValue(notes, "scope_id") !== scopeId ||
       reportEvidenceValue(notes, "operation_coverage") !== "full" || languageCoverageFromEngineNotes(notes) !== "full" ||
-      report.engine.degraded) {
+      /\b(?:operation_)?coverage\s*(?:[:=]|is)\s*(?:partial|skipped)\b/i.test(notes) || report.engine.degraded) {
     fail(`standard prose coverage requires the matching scope_id=${scopeId}, full operation and language coverage and a non-degraded run`);
   }
   if (new Set(report.inputs.map((input) => input.path)).size !== report.inputs.length) {
@@ -92,11 +93,15 @@ function identity(report, scopeId, location, unit) {
   return { audits, errors, chinese, explicit: requested !== null };
 }
 
-export function proseUnitIdentity(unit, report, location) {
+export function proseUnitIdentity(unit, report, location, scopeFiles) {
   const result = identity(report, unit.scope_id, location, unit);
   if (result.audits.length) {
     const paths = new Set();
+    const dependencies = new Set(unit.dependencies.map((file) => file.path));
     for (const file of unit.paths) {
+      if (dependencies.has(file.path) || (scopeFiles && !scopeFiles.some((item) => item.path === file.path))) {
+        result.errors.push(error(location, `unit ${unit.unit_id}: prose path must be a target-scope manuscript path distinct from dependencies: ${file.path}`));
+      }
       const input = report.inputs.find((item) => item.path === file.path);
       if (!input || input.version_type !== "sha256" || input.version.toLowerCase() !== file.sha256 || paths.has(file.path)) {
         result.errors.push(error(location, `prose unit path must match a unique SHA-256 source input: ${file.path}`));

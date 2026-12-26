@@ -38,19 +38,19 @@ async function fixture(t) {
   };
   const coverage = (args, ...rest) => run("coverage-index", ["--manifest", manifestFile, ...args], ...rest);
   const check = (status = 0, installed = false) => run("check", ["--project-root", projectRoot, "--full"], status, installed);
-  const report = async (id, audit, subchecks, { inputs = paths, requested, dependency } = {}) => {
+  const report = async (id, audit, subchecks, { inputs = paths, requested, dependency, skill = "prose-mechanics", installed = false } = {}) => {
     const name = `reports/${id}.md`;
     const notes = ["execution=interactive", "fallback=none", "context=current-scope", "mode=shared", "operation_coverage=full",
       "coverage=full (zh-Hans)", "segmentation=conversational", "count_unit=mixed", `subchecks=${subchecks.join(",")}`];
     if (requested) notes.push(`requested_audits=${requested.join(",")}`);
     await writeFile(file(".author-toolkit/body.md"), "# Unrelated heading\n\n## Language coverage\n\nfull (zh-Hans)\n");
     await write(".author-toolkit/envelope.json", {
-      audit, report_id: id, skill: { name: "prose-mechanics" },
+      audit, report_id: id, skill: { name: skill },
       engine: { name: "conversational", version: "unknown", degraded: false, notes: notes.join("; ") },
     });
     const output = run("scaffold-report", ["--manifest", manifestFile, "--preset", "prose", "--scope-id", evidenceScopeId,
       "--output", name, "--record-findings", "--body", ".author-toolkit/body.md", "--envelope", ".author-toolkit/envelope.json",
-      ...inputs.flatMap((item) => ["--input", item]), ...(dependency ? ["--dependency", dependency] : [])]);
+      ...inputs.flatMap((item) => ["--input", item]), ...(dependency ? ["--dependency", dependency] : [])], 0, installed);
     return output.path;
   };
   const add = (id, source, audit, extra = [], status = 0) => coverage(["--scaffold-unit", "--source-report", source,
@@ -70,7 +70,7 @@ test("standard prose names follow the skill's invocation table and Chinese check
 
 test("full prose identity distinguishes Chinese rule sets, shared segmentation and free English descriptions", () => {
   const source = { stage: "prose", skill: { name: "prose-mechanics" }, language: "zh-Hant", audit: "prose", inputs: [] };
-  const unit = { coverage: "full", kind: "local", paths: [], scope_id: "s" };
+  const unit = { coverage: "full", kind: "local", paths: [], dependencies: [], scope_id: "s" };
   const errors = (names, subchecks = names, fields = {}, suffix = "") => proseUnitIdentity({ ...unit, subchecks }, {
     ...source, engine: { notes: `scope_id=s; operation_coverage=full; coverage=full; subchecks=${names.join(",")}${suffix}` }, ...fields,
   }, "unit").errors;
@@ -227,4 +227,86 @@ test("accumulation refuses unsafe overwrites, lock conflicts and malformed optio
   await rm(lock);
   for (const args of [[...inspect, "--register"], [...inspect, "--entry", "entry.json"], ["--accumulate", "prose"],
     [...inspect, "--accumulate", "prose"], [...finish(one), "--audit", first]]) coverage(args, 2);
+});
+
+test("standard checks cannot override a conflicting audit or skill in a source or synthesis", async (t) => {
+  const { report, coverage, read, write, check, paths, add } = await fixture(t);
+  const audit = "dialogue-tags";
+  const inputs = [paths[0]];
+  const options = { inputs, installed: true };
+  const query = ["--inspect", "prose", "--audit", audit, "--path", paths[0]];
+  const wrongSource = await report("foreign", "characters", checks(audit), options);
+  const legacy = await report("local", "prose", checks(audit), options);
+  assert.match(add("refused", wrongSource, audit, [], 1), /conflicting standard prose audit: characters/);
+  const unit = add("good", legacy, audit);
+  const index = await read(indexPath);
+  const entry = index.entries.find((item) => item.operation === "prose");
+  for (const [id, name, skill, reason] of [
+    ["wrong-name", "characters", "prose-mechanics", /conflicting standard prose audit/],
+    ["wrong-skill", "prose", "character-archetypes", /requires prose-mechanics/],
+  ]) {
+    const synthesis = await report(id, name, checks(audit), { ...options, requested: [audit], skill });
+    assert.match(coverage(finish(synthesis), 1, true), reason);
+  }
+  entry.synthesis_report = await report("both-wrong", "characters", checks(audit), {
+    ...options, requested: [audit], skill: "character-archetypes",
+  });
+  entry.synthesis_coverage = "full";
+  await write(indexPath, index);
+  await write(unit.path, { ...await read(unit.path), source_report: wrongSource });
+  const state = coverage(query, 0, true);
+  assert.deepEqual(state.usable, []);
+  assert.match(state.invalid[0].reason, /conflicting standard prose audit/);
+  assert.deepEqual(state.first_needed, { audit, path: paths[0] });
+  assert.match(state.synthesis_errors.join(" "), /characters.*character-archetypes/);
+  const diagnosis = check(1, true).evidence.checks.find((item) => item.path === `${indexPath}#prose`);
+  assert.match(diagnosis.errors.map((item) => item.message).join(" "), /unit good.*synthesis both-wrong/);
+});
+
+test("standard coverage keeps dependencies distinct from manuscript paths even without synthesis", async (t) => {
+  const { report, paths, file, add, write, read, coverage, check } = await fixture(t);
+  const dependency = "base.md";
+  await writeFile(file(dependency), "context");
+  const source = await report("with-context", first, checks(first), { inputs: [paths[0]], dependency });
+  const output = add("with-context", source, first);
+  const unit = await read(output.path);
+  const entry = (await read(indexPath)).entries.find((item) => item.operation === "prose");
+  await write(".author-toolkit/entry.json", entry);
+  for (const fields of [
+    { paths: unit.dependencies },
+    { paths: unit.dependencies, dependencies: [] },
+    { dependencies: [...unit.dependencies, ...unit.paths] },
+  ]) {
+    await write(output.path, { ...unit, ...fields });
+    assert.match(coverage(["--entry", ".author-toolkit/entry.json"], 1, true), /target-scope manuscript path distinct from dependencies/);
+    assert.match(coverage(inspect).invalid[0].reason, /target-scope manuscript path/);
+    assert.ok(check(1, true).evidence.checks.some((item) => item.errors.some((error) => /target-scope manuscript path/.test(error.message))));
+  }
+});
+
+test("conflicting operation or language coverage blocks both orders on sources and full syntheses", async (t) => {
+  const { report, paths, file, add, read, write, coverage, check } = await fixture(t);
+  const options = { inputs: [paths[0]], installed: true };
+  const source = await report("source", first, checks(first), options);
+  const synthesis = await report("summary", "prose", checks(first), { ...options, requested: [first] });
+  add("local", source, first);
+  coverage(finish(synthesis), 0, true);
+  const entry = (await read(indexPath)).entries.find((item) => item.operation === "prose");
+  await write(".author-toolkit/entry.json", entry);
+  const originals = await Promise.all([source, synthesis].map((name) => readFile(file(name), "utf8")));
+  for (const full of ["operation_coverage=full", "coverage=full (zh-Hans)"]) {
+    const partial = full.replace("full", "partial");
+    for (const values of [[full, partial], [partial, full]]) {
+      for (const [i, name] of [source, synthesis].entries()) {
+        await writeFile(file(name), originals[i].replace(full, values.join("; ")));
+      }
+      const error = coverage(["--entry", ".author-toolkit/entry.json"], 1, true);
+      assert.match(error, /unit local: standard prose coverage.*synthesis summary: standard prose coverage/);
+      const state = coverage(inspect, 0, true);
+      assert.match(state.invalid[0].reason, /full operation and language coverage/);
+      assert.match(state.synthesis_errors[0], /full operation and language coverage/);
+      const diagnosis = check(1, true).evidence.checks.find((item) => item.path === `${indexPath}#prose`);
+      assert.equal(diagnosis.errors.filter((item) => /full operation and language coverage/.test(item.message)).length, 2);
+    }
+  }
 });
