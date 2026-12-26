@@ -114,6 +114,11 @@ function table(lines, heading, headings, errors, aliases = []) {
   return { rows, end };
 }
 
+function isIndependentTableSeparator(line = "", columns) {
+  const cells = line.trim().replace(/^\||\|$/g, "").split("|");
+  return cells.length === columns && cells.every((cell) => /^:?-+:?$/.test(cell.trim()));
+}
+
 function interruptedReviewIds({ lines, start }, end, errors) {
   const ids = new Set();
   let cursor = end;
@@ -126,7 +131,7 @@ function interruptedReviewIds({ lines, start }, end, errors) {
       if (cells?.length !== REVIEW_HEADINGS.length) break;
       const id = cleanTrackerCell(cells[0]);
       if (!ID_PATTERN.test(id) || !DISPOSITIONS.has(cleanTrackerCell(cells[3]))) break;
-      if (cursor === firstRow && isTableSeparator(lines[cursor + 1], cells.length)) break;
+      if (cursor === firstRow && isIndependentTableSeparator(lines[cursor + 1], cells.length)) break;
       ids.add(id);
       cursor += 1;
     }

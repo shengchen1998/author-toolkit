@@ -332,6 +332,8 @@ test("draft baseline leaves trailing whitespace, unrelated text and subsequent t
   for (const suffix of [
     "", " \t\n", `Notes\n${row}`, `## Open questions and scope notes\n${row}`,
     `${REVIEW_HEADINGS}\n${row}`, `${row}\n|---|---|---|---|---|\n${row}`,
+    `${row}\n---|---|---|---|---\n${row}`, `${row}\n|-|-|-|-|-|\n${row}`,
+    `${row}\n :-- | -: | :-: | - | - | \n${row}`, `${row}\n| - | - | - | - | -\n${row}`,
     "| O-004 | Notes | Here | Pending | Later |", "| A | B | C | keep | D |",
   ]) {
     const valid = validateDraftBaseline(`${fixture()} \t\n${suffix}`);
@@ -340,6 +342,16 @@ test("draft baseline leaves trailing whitespace, unrelated text and subsequent t
     const missing = validateDraftBaseline(`${fixture({ review: defaultReview().slice(0, 3) })}\n${suffix}`);
     assert.deepEqual(missing.errors.map((error) => error.message), ["missing review row for O-004"], suffix);
   }
+});
+
+test("only independent tables allow short delimiters and optional outer pipes", () => {
+  for (const delimiter of ["|-|-|-|-|-|", "---|---|---|---|---"]) {
+    const headings = REVIEW_HEADINGS.replace("|---|---|---|---|---|", delimiter);
+    const invalid = fixture().replace(REVIEW_HEADINGS, headings);
+    assert.match(messages(invalid), /expected the Assertion ID, Drafted observed assertion/);
+  }
+  const interrupted = fixture({ review: ["", defaultReview()[0], "-|-|-|-"] });
+  assert.match(messages(interrupted), /Remove 1 blank line before 1 review row/);
 });
 
 test("draft baseline validation rejects a move without its recorded destination", () => {
