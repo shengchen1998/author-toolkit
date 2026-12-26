@@ -236,7 +236,7 @@
     },
     {
       "path": "scripts/lib/manuscript.mjs",
-      "sha256": "1784572ea91a74275e521c6fad27d8ca376aef970884028c9ec53382fe5c9d7e"
+      "sha256": "6934a86ad7db9b44a8e5338e04682980b457598898d184273411d1a8e485463c"
     },
     {
       "path": "scripts/lib/markdown-sections.mjs",

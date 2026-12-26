@@ -1,4 +1,4 @@
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 const MANUSCRIPT_EXTENSIONS = new Set([".md", ".markdown", ".txt"]);
@@ -8,13 +8,29 @@ function portablePath(value) {
   return value.split(path.sep).join("/");
 }
 
-function operationalRoots(paths) {
-  return [
-    ...ALWAYS_OPERATIONAL,
-    ...Object.values(paths).filter((value) => typeof value === "string"),
-  ]
-    .filter(Boolean)
-    .map((value) => path.posix.normalize(value).replace(/\/$/, ""));
+function fileIdentity(stats) {
+  return `${stats.dev}:${stats.ino}`;
+}
+
+async function operationalRoots(projectRoot, paths) {
+  const roots = new Set([...ALWAYS_OPERATIONAL, ...Object.values(paths)]
+    .filter((value) => typeof value === "string" && value)
+    .map((value) => path.posix.normalize(value).replace(/\/$/, "")));
+  const linkedFiles = new Set();
+  await Promise.all([...roots].map(async (root) => {
+    const target = path.resolve(projectRoot, root);
+    let resolved;
+    try {
+      resolved = await realpath(target);
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return;
+      throw error;
+    }
+    roots.add(portablePath(path.relative(projectRoot, resolved)) || ".");
+    const stats = await stat(resolved, { bigint: true });
+    if (stats.isFile() && stats.nlink > 1n) linkedFiles.add(fileIdentity(stats));
+  }));
+  return { roots: [...roots], linkedFiles };
 }
 
 function isOperational(relativePath, roots) {
@@ -26,18 +42,24 @@ function isOperational(relativePath, roots) {
 
 export async function collectManuscriptInventory(projectRoot, manuscriptRoot, paths = {}) {
   const absoluteRoot = path.resolve(projectRoot, manuscriptRoot);
-  const roots = operationalRoots(paths);
+  const [projectReal, manuscriptReal] = await Promise.all([realpath(projectRoot), realpath(absoluteRoot)]);
+  const { roots, linkedFiles } = await operationalRoots(projectReal, paths);
+  const physicalRoot = path.relative(projectReal, manuscriptReal);
+  const rootAlias = physicalRoot !== path.relative(projectRoot, absoluteRoot);
   const entries = [];
 
   async function add(absolute, file) {
     const relativePath = portablePath(path.relative(projectRoot, absolute));
-    entries.push({
-      absolute,
-      path: relativePath,
-      extension: path.extname(relativePath).toLowerCase(),
-      file,
-      operational: isOperational(relativePath, roots),
-    });
+    const extension = path.extname(relativePath).toLowerCase();
+    let operational = isOperational(relativePath, roots);
+    if (!operational && rootAlias) {
+      const physical = path.join(physicalRoot, path.relative(absoluteRoot, absolute));
+      operational = isOperational(portablePath(physical), roots);
+    }
+    if (!operational && file && linkedFiles.size && MANUSCRIPT_EXTENSIONS.has(extension)) {
+      operational = linkedFiles.has(fileIdentity(await lstat(absolute, { bigint: true })));
+    }
+    entries.push({ absolute, path: relativePath, extension, file, operational });
   }
 
   async function visit(directory) {
