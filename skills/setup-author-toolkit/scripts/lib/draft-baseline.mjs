@@ -82,6 +82,11 @@ function section(lines, heading, errors) {
   return locatedSection(lines, heading, errors).lines;
 }
 
+function isTableSeparator(line, columns) {
+  const cells = splitTrackerRow(line ?? "");
+  return cells?.length === columns && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
 function table(lines, heading, headings, errors, aliases = []) {
   const acceptedHeadings = [headings, ...aliases];
   const tableIndex = lines.findIndex((line) => {
@@ -90,26 +95,50 @@ function table(lines, heading, headings, errors, aliases = []) {
       cells?.length === candidate.length && cells.every((cell, index) => cell === candidate[index])
     ));
   });
-  const separator = splitTrackerRow(lines[tableIndex + 1] ?? "");
-  if (
-    tableIndex === -1 ||
-    separator?.length !== headings.length ||
-    !separator.every((cell) => /^:?-{3,}:?$/.test(cell))
-  ) {
+  if (tableIndex === -1 || !isTableSeparator(lines[tableIndex + 1], headings.length)) {
     errors.push(baselineError(`/${heading}`, `expected the ${headings.join(", ")} table`));
-    return [];
+    return { rows: [], end: lines.length };
   }
   const rows = [];
-  for (const [index, line] of lines.slice(tableIndex + 2).entries()) {
-    if (!line.trim()) break;
-    const cells = splitTrackerRow(line);
+  const firstRow = tableIndex + 2;
+  let end = firstRow;
+  for (; end < lines.length && lines[end].trim(); end += 1) {
+    const index = end - firstRow;
+    const cells = splitTrackerRow(lines[end]);
     if (!cells || cells.length !== headings.length) {
       errors.push(baselineError(`/${heading}/${index}`, `row must have ${headings.length} columns`));
       continue;
     }
-    rows.push({ cells, index, lineIndex: tableIndex + 2 + index });
+    rows.push({ cells, index, lineIndex: end });
   }
-  return rows;
+  return { rows, end };
+}
+
+function interruptedReviewIds({ lines, start }, end, errors) {
+  const ids = new Set();
+  let cursor = end;
+  while (cursor < lines.length && !lines[cursor].trim()) {
+    const gap = cursor;
+    while (cursor < lines.length && !lines[cursor].trim()) cursor += 1;
+    const firstRow = cursor;
+    while (cursor < lines.length) {
+      const cells = splitTrackerRow(lines[cursor]);
+      if (cells?.length !== REVIEW_HEADINGS.length) break;
+      const id = cleanTrackerCell(cells[0]);
+      if (!ID_PATTERN.test(id) || !DISPOSITIONS.has(cleanTrackerCell(cells[3]))) break;
+      if (cursor === firstRow && isTableSeparator(lines[cursor + 1], cells.length)) break;
+      ids.add(id);
+      cursor += 1;
+    }
+    const count = cursor - firstRow;
+    if (!count) break;
+    const blanks = firstRow - gap;
+    errors.push(baselineError(
+      `/${REVIEW}`,
+      `baseline line ${start + gap + 1}: ${REVIEW} table interrupted. Remove ${blanks} blank line${blanks === 1 ? "" : "s"} before ${count} review row${count === 1 ? "" : "s"} starting at line ${start + firstRow + 1}.`,
+    ));
+  }
+  return ids;
 }
 
 function registerLocation(locations, id, heading, index, errors, duplicateHint = "", assertion = null, extra = {}) {
@@ -179,7 +208,7 @@ function observedIds(lines, locations, errors) {
 }
 
 function destinationIds(lines, heading, headings, locations, errors) {
-  const rows = table(lines, heading, headings, errors, [["Source ID", ...headings.slice(1)]]);
+  const { rows } = table(lines, heading, headings, errors, [["Source ID", ...headings.slice(1)]]);
   for (const { cells, index } of rows) {
     const id = cleanTrackerCell(cells[0]);
     if (id === "—") continue;
@@ -356,9 +385,11 @@ export function validateDraftBaseline(markdown) {
   destinationIds(section(lines, INFERRED, errors), INFERRED, INFERRED_HEADINGS, locations, errors);
   destinationIds(section(lines, UNKNOWN, errors), UNKNOWN, UNKNOWN_HEADINGS, locations, errors);
 
-  const reviewRows = table(section(lines, REVIEW, errors), REVIEW, REVIEW_HEADINGS, errors);
+  const reviewSection = locatedSection(lines, REVIEW, errors);
+  const { rows: reviewRows, end } = table(reviewSection.lines, REVIEW, REVIEW_HEADINGS, errors);
+  const interruptedIds = interruptedReviewIds(reviewSection, end, errors);
   if (header.status[0] === "derived") {
-    if (!reviewRows.length) {
+    if (!reviewRows.length && !interruptedIds.size) {
       errors.push(baselineError(`/${REVIEW}`, "derived draft baseline requires at least one source-fidelity review row"));
     }
     for (const [id, location] of locations) {
@@ -417,7 +448,7 @@ export function validateDraftBaseline(markdown) {
   }
 
   for (const id of locations.keys()) {
-    if (!reviewed.has(id)) {
+    if (!reviewed.has(id) && !interruptedIds.has(id)) {
       errors.push(baselineError(`/${REVIEW}`, `missing review row for ${id}`));
     }
   }
@@ -672,7 +703,8 @@ function citationTargets(lines) {
 
   const addTableRows = (heading, headings, aliases = []) => {
     const located = locatedSection(lines, heading, []);
-    for (const { cells, lineIndex } of table(located.lines, heading, headings, [], aliases)) {
+    const { rows } = table(located.lines, heading, headings, [], aliases);
+    for (const { cells, lineIndex } of rows) {
       targets.push({
         lineIndex: located.start + lineIndex,
         segments: cells,

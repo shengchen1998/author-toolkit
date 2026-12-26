@@ -278,6 +278,70 @@ test("draft baseline validation reports missing and duplicate review rows", () =
   assert.match(messages(duplicate), /duplicate review row for O-001/);
 });
 
+test("draft baseline CLI locates a blank line after the review separator without a missing-row cascade", async (t) => {
+  const { project } = await copyProject(t);
+  const entries = Array.from({ length: 18 }, (_, index) => ({
+    id: `O-${String(index + 1).padStart(3, "0")}`,
+    citation: "manuscript/chapter-01.md:1",
+  }));
+  const valid = citationFixture(entries);
+  const blankLine = valid.split(REVIEW_HEADINGS)[0].split("\n").length + 2;
+  const interrupted = valid.replace(REVIEW_HEADINGS, `${REVIEW_HEADINGS}\n`);
+  const file = path.join(project, "proposal.md");
+  const args = ["--project-root", project, "--draft-baseline", "proposal.md"];
+  await writeFile(file, interrupted, "utf8");
+  const failure = runValidator(args);
+  assert.equal(failure.status, 1, failure.stderr);
+  assert.ok(failure.stderr.includes(`baseline line ${blankLine}: Source-fidelity review table interrupted. Remove 1 blank line before 18 review rows starting at line ${blankLine + 1}.`), failure.stderr);
+  assert.doesNotMatch(failure.stderr, /missing review row/);
+
+  await writeFile(file, valid, "utf8");
+  const repaired = runValidator(args);
+  assert.equal(repaired.status, 0, repaired.stderr);
+  assert.match(repaired.stdout, /review_rows=18/);
+});
+
+test("draft baseline reports each gap and genuinely missing ID without counting detached rows", () => {
+  const [first, second, , fourth] = defaultReview();
+  const review = [first, " \t", "", second.replace("O-002", "`O-002`"), "", fourth];
+  const markdown = fixture({ review });
+  const line = markdown.split("\n").indexOf(first) + 2;
+  const result = validateDraftBaseline(markdown.replaceAll("\n", "\r\n"));
+  assert.equal(result.valid, false);
+  assert.equal(result.summary.review_rows, 1);
+  assert.deepEqual(result.errors.map((error) => error.message), [
+    `baseline line ${line}: Source-fidelity review table interrupted. Remove 2 blank lines before 1 review row starting at line ${line + 2}.`,
+    `baseline line ${line + 3}: Source-fidelity review table interrupted. Remove 1 blank line before 1 review row starting at line ${line + 4}.`,
+    "missing review row for O-003",
+  ]);
+
+  const derived = headedFixture({
+    status: "derived",
+    includeHistoryHeading: false,
+    overrides: { review: ["", ...compactKeepReview()] },
+  });
+  const detached = validateDraftBaseline(derived);
+  assert.equal(detached.valid, false);
+  assert.equal(detached.summary.review_rows, 0);
+  assert.equal(detached.errors.length, 1);
+  assert.match(detached.errors[0].message, /Remove 1 blank line before 4 review rows/);
+});
+
+test("draft baseline leaves trailing whitespace, unrelated text and subsequent tables outside the review", () => {
+  const row = defaultReview()[3];
+  for (const suffix of [
+    "", " \t\n", `Notes\n${row}`, `## Open questions and scope notes\n${row}`,
+    `${REVIEW_HEADINGS}\n${row}`, `${row}\n|---|---|---|---|---|\n${row}`,
+    "| O-004 | Notes | Here | Pending | Later |", "| A | B | C | keep | D |",
+  ]) {
+    const valid = validateDraftBaseline(`${fixture()} \t\n${suffix}`);
+    assert.deepEqual(valid.errors, [], suffix);
+    assert.equal(valid.summary.review_rows, 4);
+    const missing = validateDraftBaseline(`${fixture({ review: defaultReview().slice(0, 3) })}\n${suffix}`);
+    assert.deepEqual(missing.errors.map((error) => error.message), ["missing review row for O-004"], suffix);
+  }
+});
+
 test("draft baseline validation rejects a move without its recorded destination", () => {
   const markdown = fixture({ inferred: [] });
   const result = validateDraftBaseline(markdown);

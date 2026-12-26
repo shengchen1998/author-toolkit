@@ -12,6 +12,8 @@ node <setup-skill-root>/scripts/validate.mjs --project-root <project-root> --dra
 
 It checks the required `Observed in the text` subsections, final ID coverage, review rows, revision and move details, dispositions, and recorded locations. The broader validator also reads historical formats. For `publish-baseline`, supply `Status: proposed`, the exact confirmed `Scope ID`, and every current manuscript path paired with its SHA-256 in reading order (`- Input versions: manuscript/1.md sha256:<hash>; manuscript/2.md sha256:<hash>`). Use real paths and hashes. Include at least one source-fidelity review row and an explicit `path:line` citation for each final Observed assertion. Refresh incompatible legacy proposals against the manuscript, repeat source review for changed assertions and revalidate before publication.
 
+If the validator reports `Source-fidelity review table interrupted`, remove the indicated blank lines so all review rows follow the separator in one continuous table. Revalidate before publication.
+
 ## Citations and verbatim quotations
 
 For an explicit machine-checked citation, use a portable manuscript path with 1-based lines, comma-separated lines, or an inclusive range, such as `manuscript/1.md:3`, `manuscript/1.md:3,5`, or `manuscript/1.md:23-31`; backticks around the path and lines are optional. A path and lines without a quotation remain valid.

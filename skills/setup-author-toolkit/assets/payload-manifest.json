@@ -180,7 +180,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "9bb47a080eff23836e5776b310fb8a463b0d47ed602db70f4a99e5cbef14d376"
+      "sha256": "edfd9ad377bb58c2b1d1d2517593349922f71e7cd0ad86bfa4764d0909cd7811"
     },
     {
       "path": "scripts/lib/edit-batch.mjs",
