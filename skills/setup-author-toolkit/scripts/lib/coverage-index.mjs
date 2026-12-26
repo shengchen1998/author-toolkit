@@ -3,19 +3,42 @@ import path from "node:path";
 
 import { writeJsonAtomic } from "./atomic-json.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
-import { validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
-import { validateCoverageIndexSchema, validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
+import { languageCoverageFromEngineNotes, reportEvidenceValue, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
+import { proseAudits, proseUnitIdentity, validateProseComposition } from "./prose-coverage.mjs";
+import { sha256 } from "./state-files.mjs";
+import { EVIDENCE_REPORT_STAGES } from "./findings.mjs";
+import { REPORT_STAGES, validateCoverageIndexSchema, validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { applyEvidenceRetention } from "./evidence-retention.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
 
-const EVIDENCE_REPORT_STAGES = new Set([
-  "draft-baseline",
-  "diagnostics",
-  "current-scope-review",
-  "final-review",
-]);
+function indexPath(manifest) {
+  return path.posix.join(manifest.paths.reports, "coverage-index.json");
+}
+
+async function readIndex(projectRoot, manifest) {
+  const file = path.resolve(projectRoot, indexPath(manifest));
+  let index;
+  try {
+    await assertRegularFile(projectRoot, file);
+    index = JSON.parse(await readFile(file, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw new Error(`cannot read existing coverage index: ${error.message}`);
+  }
+  if (!validateCoverageIndex(index).valid) {
+    throw new Error("existing coverage index is invalid; reconcile it before registration");
+  }
+  return index;
+}
+
+async function assertRegularFile(root, target) {
+  if (!(await lstat(target)).isFile() || !isInsideRoot(await realpath(root), await realpath(target))) {
+    throw new Error(`expected a regular file beneath ${root}: ${target}`);
+  }
+}
+
 const SYNTHESIS_COVERAGES = new Set(["full", "partial", "skipped"]);
 
 function failure(instancePath, message) {
@@ -121,7 +144,7 @@ async function validateReportReference(projectRoot, manifest, relativePath, loca
   let envelope = null;
   try {
     const reportPath = path.resolve(projectRoot, relativePath);
-    if (!(await lstat(reportPath)).isFile()) throw new Error("report must be a regular file");
+    await assertRegularFile(path.resolve(projectRoot, manifest.paths.reports), reportPath);
     const report = validateMarkdownReport(await readFile(reportPath, "utf8"));
     envelope = report.envelope ?? null;
     errors.push(...report.errors.map((error) => ({
@@ -147,70 +170,183 @@ function projectReport(projectRoot, manifest, relativePath) {
   return path.dirname(target) === reportsRoot || path.dirname(target).startsWith(`${reportsRoot}${path.sep}`);
 }
 
-export async function validateCoverageRegistration(projectRoot, manifest, index, operation) {
-  const errors = [];
-  const indexValidation = validateCoverageIndex(index);
-  errors.push(...indexValidation.errors);
-  if (indexValidation.valid && index.scope_id !== manifest.current_scope?.scope_id) {
-    errors.push(failure("/scope_id", "coverage index scope_id must match the confirmed current scope"));
-  }
+function currentInputs(projectRoot, scope) {
+  const hashes = new Map(scope.files.map((file) => [file.path, file.sha256]));
+  const actual = new Map();
+  return async (report, unit) => {
+    const selected = new Map(unit?.paths.map((file) => [file.path, file.sha256]));
+    const dependencies = new Set(unit?.dependencies.map((file) => file.path));
+    const inputs = new Map();
+    for (const input of report.inputs) {
+      if (inputs.has(input.path)) throw new Error(`duplicate source input: ${input.path}`);
+      inputs.set(input.path, input);
+      if (unit && hashes.has(input.path) && !selected.has(input.path) && !dependencies.has(input.path)) continue;
+      const file = path.resolve(projectRoot, input.path);
+      if (!actual.has(input.path)) {
+        await assertRegularFile(projectRoot, file);
+        actual.set(input.path, sha256(await readFile(file)));
+      }
+      if (input.version_type !== "sha256" || actual.get(input.path) !== input.version.toLowerCase() ||
+          (hashes.has(input.path) && actual.get(input.path) !== hashes.get(input.path))) {
+        throw new Error(`stale or unverifiable ${hashes.has(input.path) ? "input" : "dependency"}: ${input.path}`);
+      }
+    }
+    for (const file of unit?.paths ?? []) {
+      if (hashes.get(file.path) !== file.sha256 || inputs.get(file.path)?.version.toLowerCase() !== file.sha256 ||
+          dependencies.has(file.path)) throw new Error(`coverage path does not match source and current scope: ${file.path}`);
+    }
+  };
+}
 
-  const seenUnits = new Set(index.entries
-    .filter((entry) => entry.operation !== operation)
-    .flatMap((entry) => entry.units.map((reference) => reference.unit_id)));
-  for (const [entryIndex, entry] of index.entries.entries()) {
-    if (entry.operation !== operation) continue;
-    for (const [unitIndex, reference] of (Array.isArray(entry.units) ? entry.units : []).entries()) {
-      const location = `/entries/${entryIndex}/units/${unitIndex}`;
-      if (!projectReport(projectRoot, manifest, reference.path)) {
-        errors.push(failure(`${location}/path`, "coverage units must be beneath the registered reports path"));
+async function readUnits(projectRoot, manifest, index, operation, verify) {
+  const entries = index?.entries ?? [];
+  const position = entries.findIndex((entry) => entry.operation === operation);
+  const records = [];
+  const ids = new Map();
+  for (const entry of entries) {
+    for (const { unit_id } of entry.units) ids.set(unit_id, (ids.get(unit_id) ?? 0) + 1);
+  }
+  for (const [i, reference] of (entries[position]?.units ?? []).entries()) {
+    const location = `/entries/${position}/units/${i}`;
+    const errors = [];
+    const record = { reference, errors, location };
+    records.push(record);
+    try {
+      if (!projectReport(projectRoot, manifest, reference.path)) throw new Error("coverage units must be beneath the registered reports path");
+      await assertRegularFile(path.resolve(projectRoot, manifest.paths.reports), path.resolve(projectRoot, reference.path));
+      const unit = await readJson(projectRoot, reference.path, "coverage unit", errors);
+      const schema = validateCoverageUnitSchema(unit);
+      if (!schema.valid) {
+        errors.push(...schema.errors.map((item) => ({ ...item, instancePath: `${location}${item.instancePath}` })));
         continue;
       }
-      const unit = await readJson(projectRoot, reference.path, "coverage unit", errors);
-      if (!unit) continue;
-      const schema = validateCoverageUnitSchema(unit);
-      errors.push(...schema.errors.map((error) => ({
-        ...error,
-        instancePath: `${location}${error.instancePath}`,
-      })));
-      if (seenUnits.has(unit.unit_id)) {
-        errors.push(failure(`${location}/unit_id`, `coverage unit ID is referenced more than once: ${unit.unit_id}`));
+      record.unit = unit;
+      if (ids.get(unit.unit_id) > 1 || (unit.unit_id !== reference.unit_id && ids.has(unit.unit_id))) {
+        errors.push(failure(location, `coverage unit ID is referenced more than once: ${unit.unit_id}`));
       }
-      seenUnits.add(unit.unit_id);
-      if (unit.unit_id !== reference.unit_id || unit.operation !== entry.operation) {
+      if (unit.unit_id !== reference.unit_id || unit.operation !== operation) {
         errors.push(failure(location, "coverage unit ID and operation must match the index reference"));
       }
       if (unit.kind !== "local" || unit.coverage !== "full") {
-        errors.push(failure(`${location}/unit_id`, "a coverage index entry composes only full local coverage units"));
+        errors.push(failure(location, "a coverage index entry composes only full local coverage units"));
       }
-      const sourceReport = await validateReportReference(
-        projectRoot,
-        manifest,
-        unit.source_report,
-        `${location}/source_report`,
-        entry.operation,
-        unit.scope_id,
-        "coverage source report",
-      );
-      errors.push(...sourceReport.errors);
-      if (sourceReport.envelope) {
-        errors.push(...validateCoverageUnitDependencies(unit, sourceReport.envelope, location).errors);
+      const source = await validateReportReference(projectRoot, manifest, unit.source_report,
+        `${location}/source_report`, operation, unit.scope_id, "coverage source report");
+      errors.push(...source.errors);
+      if (source.errors.length) continue;
+      const report = source.envelope;
+      errors.push(...validateCoverageUnitDependencies(unit, report, location).errors);
+      if (operation === "prose") {
+        record.identity = proseUnitIdentity(unit, report, location);
+        errors.push(...record.identity.errors);
       }
-    }
-    if (entry.synthesis_report) {
-      const synthesisReport = await validateReportReference(
-        projectRoot,
-        manifest,
-        entry.synthesis_report,
-        `/entries/${entryIndex}/synthesis_report`,
-        entry.operation,
-        index.scope_id,
-        "synthesis report",
-      );
-      errors.push(...synthesisReport.errors);
+      record.audit = record.identity?.audits[0] ?? report.audit;
+      if (verify && !errors.length) {
+        if (reportEvidenceValue(report.engine.notes, "scope_id") !== unit.scope_id ||
+            reportEvidenceValue(report.engine.notes, "operation_coverage") !== "full" ||
+            report.engine.degraded || languageCoverageFromEngineNotes(report.engine.notes) !== "full") {
+          throw new Error("reuse requires matching source scope, full operation and language coverage and a non-degraded run");
+        }
+        await verify(report, unit);
+      }
+    } catch (error) {
+      errors.push(failure(location, error.message));
     }
   }
-  return result(errors);
+  const pairs = new Map();
+  for (const record of records.filter((record) => record.identity?.audits.length && !record.errors.length)) {
+    for (const file of record.unit.paths) {
+      const key = `${file.path}\0${record.audit}`;
+      const other = pairs.get(key);
+      if (other) {
+        for (const item of [record, other]) {
+          item.errors.push(failure(item.location, `duplicate prose coverage for ${file.path} / ${record.audit}`));
+        }
+      } else pairs.set(key, record);
+    }
+  }
+  return records;
+}
+
+async function validateComposition(projectRoot, manifest, entry, records, verify, request) {
+  const errors = [];
+  const scope = manifest.current_scope;
+  let synthesis;
+  if (entry.synthesis_report) {
+    const report = await validateReportReference(projectRoot, manifest, entry.synthesis_report,
+      "/synthesis_report", entry.operation, scope.scope_id, "synthesis report");
+    errors.push(...report.errors);
+    if (!report.errors.length && entry.synthesis_coverage === "full") {
+      synthesis = report.envelope;
+      if (verify) {
+        try {
+          await verify(synthesis);
+        } catch (error) {
+          errors.push(failure("/synthesis_report", error.message));
+        }
+      }
+    }
+  }
+  if (entry.operation === "prose") {
+    errors.push(...validateProseComposition(records, synthesis, scope.scope_id, scope.files, "/synthesis_report", request));
+  }
+  return errors;
+}
+
+export async function validateCoverageRegistration(projectRoot, manifest, index, operation, verify) {
+  const validation = validateCoverageIndex(index);
+  if (!validation.valid) return validation;
+  if (index.scope_id !== manifest.current_scope?.scope_id) {
+    return result([failure("/scope_id", "coverage index scope_id must match the confirmed current scope")]);
+  }
+  const entry = index.entries.find((entry) => entry.operation === operation);
+  if (!entry) return result([failure("/entries", `missing operation: ${operation}`)]);
+  const records = await readUnits(projectRoot, manifest, index, operation, verify);
+  return result([...records.flatMap((record) => record.errors),
+    ...await validateComposition(projectRoot, manifest, entry, records, verify)]);
+}
+
+async function reusableUnits(projectRoot, manifest, index, operation, verify) {
+  const records = await readUnits(projectRoot, manifest, index, operation, verify);
+  const usable = records.filter((record) => !record.errors.length);
+  const invalid = records.filter((record) => record.errors.length).map((record) => ({
+    ...record.reference, audit: record.audit, source_report: record.unit?.source_report, reason: formatErrors(record.errors),
+  }));
+  return { usable, invalid };
+}
+
+export async function inspectCoverage({ projectRoot, manifest, operation, audits = [], inputPaths = [] }) {
+  const scope = manifest.current_scope;
+  if (!REPORT_STAGES.includes(operation)) throw new Error(`unknown coverage operation: ${operation}`);
+  if (scope?.status !== "confirmed") throw new Error("coverage inspection requires a confirmed current scope");
+  const paths = scope.files.map((file) => file.path).filter((file) => !inputPaths.length || inputPaths.includes(file));
+  if (inputPaths.length && inputPaths.length !== paths.length) throw new Error("select unique current-scope paths");
+  if (new Set(audits).size !== audits.length || audits.some((audit) => !audit.trim() ||
+      (operation === "prose" && !proseAudits.has(audit)))) throw new Error("select unique, known audits");
+  const selected = audits.length ? audits : operation === "prose" ? [...proseAudits.keys()] : [];
+  const index = await readIndex(projectRoot, manifest);
+  const entry = index?.entries.find((entry) => entry.operation === operation);
+  const verify = currentInputs(projectRoot, scope);
+  const { usable, invalid } = await reusableUnits(projectRoot, manifest, index, operation, verify);
+  const missing = [];
+  for (const audit of selected) {
+    const covered = new Set(usable.filter((record) => record.audit === audit).flatMap(({ unit }) => unit.paths.map((file) => file.path)));
+    for (const path of paths) if (!covered.has(path)) missing.push({ audit, path });
+  }
+  const synthesisErrors = entry
+    ? await validateComposition(projectRoot, manifest, entry, usable, verify, { audits: selected, paths }) : [];
+  return {
+    operation,
+    scope_id: scope.scope_id,
+    usable: usable.filter(({ audit, unit }) => (!selected.length || selected.includes(audit)) && unit.paths.some((file) => paths.includes(file.path)))
+      .map(({ reference, audit, unit }) => ({ ...reference, audit, source_report: unit.source_report, paths: unit.paths.map((file) => file.path) })),
+    invalid,
+    missing,
+    first_needed: missing[0] ?? null,
+    synthesis_report: entry?.synthesis_report ?? null,
+    synthesis_coverage: entry?.synthesis_coverage ?? null,
+    synthesis_errors: synthesisErrors.map((item) => item.message),
+  };
 }
 
 export function composeCoverageIndex(index, entry, scopeId, updatedAt) {
@@ -224,64 +360,76 @@ export async function updateCoverageIndex({
   manifestPath,
   manifest,
   entryFile,
+  accumulate,
+  synthesisReport,
+  synthesisCoverage,
   updatedAt = new Date().toISOString(),
   cleanupInputs = false,
 }) {
   if (!manifest.current_scope || manifest.current_scope.status !== "confirmed") {
     throw new Error("coverage index registration requires a confirmed current scope");
   }
-  const scopeId = manifest.current_scope.scope_id;
   return withProjectWriteLock(manifestPath, manifest, async () => {
-    const recordedManifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    if (!validateManifest(recordedManifest).valid || JSON.stringify(recordedManifest) !== JSON.stringify(manifest)) {
-      throw new Error("project manifest changed before coverage index registration; reread it before retrying");
+    await checkManifest(manifestPath, manifest);
+    const previous = await readIndex(projectRoot, manifest);
+    let entry;
+    if (accumulate) {
+      entry = { operation: accumulate, units: [], synthesis_report: synthesisReport, synthesis_coverage: synthesisCoverage };
+    } else {
+      const input = await readEntry(projectRoot, entryFile);
+      if (!input.valid) throw new Error(formatErrors(input.errors));
+      entry = input.entry;
     }
-    const entryResult = await readEntry(projectRoot, entryFile);
-    if (!entryResult.valid) {
-      throw new Error(entryResult.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-    }
-    const indexPath = path.posix.join(manifest.paths.reports, "coverage-index.json");
-    let previous = null;
-    try {
-      previous = JSON.parse(await readFile(path.resolve(projectRoot, indexPath), "utf8"));
-    } catch (error) {
-      if (error.code !== "ENOENT") throw new Error(`cannot read existing coverage index: ${error.message}`);
-    }
-    if (previous !== null && !validateCoverageIndex(previous).valid) {
-      throw new Error("existing coverage index is invalid; reconcile it before registration");
-    }
-    const index = composeCoverageIndex(previous, entryResult.entry, scopeId, updatedAt);
-    const validation = await validateCoverageRegistration(projectRoot, manifest, index, entryResult.entry.operation);
-    if (!validation.valid) {
-      throw new Error(validation.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-    }
-    const destination = path.resolve(projectRoot, indexPath);
-    await mkdir(path.dirname(destination), { recursive: true });
-    await writeJsonAtomic(destination, index);
-    const retention = manifest.evidence_retention?.mode === "bounded"
-      ? await applyEvidenceRetention({ projectRoot, operation: entryResult.entry.operation, locked: true, pendingEntry: entryResult.entry, pendingUpdatedAt: updatedAt })
-      : null;
-    const resolvedEntryFile = path.resolve(projectRoot, entryFile);
-    const cleanedInputs = cleanupInputs
-      ? await cleanupTemporaryInputs(projectRoot, [resolvedEntryFile])
-      : [];
-    return {
-      path: indexPath,
-      operation: entryResult.entry.operation,
-      scope_id: scopeId,
-      unit_count: entryResult.entry.units.length,
-      synthesis_report: entryResult.entry.synthesis_report,
-      synthesis_coverage: entryResult.entry.synthesis_coverage,
-      operation_count: index.entries.length,
-      updated_at: updatedAt,
-      evidence_retention: retention ? {
-        deleted_count: retention.deleted_count,
-        failed_count: retention.failures.length,
-        valid: retention.valid,
-      } : null,
-      cleaned_inputs: cleanedInputs,
-    };
+    const registration = await registerEntry({ projectRoot, manifest, previous, entry, updatedAt, accumulate });
+    const cleaned = cleanupInputs ? await cleanupTemporaryInputs(projectRoot, [path.resolve(projectRoot, entryFile)]) : [];
+    return { ...registration, cleaned_inputs: cleaned };
   });
+}
+
+async function checkManifest(manifestPath, manifest) {
+  const recorded = JSON.parse(await readFile(manifestPath, "utf8"));
+  if (!validateManifest(recorded).valid || JSON.stringify(recorded) !== JSON.stringify(manifest)) {
+    throw new Error("project manifest changed before coverage index registration; reread it before retrying");
+  }
+}
+
+async function registerEntry({ projectRoot, manifest, previous, entry, updatedAt, accumulate, onWritten }) {
+  const scopeId = manifest.current_scope.scope_id;
+  const verify = accumulate ? currentInputs(projectRoot, manifest.current_scope) : undefined;
+  let excluded;
+  if (accumulate) {
+    if (accumulate !== entry.operation) throw new Error("--accumulate must match the source operation");
+    const { usable, invalid } = await reusableUnits(projectRoot, manifest, previous, entry.operation, verify);
+    entry.units.unshift(...usable.map(({ reference }) => reference));
+    if (!entry.units.length) throw new Error("accumulation requires at least one reusable coverage unit");
+    excluded = invalid;
+  }
+  const index = composeCoverageIndex(previous, entry, scopeId, updatedAt);
+  const validation = await validateCoverageRegistration(projectRoot, manifest, index, entry.operation, verify);
+  if (!validation.valid) throw new Error(formatErrors(validation.errors));
+  const destination = path.resolve(projectRoot, indexPath(manifest));
+  await mkdir(path.dirname(destination), { recursive: true });
+  await writeJsonAtomic(destination, index);
+  onWritten?.();
+  const retention = manifest.evidence_retention?.mode === "bounded"
+    ? await applyEvidenceRetention({ projectRoot, operation: entry.operation, locked: true, pendingEntry: entry, pendingUpdatedAt: updatedAt })
+    : null;
+  return {
+    path: indexPath(manifest),
+    operation: entry.operation,
+    scope_id: scopeId,
+    unit_count: entry.units.length,
+    synthesis_report: entry.synthesis_report,
+    synthesis_coverage: entry.synthesis_coverage,
+    operation_count: index.entries.length,
+    updated_at: updatedAt,
+    ...(accumulate ? { excluded } : {}),
+    evidence_retention: retention ? {
+      deleted_count: retention.deleted_count,
+      failed_count: retention.failures.length,
+      valid: retention.valid,
+    } : null,
+  };
 }
 
 function formatErrors(errors) {
@@ -523,7 +671,11 @@ async function buildScaffoldedCoverageUnit({
     throw new Error(`coverage unit dependency validation failed: ${formatErrors(dependencyValidation.errors)}`);
   }
 
-  return { unit, unitTarget, scopeId };
+  if (operation === "prose") {
+    const { errors } = proseUnitIdentity(unit, envelope, sourceReportPath);
+    if (errors.length) throw new Error(formatErrors(errors));
+  }
+  return { unit, unitTarget };
 }
 
 export async function scaffoldCoverageUnit({
@@ -538,6 +690,7 @@ export async function scaffoldCoverageUnit({
   dependencyPaths = [],
   createdAt,
   register = false,
+  accumulate,
   synthesisReport,
   synthesisCoverage,
   updatedAt = new Date().toISOString(),
@@ -565,7 +718,8 @@ export async function scaffoldCoverageUnit({
     created_at: unit.created_at,
   });
 
-  if (!register) {
+  return withProjectWriteLock(manifestPath, manifest, async () => {
+    await checkManifest(manifestPath, manifest);
     const { unit, unitTarget } = await buildScaffoldedCoverageUnit({
       projectRoot,
       manifest,
@@ -577,54 +731,20 @@ export async function scaffoldCoverageUnit({
       dependencyPaths,
       createdAt,
     });
-    await mkdir(path.dirname(unitTarget), { recursive: true });
-    await writeJsonAtomic(unitTarget, unit);
-    return baseOutput(unit);
-  }
 
-  return withProjectWriteLock(manifestPath, manifest, async () => {
-    const recordedManifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    if (!validateManifest(recordedManifest).valid || JSON.stringify(recordedManifest) !== JSON.stringify(manifest)) {
-      throw new Error("project manifest changed before coverage unit registration; reread it before retrying");
+    const previous = await readIndex(projectRoot, manifest);
+    for (const existing of previous?.entries ?? []) {
+      if (register && existing.operation === unit.operation) continue;
+      if (existing.units.some((ref) => path.resolve(projectRoot, ref.path) === unitTarget)) {
+        throw new Error(`coverage unit output is already indexed: ${unitOutPath}`);
+      }
     }
-    const { unit, unitTarget, scopeId } = await buildScaffoldedCoverageUnit({
-      projectRoot,
-      manifest,
-      sourceReportPath,
-      unitId,
-      unitOutPath,
-      subchecks,
-      inputPaths,
-      dependencyPaths,
-      createdAt,
-    });
-
-    const indexPath = path.posix.join(manifest.paths.reports, "coverage-index.json");
-    let previous = null;
-    try {
-      previous = JSON.parse(await readFile(path.resolve(projectRoot, indexPath), "utf8"));
-    } catch (error) {
-      if (error.code !== "ENOENT") throw new Error(`cannot read existing coverage index: ${error.message}`);
-    }
-    if (previous !== null && !validateCoverageIndex(previous).valid) {
-      throw new Error("existing coverage index is invalid; reconcile it before registration");
-    }
-
     const entry = {
       operation: unit.operation,
       units: [{ unit_id: unit.unit_id, path: unitOutPath }],
-      synthesis_report: synthesisReport ?? sourceReportPath,
-      synthesis_coverage: resolvedSynthesisCoverage,
+      synthesis_report: synthesisReport ?? (register ? sourceReportPath : null),
+      synthesis_coverage: resolvedSynthesisCoverage ?? synthesisCoverage ?? null,
     };
-    const entrySchema = validateCoverageIndexSchema({
-      schema_version: "1.0.0",
-      scope_id: scopeId,
-      entries: [entry],
-      updated_at: updatedAt,
-    });
-    if (!entrySchema.valid) {
-      throw new Error(formatErrors(entrySchema.errors));
-    }
 
     let previousUnitBytes = null;
     try {
@@ -633,54 +753,22 @@ export async function scaffoldCoverageUnit({
       if (error.code !== "ENOENT") throw error;
     }
 
+    if (accumulate && previousUnitBytes !== null) throw new Error(`coverage unit output already exists: ${unitOutPath}`);
     await mkdir(path.dirname(unitTarget), { recursive: true });
     await writeJsonAtomic(unitTarget, unit);
+    if (!register && !accumulate) return baseOutput(unit);
 
     let indexWritten = false;
     try {
-      const index = composeCoverageIndex(previous, entry, scopeId, updatedAt);
-      const validation = await validateCoverageRegistration(projectRoot, manifest, index, entry.operation);
-      if (!validation.valid) {
-        throw new Error(formatErrors(validation.errors));
-      }
-      const indexDestination = path.resolve(projectRoot, indexPath);
-      await mkdir(path.dirname(indexDestination), { recursive: true });
-      await writeJsonAtomic(indexDestination, index);
-      indexWritten = true;
-      const retention = manifest.evidence_retention?.mode === "bounded"
-        ? await applyEvidenceRetention({
-            projectRoot,
-            operation: entry.operation,
-            locked: true,
-            pendingEntry: entry,
-            pendingUpdatedAt: updatedAt,
-          })
-        : null;
-      return {
-        ...baseOutput(unit),
-        registration: {
-          path: indexPath,
-          operation: entry.operation,
-          scope_id: scopeId,
-          unit_count: entry.units.length,
-          synthesis_report: entry.synthesis_report,
-          synthesis_coverage: entry.synthesis_coverage,
-          operation_count: index.entries.length,
-          updated_at: updatedAt,
-          evidence_retention: retention ? {
-            deleted_count: retention.deleted_count,
-            failed_count: retention.failures.length,
-            valid: retention.valid,
-          } : null,
-        },
-      };
+      const registration = await registerEntry({
+        projectRoot, manifest, previous, entry, updatedAt, accumulate,
+        onWritten: () => { indexWritten = true; },
+      });
+      return { ...baseOutput(unit), registration };
     } catch (error) {
       if (!indexWritten) {
-        if (previousUnitBytes === null) {
-          await rm(unitTarget, { force: true }).catch(() => {});
-        } else {
-          await writeFile(unitTarget, previousUnitBytes).catch(() => {});
-        }
+        if (previousUnitBytes === null) await rm(unitTarget, { force: true });
+        else await writeFile(unitTarget, previousUnitBytes);
       }
       throw error;
     }

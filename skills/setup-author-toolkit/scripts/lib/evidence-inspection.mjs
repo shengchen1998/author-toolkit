@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { compareReports } from "./artifact-time.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
-import { validateCoverageUnitDependencies } from "./coverage-index.mjs";
+import { validateCoverageRegistration, validateCoverageUnitDependencies } from "./coverage-index.mjs";
 import { reportFindingIdentities, validateFindingBatch } from "./findings.mjs";
 import { trackerHistoryAsReports, validateTrackerFindingHistory } from "./tracker-history.mjs";
 import { extractReportEnvelope, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
@@ -234,6 +234,12 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     const currentIndex = check(indexPath, validateCoverageIndex(index)) && index.scope_id === selectedScopeId;
     if (index.scope_id !== selectedScopeId) {
       check(`${indexPath}#scope`, failure(`coverage index scope_id must be ${selectedScopeId}`));
+    }
+    if (currentIndex && index.entries.some((entry) => entry.operation === "prose")) {
+      const target = manifest.current_scope?.scope_id === selectedScopeId
+        ? manifest : { ...manifest, current_scope: { scope_id: selectedScopeId } };
+      const validation = await validateCoverageRegistration(projectRoot, target, index, "prose");
+      if (!validation.valid) check(`${indexPath}#prose`, validation);
     }
     const unitIds = new Set();
     const indexUnitKeys = new Set();

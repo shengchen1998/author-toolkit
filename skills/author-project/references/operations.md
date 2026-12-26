@@ -143,7 +143,9 @@ Compose the living coverage index from full local coverage units (`coverage-unit
 }
 ```
 
-Supply one complete operation entry per call (under `.author-toolkit/.tmp/`):
+For recovery use `coverage-index.mjs --manifest FILE --inspect OPERATION [--audit NAME]... [--path PATH]...`. For `prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation) to accumulate with `--accumulate prose`.
+
+For replacement supply one complete operation entry (under `.author-toolkit/.tmp/`):
 
 ```json
 {

@@ -503,6 +503,9 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   注册一个完整操作条目: CLI 校验完整局部覆盖单元, 来源与综合报告, 每个覆盖单元 `dependencies`
   `(path, sha256)` 与 `source_report.inputs`（`version_type: "sha256"`）的一致性及当前范围
   （`check --full` 共享同一依赖校验）, 保留其他操作并在共享写入锁下原子更新覆盖索引.
+  用 `coverage-index.mjs --manifest FILE --inspect prose` 按正文路径和审计名核对标准 18 项, 可重复 `--audit NAME` 和 `--path PATH` 收窄范围.
+  从 `first_needed` 续做, 用 `--scaffold-unit --accumulate prose` 在锁内保留可复用单元并列出排除项, 完成所选项后单独登记综合报告.
+  登记和 `check --full` 按中文规则核对子检查, 逐对验证所选路径和审计. 输入变化仍作为非阻断差异报告, 失效证据不能复用.
   语义覆盖, 证据复用和综合判断仍由当前写作技能负责.
 - `sessions/`: 已完成工作, 待决事项, 备份路径和停止位置.
 - `backups/`: 获批修改前的稿件备份. 其索引还保存 edit 批准的写后执行回执和 restore 批准的完成恢复记录.
