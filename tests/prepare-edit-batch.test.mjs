@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cp, link, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+
+import { prepareEditBatch, readIntakeInventory } from "../scripts/lib/index.mjs";
+import { exampleRoot, root } from "./helpers.mjs";
+
+const output = ".author-toolkit/.tmp/batch.json";
+const original = "\uFEFF甲😀\r\nfirst aaa\nsecond\r\nlast";
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+async function fixture(t, bytes = original) {
+  await mkdir(path.join(root, ".test-output"), { recursive: true });
+  const project = await mkdtemp(path.join(root, ".test-output", "edit-batch-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await cp(exampleRoot(), project, { recursive: true });
+  const manifestPath = path.join(project, ".author-toolkit/project.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const [target] = manifest.current_scope.files;
+  const filePath = path.join(project, target.path);
+  await writeFile(filePath, bytes);
+  target.sha256 = sha256(bytes);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const file = {
+    path: target.path,
+    input_sha256: target.sha256,
+    edits: [{ before: "second", after: "$&$1" }, { before: "甲😀", after: "乙second" }, { before: " aaa", after: "" }],
+  };
+  return { project, manifestPath, manifest, file, filePath, scopeId: manifest.current_scope.scope_id };
+}
+
+function installed(script, args, input) {
+  const run = spawnSync(process.execPath, [path.join(root, "skills/setup-author-toolkit/scripts", script), ...args], {
+    input, encoding: "utf8",
+  });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  return JSON.parse(run.stdout);
+}
+
+test("the revision gate binds exact session items through resume, preparation and approval", async () => {
+  const reference = await readFile(path.join(root, "skills/revise-fiction/references/state-and-findings.md"), "utf8");
+  const gate = reference.split("## Revision write gate\n")[1].split("\n## ")[0];
+  assert.match(gate, /next number.*insertions, rewrites and merged alternatives.*rejected, deferred or superseded.*highest number.*`Work performed`/);
+  assert.match(gate, /verbatim original and proposed text.*create-only session note.*`session_note.path`.*`#C<number>`.*`--artifact`/);
+  assert.match(gate, /On resume.*unchanged item and input version.*legacy labels.*ambiguous.*fresh label.*explicit acceptance/);
+  assert.match(gate, /prepare-edit-batch\.mjs.*input_sha256.*combined context-fit replacement read/);
+  assert.match(gate, /record-approval.*`Reason`.*all and only the accepted items.*record-backup.*complete-write/);
+});
+
+test("installed preparation through approval, backup and verified publication uses one exact batch", async (t) => {
+  const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
+  const tracker = path.join(project, manifest.paths.audit_tracker);
+  const before = await readFile(tracker, "utf8");
+  const note = installed("set-pending.mjs", [
+    "--project-root", project, "--scope-id", scopeId, "--operation", "chapter-revision",
+    "--status", "awaiting_author", "--reason", "Review edits", "--session-note-stdin",
+  ], [
+    "- Operation: chapter-revision",
+    `- Work performed: ${file.path} modify ${file.input_sha256}. Accept each exact change to write if checks pass.`,
+    `  - C4 ${JSON.stringify(file.edits.slice(0, 2))}`,
+    `  - C5 ${JSON.stringify(file.edits[2])}`,
+    '  - C6 {"before":"last","after":"unused"}',
+  ].join("\n")).session_note.path;
+  const args = ["--project-root", project, "--scope-id", scopeId, "--output", output];
+  const summary = installed("prepare-edit-batch.mjs", args, JSON.stringify({ files: [file] }));
+  assert.equal(summary.path, output);
+  const batchPath = path.join(project, summary.path);
+  const content = "\uFEFF乙second\r\nfirst\n$&$1\r\nlast";
+  const hashes = { path: file.path, action: "modify", input_sha256: sha256(original), output_sha256: sha256(content) };
+  assert.deepEqual(summary.files, [hashes]);
+  assert.deepEqual(JSON.parse(await readFile(batchPath, "utf8")), { files: [{ ...hashes, content }] });
+  assert.equal(await readFile(filePath, "utf8"), original);
+  assert.equal(await readFile(tracker, "utf8"), before);
+  const common = ["--manifest", manifestPath, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001"];
+  const accepted = `${note}#C4 and ${note}#C5`;
+  installed("writes.mjs", ["record-approval", ...common, "--type", "edit", "--path", file.path,
+    "--reason", `Accepted ${accepted} action=modify input_sha256=${file.input_sha256}`]);
+  const approved = await readFile(tracker, "utf8");
+  assert.ok(approved.includes(accepted));
+  assert.ok(!approved.includes(`${note}#C6`));
+  const batch = [...common, "--batch", summary.path];
+  const backup = installed("writes.mjs", ["record-backup", ...batch]);
+  assert.equal(await readFile(path.join(project, manifest.paths.backups, backup.backup_id, file.path), "utf8"), original);
+  const result = installed("writes.mjs", ["complete-write", ...batch, "--verify", "--propose-scope", "--auto-confirm-scope", "--cleanup-inputs"]);
+  assert.equal(result.verification.valid, true);
+  assert.equal(result.scope_proposal.current_scope.status, "confirmed");
+  assert.deepEqual(result.receipt.files, [hashes]);
+  assert.equal(await readFile(filePath, "utf8"), content);
+  assert.deepEqual(result.cleaned_inputs, [output]);
+});
+
+test("rejects empty, malformed, ambiguous, overlapping and cascading replacements without output", async (t) => {
+  const { project, scopeId, file, filePath } = await fixture(t);
+  const prepare = (files) => prepareEditBatch(project, scopeId, output, { files });
+  for (const files of [[], [file, file], [{ ...file, action: "delete" }], [{ ...file, input_sha256: undefined }],
+    [{ ...file, path: "../1.md" }], [{ ...file, path: "story-bible.md" }], [{ ...file, path: ".author-toolkit/creation/1.md" }]]) {
+    await assert.rejects(prepare(files));
+  }
+  for (const edits of [
+    [], [{ before: "", after: "a" }], [{ before: "last", after: "last" }], [{ before: "last", after: "\ud800" }],
+    [{ before: "last", after: 1 }], [{ before: "last", after: "a", regex: true }],
+    [{ before: "aa", after: "a" }], [{ before: "missing", after: "a" }],
+    [{ before: "first", after: "new" }, { before: "new", after: "other" }],
+    [{ before: "first", after: "1" }, { before: "st aaa", after: "2" }],
+    [{ before: "\uFEFF甲", after: "乙" }],
+  ]) await assert.rejects(prepare([{ ...file, edits }]));
+  assert.equal(await readFile(filePath, "utf8"), original);
+  await assert.rejects(readFile(path.join(project, output)), { code: "ENOENT" });
+});
+
+test("checks the accepted version, confirmed scope and actual bytes for the whole batch", async (t) => {
+  const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
+  const input = { files: [file] };
+  await assert.rejects(prepareEditBatch(project, "wrong", output, input), /confirmed current scope/);
+  await assert.rejects(prepareEditBatch(project, scopeId, output, { files: [{ ...file, input_sha256: "0".repeat(64) }] }), /batch input/);
+  const other = manifest.current_scope.files[1];
+  const otherPath = path.join(project, other.path);
+  const text = await readFile(otherPath, "utf8");
+  input.files.push({ path: other.path, input_sha256: other.sha256, edits: [{ before: text, after: "changed" }] });
+  const prepared = await prepareEditBatch(project, scopeId, output, input);
+  assert.equal(prepared.files.length, 2);
+  assert.equal(prepared.files[1].output_sha256, sha256("changed"));
+  await writeFile(otherPath, "stale");
+  const next = ".author-toolkit/.tmp/next.json";
+  await assert.rejects(prepareEditBatch(project, scopeId, next, input), /content changed/);
+  manifest.current_scope.status = "proposed";
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(prepareEditBatch(project, scopeId, next, input), /confirmed current scope/);
+  assert.equal(await readFile(filePath, "utf8"), original);
+  await assert.rejects(readFile(path.join(project, next)), { code: "ENOENT" });
+});
+
+for (const [key, registered, target, neighbor] of [
+  ["story_bible", "./manuscript/chapter-01.md", "manuscript/chapter-01.md", "manuscript/chapter-01.md.txt"],
+  ["creation", "./manuscript//staging/./", "manuscript/staging/1.md", "manuscript/staging-copy/1.md"],
+]) {
+  test(`preparation excludes aliased ${key} paths but retains adjacent manuscript files`, async (t) => {
+    const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
+    manifest.paths[key] = registered;
+    const destination = path.join(project, target);
+    if (destination !== filePath) {
+      await mkdir(path.dirname(destination), { recursive: true });
+      await rename(filePath, destination);
+    }
+    await mkdir(path.dirname(path.join(project, neighbor)), { recursive: true });
+    await writeFile(path.join(project, neighbor), original);
+    const scope = manifest.current_scope;
+    scope.files[0].path = target;
+    scope.files.push({ path: neighbor, sha256: file.input_sha256 });
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const prepare = (name) => prepareEditBatch(project, scopeId, output, { files: [{ ...file, path: name }] });
+    await assert.rejects(prepare(target), /outside manuscript inventory/);
+    await assert.rejects(readFile(path.join(project, output)), { code: "ENOENT" });
+    scope.files.shift();
+    scope.excluded_files.push(target);
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    assert.equal((await prepare(neighbor)).files[0].path, neighbor);
+    assert.equal(await readFile(destination, "utf8"), original);
+  });
+}
+
+for (const [key, alias] of [["story_bible", "manuscript/CHAPTER-01.md"], ["creation", "Manuscript"]]) {
+  test(`preparation and publication respect filesystem case sensitivity for ${key}`, async (t) => {
+    const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
+    const registered = path.join(project, alias);
+    const input = { files: [file] };
+    const prepared = await prepareEditBatch(project, scopeId, output, input);
+    const common = ["--manifest", manifestPath, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001"];
+    installed("writes.mjs", ["record-approval", ...common, "--type", "edit", "--path", file.path, "--reason", "Synthetic test"]);
+    installed("writes.mjs", ["record-backup", ...common, "--batch", prepared.path]);
+    manifest.paths[key] = alias;
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const next = ".author-toolkit/.tmp/retry.json";
+    const publish = ["complete-write", ...common, "--batch", prepared.path, "--verify", "--propose-scope", "--auto-confirm-scope"];
+    try {
+      await stat(registered);
+    } catch (error) {
+      assert.equal(error.code, "ENOENT");
+      if (key === "story_bible") await writeFile(registered, "separate story bible", { flag: "wx" });
+      else await mkdir(registered);
+      assert.equal((await prepareEditBatch(project, scopeId, next, input)).files[0].path, file.path);
+      assert.equal(installed("writes.mjs", publish).verification.valid, true);
+      return;
+    }
+    await assert.rejects(prepareEditBatch(project, scopeId, next, input), /outside manuscript inventory/);
+    await assert.rejects(readFile(path.join(project, next)), { code: "ENOENT" });
+    const result = spawnSync(process.execPath, [path.join(root, "skills/setup-author-toolkit/scripts/writes.mjs"), ...publish], { encoding: "utf8" });
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, /outside manuscript inventory/);
+    assert.equal(await readFile(filePath, "utf8"), original);
+  });
+}
+
+test("inventory and preparation protect registered links even through a project root alias", async (t) => {
+  const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
+  const projectRoot = path.join(project, "alias");
+  await symlink(".", projectRoot, "dir");
+  await symlink(file.path, path.join(project, "linked.md"));
+  await symlink("manuscript", path.join(project, "staging"), "dir");
+  await symlink(".", path.join(project, "manuscript/loop"), "dir");
+  const paths = manifest.paths;
+  for (const alias of [{ story_bible: "linked.md" }, { creation: "staging" }, { story_bible: "hard.md" }]) {
+    if (alias.story_bible === "hard.md") await link(filePath, path.join(project, "hard.md"));
+    manifest.paths = { ...paths, ...alias };
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    const inventory = await readIntakeInventory({ projectRoot, manifest });
+    assert.ok(inventory.excluded_files.includes(file.path));
+    assert.ok(inventory.excluded_files.includes("manuscript/loop"));
+    assert.equal(inventory.files.length, alias.creation ? 0 : 2);
+    await assert.rejects(prepareEditBatch(projectRoot, scopeId, output, { files: [file] }), /outside manuscript inventory/);
+    await assert.rejects(readFile(path.join(project, output)), { code: "ENOENT" });
+  }
+  manifest.paths = { ...paths, story_bible: "uncreated/book.md" };
+  assert.equal((await readIntakeInventory({ projectRoot, manifest })).files.length, 3);
+});
+
+test("rejects invalid manuscript UTF-8 even when the expected hash matches", async (t) => {
+  const { project, scopeId, file } = await fixture(t, Buffer.from([0xc3, 0x28]));
+  await assert.rejects(prepareEditBatch(project, scopeId, output, { files: [file] }), /utf-8/i);
+});
+
+test("creates only fresh local temporary batches and rejects symlinks", async (t) => {
+  const { project, scopeId, file, filePath } = await fixture(t);
+  const prepare = (out) => prepareEditBatch(project, scopeId, out, { files: [file] });
+  for (const out of [file.path, path.join(project, output), ".author-toolkit/.tmp/../other.json", ".author-toolkit/.tmp/link/b.json"]) {
+    await assert.rejects(prepare(out), /--output/);
+  }
+  const dir = path.join(project, ".author-toolkit/.tmp");
+  const other = path.join(project, "other");
+  await mkdir(other);
+  await symlink(other, dir, "dir");
+  await assert.rejects(prepare(output), /non-symlink/);
+  assert.deepEqual(await readdir(other), []);
+  await rm(dir);
+  await mkdir(dir);
+  const target = path.join(project, output);
+  await symlink(filePath, target);
+  await assert.rejects(prepare(output), { code: "EEXIST" });
+  await rm(target);
+  await writeFile(target, "preserve");
+  await assert.rejects(prepare(output), { code: "EEXIST" });
+  assert.equal(await readFile(target, "utf8"), "preserve");
+  assert.equal(await readFile(filePath, "utf8"), original);
+  await rename(filePath, path.join(other, "source.md"));
+  await symlink(path.join(other, "source.md"), filePath);
+  await assert.rejects(prepare(".author-toolkit/.tmp/symlink.json"), /inventory|symlink/);
+});

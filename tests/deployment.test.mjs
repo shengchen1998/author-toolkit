@@ -226,7 +226,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
 
   const nodeArgs = ["--no-warnings", "--experimental-loader", loader, "--require", preload];
-  for (const script of ["inspect-root.mjs", "scaffold-project.mjs", "initialize.mjs", "install-entry-files.mjs", "preflight.mjs", "check.mjs", "read.mjs", "set-pending.mjs", "validate.mjs", "status.mjs", "project-digest.mjs", "findings.mjs", "intake-inventory.mjs", "range.mjs", "doctor.mjs", "writes.mjs", "terminology.mjs", "markdown-sections.mjs", "setup-report.mjs", "scaffold-report.mjs", "review-brief.mjs", "coverage-index.mjs", "record-scope.mjs"]) {
+  for (const script of ["inspect-root.mjs", "scaffold-project.mjs", "initialize.mjs", "install-entry-files.mjs", "preflight.mjs", "check.mjs", "read.mjs", "set-pending.mjs", "validate.mjs", "status.mjs", "project-digest.mjs", "findings.mjs", "intake-inventory.mjs", "range.mjs", "doctor.mjs", "prepare-edit-batch.mjs", "writes.mjs", "terminology.mjs", "markdown-sections.mjs", "setup-report.mjs", "scaffold-report.mjs", "review-brief.mjs", "coverage-index.mjs", "record-scope.mjs"]) {
     const result = spawnSync(
       process.execPath,
       [...nodeArgs, path.join(installedSetup, "scripts", script), "--help"],
@@ -666,7 +666,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(doctor.status, 0, doctor.stderr);
-  assert.match(doctor.stdout, /^Setup payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}\n/);
+  assert.match(doctor.stdout, /^Setup payload: \d+ files \(\d+ references, 25 CLIs\); digest [a-f\d]{8}\n/);
   assert.match(doctor.stdout, /Payload failures: 0\nSibling author-project: 7 required files\nSibling author-project failures: 0\nProject entry check: skipped \(no --project-root\)/);
   assert.doesNotMatch(doctor.stdout, /Project entry failures:/);
   assert.doesNotMatch(doctor.stdout, /AGENTS\.md/);
@@ -779,8 +779,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(installedReport.status, 0, installedReport.stderr);
   assert.match(installedReport.stdout, /## Installation payload\n/);
-  assert.match(installedReport.stdout, /- Initial doctor payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
-  assert.match(installedReport.stdout, /- Final diagnostic-check payload: \d+ files \(\d+ references, 24 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
+  assert.match(installedReport.stdout, /- Initial doctor payload: \d+ files \(\d+ references, 25 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
+  assert.match(installedReport.stdout, /- Final diagnostic-check payload: \d+ files \(\d+ references, 25 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
   assert.match(installedReport.stdout, /Language: zh-CN/);
   assert.match(installedReport.stdout, /Current scope hashes: not applicable/);
   assert.match(installedReport.stdout, /Setup readiness: ready/);

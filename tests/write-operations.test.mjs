@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, cp, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -1662,6 +1662,17 @@ test("complete-write --propose-scope refuses scope, input, inventory and externa
     { files: [{ ...scope.files[0], sha256: "0".repeat(64) }, ...scope.files.slice(1)] },
   ]) await reject({ ...manifest, current_scope: { ...scope, ...changes } }, /input does not match/);
   await reject({ ...manifest, current_scope: { ...scope, files: [...scope.files, { ...scope.files[0], path: "story-bible.md" }] } }, /outside manuscript inventory/);
+  await reject({ ...manifest, paths: { ...manifest.paths, story_bible: `./${project.files[0].path}` } }, /outside manuscript inventory/);
+  await reject({ ...manifest, paths: { ...manifest.paths, creation: "./manuscript//" } }, /outside manuscript inventory/);
+  const target = project.files[0].path;
+  await symlink(target, path.join(projectRoot, "linked-bible.md"));
+  await link(path.join(projectRoot, target), path.join(projectRoot, "same-bible.md"));
+  await symlink("manuscript", path.join(projectRoot, "linked-creation"), "dir");
+  for (const alias of [
+    { story_bible: "linked-bible.md" }, { story_bible: "same-bible.md" }, { creation: "linked-creation" },
+  ]) {
+    await reject({ ...manifest, paths: { ...manifest.paths, ...alias } }, /outside manuscript inventory/);
+  }
   await reject({ ...manifest, current_scope: { ...scope, excluded_files: ["missing.png"] } }, /non-manuscript inventory exclusion/);
   await writeFile(path.join(projectRoot, "manuscript/new.md"), "External addition");
   await reject(manifest, /not registered in the current scope/);

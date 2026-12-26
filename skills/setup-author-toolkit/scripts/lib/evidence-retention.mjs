@@ -10,7 +10,7 @@ import { pendingArtifactPaths, refreshPendingForEvidence } from "./pending-artif
 import { inspectProjectManifest } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { syncTrackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
-import { splitTrackerRow } from "./tracker.mjs";
+import { parseApprovalsMarkdown, splitTrackerRow } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 
 const OPERATIONS = new Set([
@@ -172,12 +172,16 @@ async function plan(projectRoot, state, operation) {
       }
     }
   }
+  const editReasons = parseApprovalsMarkdown(tracker).approvals
+    .filter((approval) => approval.type === "edit")
+    .map((approval) => approval.reason).join("\n");
   const latestSessions = new Map();
   const incompleteJobs = jobs.filter((job) => job.status !== "complete");
   const pendingOperation = manifest.pending_action?.status === "in_progress" ? manifest.pending_action.operation : null;
   for (const file of await files(path.resolve(projectRoot, manifest.paths.sessions))) {
     const relative = path.relative(projectRoot, file).replaceAll(path.sep, "/");
     if (!relative.endsWith(".md")) continue;
+    if (editReasons.includes(`${relative}#C`)) keep(relative);
     const text = await readFile(file, "utf8");
     const sessionOperation = sessionOperationOf(text, relative);
     if (!sessionOperation || (operation && sessionOperation !== operation)) continue;

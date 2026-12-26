@@ -18,6 +18,7 @@ const UPDATED_CLIS = [
   "intake-inventory.mjs",
   "markdown-sections.mjs",
   "preflight.mjs",
+  "prepare-edit-batch.mjs",
   "project-digest.mjs",
   "range.mjs",
   "read.mjs",

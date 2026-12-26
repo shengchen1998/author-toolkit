@@ -469,6 +469,14 @@ Here's an example based on [The Tide Archive](examples/fiction-revision-en/repor
 >
 > **Accept C1 and write it directly if checks pass / Revise with feedback / Reject or defer**
 
+Insertions, rewrites and merged alternatives get fresh numbers. If you reject
+C5, the next proposal still gets C6. The agent records the exact text and
+version in a session note and cites each accepted item in the approval. If an
+old number is ambiguous, it checks the wording with you before writing.
+
+For literal replacements, `prepare-edit-batch.mjs` checks the original file
+versions and prepares the combined text in a temporary file for review.
+
 If you accept two of three edits, the agent does a combined replacement read of
 just those two in context. If you accept none, it records the outcome without writing.
 
