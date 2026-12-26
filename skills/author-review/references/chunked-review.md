@@ -12,6 +12,14 @@ Measure the available context budget after reserving space for instructions, per
 
 Group adjacent units by existing volumes or author-selected story phases. Every volume or phase synthesis names its child unit reports and hashes. The book synthesis names every applicable volume/phase synthesis; a one-volume book still has an explicit book synthesis.
 
+## Caller loop
+
+For each requested perspective, run `node <setup-skill-root>/scripts/validate.mjs --review-job <job-path>` on entry, resume and after each saved unit. `next` describes the job structure only. Recheck authorization and evidence before acting. Honor limits and pauses. For `collect` alone [evaluate existing evidence and return gaps](#collect-and-finish) without dispatching or filling missing units.
+
+- For `chunk`, `volume` or `book`, run the indicated authorized work with verified child inputs. Follow [Reports and findings](#reports-and-findings), save the job and repeat in the same turn, including for a single chunk or volume.
+- For `check`, reconcile the named ranges or links within scope and rebuild affected coverage. For `check:status+coverage`, verify the [completion conditions](#collect-and-finish) before recording `complete` and `full`. Revalidate after changes. If validation fails or progress is blocked, record the cause and stop dependent work.
+- At `collect`, [verify and collect](#collect-and-finish) the requested perspectives together when ready. A passing job alone establishes neither verified evidence nor collection.
+
 ## Perspective isolation
 
 The three perspectives remain isolated. Give each reviewer only the inputs permitted in `SKILL.md`; no chunk report, synthesis, reader-state, finding, or author explanation crosses perspectives.
@@ -28,7 +36,7 @@ For final fresh book synthesis, the same reviewer must have read all actual manu
 For each chunk and each applicable volume/phase or book synthesis, in order:
 
 1. The isolated reviewer returns draft body and envelope inputs, including actual coverage and provisional findings. For separate sessions, stage these inputs at distinct caller-supplied paths under `.author-toolkit/.tmp/` and return only their paths, coverage and count. Keep the unit unfinished.
-2. The caller applies [Review brief and decision reuse](../../revise-fiction/references/state-and-findings.md#review-brief-and-decision-reuse) before publication, including matches within this round and against child reports. Replace provisional IDs throughout the body, links and envelope. Recheck that IDs for genuinely new issues are unused; allocation does not reserve them. Include each final ID once per report; preserve observations and disagreements. Keep reconciliation out of reviewer inputs and reader-state.
+2. The caller applies [Review brief and decision reuse](../../revise-fiction/references/state-and-findings.md#review-brief-and-decision-reuse) before publication, including matches within this round and against child reports. Replace provisional IDs throughout the body, links and envelope. For repeats use [Finding identity across reruns](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) with `--reuse-finding-id` and retain new evidence by ID in the body. Recheck that IDs for genuinely new issues are unused; allocation does not reserve them. Include each final ID once per report; preserve observations and disagreements. Keep reconciliation out of reviewer inputs and reader-state.
 3. The caller publishes immutable chunk reports and each synthesis report through `author-project scaffold-report --record-findings`, including clean reports. Use the selected `stage`, actual source versions, one perspective in `subchecks`, and human-readable `Language coverage` and `Review coverage`. Record unit identity, child report paths, execution path and degradation in `engine.notes`. Only after success, use the returned report path in the job, reader-state and coverage; hash published children for parent inputs. On failure leave the unit incomplete and reconcile before retrying.
 
 After each verified unit the caller records progress under [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes). Keep unfinished work resumable; a missing independent context is a blocker, never a reason to combine perspectives.
@@ -39,8 +47,8 @@ Report concrete observations at real locations. In human-readable synthesis and 
 
 ## Collect and finish
 
-When the project has `evidence_retention.mode: "bounded"`, run `author-project` `evidence-retention --apply` only after the selected review chain and its references validate. Retain every source report reused by the current coverage index and every incomplete or recovery-linked chain. Never delete batches, backups, execution evidence, or manuscript through this cleanup.
+For authorized review work beyond `collect` alone, when the project has `evidence_retention.mode: "bounded"`, run `author-project` `evidence-retention --apply` only after the selected review chain and its references validate. Retain every source report reused by the current coverage index and every incomplete or recovery-linked chain. Never delete batches, backups, execution evidence, or manuscript through this cleanup.
 
-`collect` validates the review job and coverage before consolidating. Check the review ID, mode, scope, perspective, ordered source paths and hashes, every required unit, parent-child links, applicable syntheses, report envelopes, and finding IDs. For fresh, also verify one logical reviewer, strict unit order, and an unbroken chain of its own reader-state. Reject reports from another scope, perspective, source version, or reviewer chain as evidence for the missing coverage.
+`collect` validates each existing review job with `validate.mjs --review-job` and checks coverage before consolidating. For `collect` alone, evaluate existing results and report gaps without dispatch, publication or job updates. Check the review ID, mode, scope, perspective, ordered source paths and hashes, every required unit, parent-child links, applicable syntheses, report envelopes, and finding IDs. For fresh, also verify one logical reviewer, strict unit order, and an unbroken chain of its own reader-state. Reject reports from another scope, perspective, source version, or reviewer chain as evidence for the missing coverage.
 
 Return a gap list and `partial` or `skipped` coverage when anything is missing. A perspective is complete only when every required unit and every applicable synthesis for that perspective is complete. `all` is complete only when this holds for intent, standards, and fresh under the same current scope and review mode. Apply the same reconciliation and publication order to any consolidated report. Preserve all final IDs, perspectives, and disagreements without duplicating IDs. Consolidation does not repair missing coverage or authorize edits.

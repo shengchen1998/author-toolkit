@@ -80,6 +80,8 @@ Manifest and project-root arguments always resolve against the current directory
 With exactly one --project-root, draft-baseline Markdown also receives
 current-scope citation checks and derived baselines must match the confirmed
 scope and current manuscript versions; standalone and pure --manifest modes stay structural.
+Each passing --review-job prints declared progress and the next structural step.
+Check authorization and evidence separately, including before collection.
 Passing draft-baseline checks also print an indented disposition summary line
 and any non-blocking warning lines. Passing project checks also print any
 non-blocking state-drift warning lines.`);
@@ -304,6 +306,7 @@ async function main() {
       try {
         const isMarkdown = type.validateMarkdown && /\.(?:md|markdown)$/i.test(file);
         let result;
+        let value;
         if (isMarkdown) {
           const markdown = await readFile(file, "utf8");
           result = type.key === "draftBaselines" && draftBaselineProjectRoot
@@ -313,9 +316,21 @@ async function main() {
                 ...(type.key === "reviewBriefs" ? [await readFile(selection.trackers[0], "utf8")] : []),
               );
         } else {
-          result = type.validate(await readJson(file));
+          value = await readJson(file);
+          result = type.validate(value);
         }
         check(displayPath(file), result);
+        if (type.key === "reviewJobs" && result.valid) {
+          const chunks = value.chunks.length;
+          const volumes = value.volumes.length;
+          console.log(
+            `  declared: job=${value.job_id} mode=${value.mode} perspective=${value.perspective} ` +
+            `status=${value.status} coverage=${value.coverage} ` +
+            `chunks=${chunks - result.coverage.incomplete_chunks.length}/${chunks} ` +
+            `volumes=${volumes - result.coverage.incomplete_volumes.length}/${volumes} ` +
+            `book=${value.book.status} next=${result.next}`,
+          );
+        }
       } catch (error) {
         check(displayPath(file), {
           valid: false,

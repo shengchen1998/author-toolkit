@@ -1074,6 +1074,11 @@ node scripts/intake-inventory.mjs --project-root /path/to/writing-project
 node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:1:56-71"
 ```
 
+`validate.mjs --review-job FILE` shows each valid job's declared progress and
+next structural step. The caller checks evidence and continues authorized work
+through volume and book synthesis and collection in the same turn. `collect`
+alone evaluates existing evidence and returns gaps.
+
 `intake-inventory.mjs` returns read-only JSON with every manuscript path, Unicode
 code-point count, raw-byte SHA-256 hash, and non-manuscript exclusion. Files must
 be valid UTF-8. Its deterministic inventory order does not establish reading order
@@ -1105,6 +1110,12 @@ verified against that file verbatim or as ordered ellipsis fragments (bounded to
 `location.line` through optional `location.end_line` when `location.line` is
 present). The CLI does not infer reviewer findings, semantic coverage, or
 synthesis dependencies; other presets retain recorded-hash semantics.
+
+After matching a repeat to the same issue, `stage` and finding `audit`, the
+caller can run `scaffold-report.mjs --record-findings` with one
+`--reuse-finding-id ID` per repeat. Omit both `technique` and `issue` for those IDs. The CLI
+fills them from history under the write lock. Supply current locations and
+keep new evidence in the body by ID.
 
 `review-brief.mjs --help` describes the deterministic review brief generator.
 It copies every resolved and dismissed tracker location, decision reason, and

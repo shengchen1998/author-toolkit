@@ -199,6 +199,44 @@ test("the public CLI accepts repeated options for every new artifact", async (t)
   assert.match(result.stdout, /8 checks, 0 failures/);
 });
 
+test("review jobs show one structural next step per valid job through collection", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const { job } = artifacts();
+  const args = [];
+  const expected = [];
+  async function add(next) {
+    args.push("--review-job", await writeJson(directory, `job-${args.length}.json`, job));
+    expected.push(next);
+  }
+  await add("chunk:chunk-001");
+  job.status = "in_progress";
+  job.next_chunk_id = null;
+  Object.assign(job.chunks[0], { status: "complete", report: "reports/chunk.md" });
+  for (const perspective of ["intent", "standards", "fresh"]) {
+    job.perspective = perspective;
+    await add("volume:volume-001");
+  }
+  job.files[0].line_count = 2;
+  await add("check:uncovered_files");
+  job.mode = "request";
+  await add("volume:volume-001");
+  Object.assign(job.volumes[0], { status: "complete", report: "reports/volume.md" });
+  await add("book");
+  Object.assign(job.book, { status: "complete", report: "reports/book.md" });
+  await add("check:status+coverage");
+  Object.assign(job, { status: "complete", coverage: "full" });
+  await add("collect");
+  const result = runValidator(args);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual([...result.stdout.matchAll(/ next=(\S+)/g)].map((match) => match[1]), expected);
+  assert.match(result.stdout, /perspective=fresh .*chunks=1\/1 volumes=0\/1 book=pending next=volume:volume-001/);
+  assert.match(result.stdout, /mode=request .*next=collect/);
+  job.mode = "final";
+  const invalid = runValidator(["--review-job", await writeJson(directory, "invalid.json", job)]);
+  assert.equal(invalid.status, 1);
+  assert.doesNotMatch(invalid.stdout, /next=/);
+});
+
 test("validator resolves project artifacts from an outside cwd and preserves standalone cwd inputs", async (t) => {
   const directory = await temporaryDirectory(t);
   const projectRoot = path.join(directory, "project");

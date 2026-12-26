@@ -100,6 +100,8 @@ Before dispatch, allocate the complete planned batch per prefix via `author-proj
 
 Within the same `stage` and finding `audit`, check tracker and prior reports by stable ID, then technique, file, quotation or overlapping passage and issue. Reuse the same issue's ID and original `technique` and `issue` (whitespace-normalized). If `stage` or finding `audit` differs, use a new ID and link the prior ID and decision in the report body. Give distinct issues new IDs even at the same location. For reviews apply [Review brief and decision reuse](#review-brief-and-decision-reuse).
 
+For single reports, add `--reuse-finding-id <ID>` to `scaffold-report --record-findings` for each reconciled repeat. Omit both `technique` and `issue` for each named ID. Supply the current location and all other required fields. Keep new wording, evidence and disagreements in the body by ID. On missing or conflicting history, reconcile before retrying.
+
 An undecided finding absent from an equivalent complete rerun becomes `stale`, not `resolved`. Preserve its prior reason when marking it stale. Retain author decisions; `resolved` requires an accepted fix verified against the new text. New findings enter as `open`.
 
 ## Review brief and decision reuse

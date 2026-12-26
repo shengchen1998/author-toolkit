@@ -165,7 +165,7 @@ test("batch upsert inserts escaped rows and preserves an existing author decisio
     trackerFile,
     (await readFile(trackerFile, "utf8")).replace(
       /\| STRUCT-001 \|[^\n]+/,
-      "| STRUCT-001 | structure | story-structure-audit | `manuscript/chapter-02.md`, chapter 2 | dismissed | `evidence/structure/old.md` | 2026-01-17T18:00:00Z | Author intentionally kept the scene. |",
+      "| STRUCT-001 | structure | story-structure-audit | `manuscript/chapter-02.md`, chapter 2 | dismissed | [report](evidence/structure/old.md) | 2026-01-17T18:00:00Z | Author intentionally kept the scene. |",
     ),
     "utf8",
   );

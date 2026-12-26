@@ -9,7 +9,9 @@ import {
 } from "./markdown.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { splitTrackerRow, trackerFindingRows, trackerReportPath } from "./tracker.mjs";
-import { syncTrackerFindingHistory, trackerFindingHistory } from "./tracker-history.mjs";
+import { codeSpan, syncTrackerFindingHistory, trackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
+
+export const EVIDENCE_REPORT_STAGES = new Set(["draft-baseline", "diagnostics", "current-scope-review", "final-review"]);
 
 export async function readReportFindings(file, projectRoot) {
   const relative = path.relative(projectRoot, path.resolve(file)).replaceAll(path.sep, "/");
@@ -33,7 +35,7 @@ async function markdownFiles(directory) {
   return files.flat();
 }
 
-export async function reportFindingIdentities(projectRoot, reportsPath) {
+export async function reportFindingIdentities(projectRoot, reportsPath, reuseFindingIds = []) {
   const reports = [];
   let files;
   try {
@@ -44,6 +46,12 @@ export async function reportFindingIdentities(projectRoot, reportsPath) {
   }
   for (const file of files) {
     const result = validateEvidenceReport(await readFile(file, "utf8"));
+    if (!result.valid && reuseFindingIds.length && Array.isArray(result.envelope?.findings) &&
+        result.envelope.findings.some((finding) => reuseFindingIds.includes(finding?.id))) {
+      const errors = result.errors.filter((error) =>
+        error.keyword !== "evidence" || EVIDENCE_REPORT_STAGES.has(result.envelope.stage));
+      if (errors.length) throw new Error(`invalid finding history in ${file}: ${errors.map((error) => error.message).join("; ")}`);
+    }
     if (result.envelope) reports.push({
       path: path.relative(projectRoot, file).replaceAll(path.sep, "/"),
       envelope: result.envelope,
@@ -81,11 +89,42 @@ export function validateFindingBatch(reports, trackerMarkdown, history = [], { b
   return { valid: errors.length === 0, errors };
 }
 
-function codeSpan(value) {
-  const longestRun = Math.max(0, ...[...value.matchAll(/`+/g)].map((match) => match[0].length));
-  const delimiter = "`".repeat(longestRun + 1);
-  const padding = value.startsWith("`") || value.endsWith("`") ? " " : "";
-  return `${delimiter}${padding}${value}${padding}${delimiter}`;
+export function reuseFindingIdentities(envelope, ids, tracker, history, { bounded }) {
+  const rows = trackerFindingRows(tracker);
+  if (bounded) {
+    if ((tracker.match(/^ {0,3}##[ \t]+Finding history[ \t]*$/gm) ?? []).length !== 1) {
+      throw new Error("expected exactly one ## Finding history section for bounded reuse");
+    }
+    const validation = validateTrackerFindingHistory(tracker);
+    if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
+  }
+  const entries = bounded ? trackerFindingHistory(tracker) : [];
+  if (!Array.isArray(envelope.findings)) throw new Error("--reuse-finding-id requires envelope.findings");
+  const findings = [...envelope.findings];
+  for (const id of ids) {
+    const index = findings.findIndex((finding) => finding?.id === id);
+    if (index === -1) throw new Error(`--reuse-finding-id is missing from envelope.findings: ${id}`);
+    const finding = findings[index];
+    if ("technique" in finding || "issue" in finding) {
+      throw new Error(`omit both technique and issue for --reuse-finding-id ${id}`);
+    }
+    const row = rows.find((candidate) => candidate.id === id);
+    const entry = entries.find((candidate) => candidate.id === id);
+    const reportPath = row ? trackerReportPath(row.report) : entry?.report;
+    const current = history.find((report) => report.path === reportPath);
+    const source = !row && !current && entry?.retention === "retired"
+      ? entry
+      : current?.envelope.findings?.find((candidate) => candidate.id === id);
+    if (!source || !source.technique.trim() || !source.issue.trim() || (bounded && !entry)) {
+      throw new Error(`missing finding history for ${id}`);
+    }
+    const { technique, issue } = source;
+    findings[index] = { ...finding, technique, issue };
+  }
+  const resolved = { ...envelope, findings };
+  const validation = validateFindingBatch([{ path: null, envelope: resolved }], tracker, history, { bounded });
+  if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
+  return resolved;
 }
 
 function cell(value, code = false) {
@@ -142,7 +181,8 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
     for (const finding of report.envelope.findings) {
       const old = existing.find((candidate) => candidate.id === finding.id);
       if (old) {
-        const current = history.find((candidate) => candidate.path === old.report);
+        const reportPath = trackerReportPath(old.report);
+        const current = history.find((candidate) => candidate.path === reportPath);
         const previousIdentity = bounded
           ? trackerFindingHistory(markdown).find((candidate) => candidate.id === finding.id)
           : current?.envelope.findings.find((candidate) => candidate.id === finding.id);

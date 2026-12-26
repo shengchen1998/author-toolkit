@@ -27,7 +27,7 @@ function usage() {
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--preset STAGE --scope-id ID [--input PATH ...]]
     [--dependency PATH ...] [--no-baseline-dependency]
-    [--record-findings] [--cleanup-inputs] [--json]
+    [--record-findings [--reuse-finding-id ID ...]] [--cleanup-inputs] [--json]
 
 Create one report v2 beneath the manifest's registered reports path.
 Supply either --output PATH or --output-dir PATH (mutually exclusive).
@@ -68,6 +68,10 @@ refuses to overwrite any existing destination. --record-findings ingests the
 newly created report into the audit tracker under the shared write lock
 (returning record_findings in JSON output); if ingestion fails, only the newly
 created report file is removed and the tracker is left unchanged.
+With --record-findings, repeat --reuse-finding-id ID for reconciled repeats.
+Omit both technique and issue on each named finding. The CLI fills only those
+fields from matching history. Supply the same stage and finding audit, current
+location and all other required fields. Keep new evidence in the report body.
 --cleanup-inputs removes --body and --envelope only after successful report
 publication (and finding ingestion when --record-findings is given), and only
 when each is a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/.
@@ -81,6 +85,7 @@ function options(args) {
     cleanupInputs: false,
     noBaselineDependency: false,
     recordFindings: false,
+    reuseFindingIds: [],
     inputPaths: [],
     dependencyPaths: [],
   };
@@ -95,6 +100,7 @@ function options(args) {
     "--scope-id": "scopeId",
     "--input": "inputPaths",
     "--dependency": "dependencyPaths",
+    "--reuse-finding-id": "reuseFindingIds",
   };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
@@ -109,7 +115,7 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
-      if (field === "inputPaths" || field === "dependencyPaths") result[field].push(value);
+      if (Array.isArray(result[field])) result[field].push(value);
       else result[field] = value;
     } else {
       throw argumentError(`unknown or incomplete argument: ${argument}`);
@@ -138,6 +144,12 @@ function options(args) {
   }
   if (result.noBaselineDependency && !["diagnostics", "characters"].includes(result.preset)) {
     throw argumentError("--no-baseline-dependency requires --preset diagnostics or --preset characters");
+  }
+  if (result.reuseFindingIds.length && !result.recordFindings) {
+    throw argumentError("--reuse-finding-id requires --record-findings");
+  }
+  if (new Set(result.reuseFindingIds).size !== result.reuseFindingIds.length) {
+    throw argumentError("duplicate --reuse-finding-id");
   }
   if (result.createdAt && !Number.isFinite(Date.parse(result.createdAt))) {
     throw argumentError("--created-at must be a valid timestamp; use an RFC 3339 date-time such as 2026-11-29T18:10:56Z");
@@ -172,6 +184,7 @@ try {
       dependencyPaths: selection.dependencyPaths,
       noBaselineDependency: selection.noBaselineDependency,
       recordFindings: selection.recordFindings,
+      reuseFindingIds: selection.reuseFindingIds,
       cleanupInputs: selection.cleanupInputs,
     });
     const warnings = timestampWarnings(result.created_at, "created_at");

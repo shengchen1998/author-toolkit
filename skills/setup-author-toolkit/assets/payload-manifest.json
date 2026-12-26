@@ -216,7 +216,7 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "026e2533b611118d16b2400260e66127384a89a49c293dd84b623109c1f0e70e"
+      "sha256": "a68363cd068dfb0e78540f72169516fff9678cdcb503e098335b61d1d2d7c994"
     },
     {
       "path": "scripts/lib/index.mjs",
@@ -280,7 +280,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "48500c57891c1fd85ab61be38ce29afe59dbfd37495c34b3b1f872ae766e38e5"
+      "sha256": "2aaec08972e951a99571f5b10c4c98aabbce4a206139cf0aea58cb0fdc5b91f4"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -288,7 +288,7 @@
     },
     {
       "path": "scripts/lib/review.mjs",
-      "sha256": "d1e44cf190fb9bdfade3efe66d7039d767f0f80763bfade2db122c2fcb3fa378"
+      "sha256": "fd9734772def977d84e01c6836c296eda7017986184ac3faf5d53f2ce90b22b2"
     },
     {
       "path": "scripts/lib/schemas.mjs",
@@ -332,7 +332,7 @@
     },
     {
       "path": "scripts/lib/tracker-history.mjs",
-      "sha256": "ba6900e9b62f79d251855da8e3900f95c010807a89fd1caf82092ee1a7b1ec28"
+      "sha256": "3c47d27b14afce1f190e03ac95d916a2520991bcbacfd8c285d442f4f648645f"
     },
     {
       "path": "scripts/lib/tracker.mjs",
@@ -404,7 +404,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "ddb8ba536b8647a54d4567d779d2af225d10c2f0e613d9e66caf0548dccc0967"
+      "sha256": "a9ffc7037fae6c533abe846f8fb32437cbc6f2425be1ba0147b65178452a18ec"
     },
     {
       "path": "scripts/set-pending.mjs",
@@ -424,7 +424,7 @@
     },
     {
       "path": "scripts/validate.mjs",
-      "sha256": "84431fd6e913f37016c92fd7882eab9ed1653f0690e66ee537d195b499ecdbbb"
+      "sha256": "a0d9c421c48c6e57e3848e550b8fad6219ced95f5050e8ebaa6ccabe9cdfeac5"
     },
     {
       "path": "scripts/writes.mjs",

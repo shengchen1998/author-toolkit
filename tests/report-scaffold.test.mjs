@@ -8,7 +8,10 @@ import test from "node:test";
 import {
   extractReportEnvelope,
   readIntakeInventory,
+  syncTrackerFindingHistory,
+  trackerFindingHistory,
   validateEvidenceReport,
+  validateTrackerFindingHistory,
   validateMarkdownReport,
 } from "../scripts/lib/index.mjs";
 import { scaffoldReport, writeScaffoldedReport } from "../scripts/lib/report-scaffold.mjs";
@@ -663,6 +666,7 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /draft-baseline\.md/);
   assert.match(result.stdout, /--output-dir PATH/);
   assert.match(result.stdout, /--record-findings/);
+  assert.match(result.stdout, /--reuse-finding-id ID/);
   assert.match(result.stdout, /record_findings/);
   assert.match(result.stdout, /--cleanup-inputs/);
   assert.match(result.stdout, /report_id to\s+<STAGE>-<YYYYMMDDTHHMMSSZ>/);
@@ -1678,6 +1682,242 @@ test("scaffold CLI guards diagnostics and characters presets when draft-baseline
       return true;
     },
   );
+});
+
+async function reuseFixture(t) {
+  const values = await fixture(t);
+  const { project, manifest, source } = values;
+  const example = path.join(root, "examples", "fiction-revision-en");
+  const tracker = path.join(project, manifest.paths.audit_tracker);
+  await cp(path.join(example, "audit-tracker.md"), tracker);
+  await cp(path.join(example, "reports"), path.join(project, "reports"), { recursive: true });
+  const tmp = path.join(project, ".author-toolkit/.tmp");
+  await mkdir(tmp, { recursive: true });
+  values.bodyPath = path.join(tmp, "body.md");
+  values.envelopePath = path.join(tmp, "input.json");
+  const [file] = manifest.current_scope.files;
+  source.inputs = [{ path: file.path, version: file.sha256, version_type: "sha256" }];
+  source.audit = "author-review-intent";
+  source.engine.notes = source.engine.notes.replace("subchecks=standards", "subchecks=intent");
+  const repeats = ["INTENT-001", "INTENT-003"].map((id) => ({
+    id, audit: source.audit, severity: "note", confidence: "judgment",
+    location: { file: file.path, scope: "line", line: 2 }, recommendation: "Check the new context.",
+  }));
+  const originals = repeats.map((item, index) => ({
+    ...item, technique: `timing-${index}`, issue: `Timeline  gap ${index}`,
+    location: { file: file.path, scope: "file" }, recommendation: "Check timing.",
+  }));
+  const first = "reports/current-scope-review/first.md";
+  await writeFile(values.bodyPath, values.body);
+  await writeFile(values.envelopePath, JSON.stringify({ ...source, findings: originals }));
+  const initial = run([...argumentsFor(values, first), "--record-findings"]);
+  assert.equal(initial.status, 0, initial.stderr);
+  const prior = (await readFile(tracker, "utf8")).replace(`| open | \`${first}\``, `| dismissed | \`${first}\``)
+    .replace(`\`${first}\` | ${source.created_at} | No author decision recorded.`, `\`${first}\` | ${source.created_at} | Intentional gap.`);
+  await writeFile(tracker, prior);
+  source.report_id = "RERUN-002";
+  source.findings = repeats;
+  const output = "reports/current-scope-review/repeat.md";
+  const args = [...argumentsFor(values, output), "--record-findings", "--cleanup-inputs"];
+  const flags = repeats.flatMap(({ id }) => ["--reuse-finding-id", id]);
+  return { ...values, tracker, prior, first, originals, repeats, args, flags, output };
+}
+
+test("scaffold reuses only named identities and preserves new evidence, location and prior decisions", async (t) => {
+  const v = await reuseFixture(t);
+  await writeFile(v.tracker, v.prior.replace(`\`${v.first}\``, `[current report](${v.first})`));
+  const body = `${v.body}\nINTENT-001 and INTENT-003 now recur on line 2.`;
+  const fresh = { ...v.originals[0], id: "INTENT-004", issue: "New finding." };
+  const envelope = { ...v.source, findings: [...v.repeats, fresh] };
+  await writeFile(v.bodyPath, body);
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  const rerun = run([...v.args, ...v.flags]);
+  assert.equal(rerun.status, 0, rerun.stderr);
+  const result = JSON.parse(rerun.stdout);
+  assert.deepEqual(result.record_findings.updated, ["INTENT-001", "INTENT-003"]);
+  assert.deepEqual(result.record_findings.inserted, ["INTENT-004"]);
+  assert.equal(result.cleaned_inputs.length, 2);
+  const markdown = await readFile(path.join(v.project, v.output), "utf8");
+  assert.ok(markdown.startsWith(body));
+  const report = validateEvidenceReport(markdown);
+  assert.equal(report.valid, true);
+  assert.deepEqual(report.envelope.findings, [
+    ...v.repeats.map((item, index) => ({ ...v.originals[index], ...item })), fresh,
+  ]);
+  const tracker = await readFile(v.tracker, "utf8");
+  assert.match(tracker, /INTENT-001 .*line 2 \| dismissed .*repeat.md` \| 2026-11-15T00:00:00Z \| Intentional gap/);
+});
+
+test("reuse resolves legacy structure report links with or without bounded history", async (t) => {
+  for (const bounded of [false, true]) {
+    const v = await reuseFixture(t);
+    const original = extractReportEnvelope(await readReport());
+    const [finding] = original.findings;
+    const file = "reports/structure/2026-01-17_structure.md";
+    let linked = v.prior.replace(`\`${file}\``, `[report](${file})`);
+    if (bounded) {
+      v.manifest.evidence_retention = { mode: "bounded" };
+      await writeFile(path.join(v.project, ".author-toolkit/project.json"), JSON.stringify(v.manifest));
+      linked = syncTrackerFindingHistory(linked, [{ path: file, envelope: original }]);
+    }
+    await writeFile(v.tracker, linked);
+    const source = { ...v.source, stage: original.stage, audit: original.audit };
+    source.findings = [{ ...finding, technique: undefined, issue: undefined }];
+    await writeFile(v.envelopePath, JSON.stringify(source));
+    const result = run([...v.args, "--reuse-finding-id", finding.id]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = extractReportEnvelope(await readFile(path.join(v.project, v.output), "utf8"));
+    assert.deepEqual(report.findings, [finding]);
+  }
+});
+
+test("reuse requires explicit IDs, unambiguous matching history and valid current findings", async (t) => {
+  const v = await reuseFixture(t);
+  const [one, two] = v.repeats;
+  const args = [...v.args, ...v.flags];
+  assert.equal(run([...argumentsFor(v), ...v.flags]).status, 2);
+  assert.equal(run([...args, ...v.flags]).status, 2);
+  async function reject(envelope, pattern, command = args) {
+    const input = JSON.stringify(envelope);
+    await writeFile(v.envelopePath, input);
+    const result = run(command);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, pattern);
+    assert.equal(await readFile(v.envelopePath, "utf8"), input);
+    assert.equal(await readFile(v.bodyPath, "utf8"), v.body);
+    assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+    await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+  }
+  const lock = path.join(v.project, v.manifest.paths.backups, ".writes.lock");
+  await writeFile(lock, "busy");
+  await reject(v.source, /another project write is active/);
+  await rm(lock);
+  await reject(v.source, /required property 'technique'/, v.args);
+  await reject({ ...v.source, findings: [one] }, /missing from envelope.findings/);
+  await reject({ ...v.source, stage: "final-review" }, /conflicting finding identity/);
+  for (const [patch, pattern] of [
+    [{ issue: "Changed" }, /omit both/],
+    [{ technique: v.originals[0].technique }, /omit both/],
+    [{ audit: "other" }, /conflicting finding identity/],
+    [{ location: undefined }, /required property 'location'/],
+    [{ location: { ...one.location, quote: "invented quotation" } }, /location.quote does not match/],
+    [{ status: "resolved" }, /additional properties/],
+  ]) await reject({ ...v.source, findings: [{ ...one, ...patch }, two] }, pattern);
+  const retained = path.join(v.project, v.first);
+  const original = await readFile(retained, "utf8");
+  const extra = path.join(v.project, "reports/another.md");
+  await writeFile(extra, original.replace("Timeline  gap 0", "Another issue"));
+  await reject(v.source, /conflicting finding identity/);
+  await writeFile(extra, original.replaceAll("INTENT-003", "INTENT-001"));
+  await reject(v.source, /duplicate finding ID/);
+  await rm(extra);
+  const missingMode = original.replace("review_mode=current-scope; ", "");
+  assert.equal(validateMarkdownReport(missingMode).valid, true);
+  await writeFile(retained, missingMode);
+  await reject(v.source, /current-scope review requires review_mode/);
+  await rm(retained);
+  await reject(v.source, /missing finding history/);
+});
+
+test("bounded history round-trips code spans and trailing backslashes across ingestion, sync and retired reuse", async (t) => {
+  const v = await reuseFixture(t);
+  v.manifest.evidence_retention = { mode: "bounded" };
+  await writeFile(path.join(v.project, ".author-toolkit/project.json"), JSON.stringify(v.manifest));
+  const identities = [
+    { technique: "`name`", issue: "`Alex` is a new name." },
+    { technique: "prefix | ``name``", issue: "`Alex`" },
+    { technique: "prefix\\", issue: "Trailing backslash\\" },
+  ];
+  const findings = identities.map((identity, index) => ({
+    ...v.repeats[0], id: `INTENT-01${index}`, ...identity,
+  }));
+  const envelope = { ...v.source, findings };
+  delete envelope.report_id;
+  const args = [...argumentsFor(v, v.output), "--record-findings"];
+  const badInput = JSON.stringify({ ...envelope, findings: [{ ...findings[0], audit: "unsafe " }] });
+  await writeFile(v.envelopePath, badInput);
+  const failure = run([...args, "--cleanup-inputs"]);
+  assert.equal(failure.status, 1, failure.stdout);
+  assert.match(failure.stderr, /finding history cannot round-trip/);
+  assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+  assert.equal(await readFile(v.envelopePath, "utf8"), badInput);
+  assert.equal(await readFile(v.bodyPath, "utf8"), v.body);
+  await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  const first = run(args);
+  assert.equal(first.status, 0, first.stderr);
+  const expected = findings.map(({ id, audit, technique, issue }) => ({
+    id, stage: envelope.stage, audit, technique, issue, report: v.output, retention: "current",
+  }));
+  const tracker = await readFile(v.tracker, "utf8");
+  assert.equal(validateTrackerFindingHistory(tracker, [{ envelope }]).valid, true);
+  assert.deepEqual(trackerFindingHistory(tracker), expected);
+  assert.equal(syncTrackerFindingHistory(tracker, []), tracker);
+
+  const retired = findings.map((finding, index) => ({ ...finding, id: `INTENT-02${index}` }));
+  const pathRetired = "reports/retired.md";
+  const history = syncTrackerFindingHistory(tracker, [
+    { path: pathRetired, envelope: { ...envelope, findings: retired } },
+  ], [pathRetired]);
+  await writeFile(v.tracker, history);
+  envelope.findings = retired.map(({ id }) => ({ ...v.repeats[0], id }));
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  const output = "reports/current-scope-review/reused.md";
+  const rerun = run([...argumentsFor(v, output), "--record-findings", ...retired.flatMap(({ id }) => ["--reuse-finding-id", id])]);
+  assert.equal(rerun.status, 0, rerun.stderr);
+  const report = extractReportEnvelope(await readFile(path.join(v.project, output), "utf8"));
+  assert.deepEqual(report.findings, retired);
+  assert.deepEqual(trackerFindingHistory(await readFile(v.tracker, "utf8")), [
+    ...expected, ...expected.map((item, index) => ({ ...item, id: retired[index].id, report: output })),
+  ]);
+});
+
+test("bounded reuse checks tracker identities and supports retired history", async (t) => {
+  const v = await reuseFixture(t);
+  v.manifest.evidence_retention = { mode: "bounded" };
+  await writeFile(path.join(v.project, ".author-toolkit/project.json"), JSON.stringify(v.manifest));
+  const retired = { ...v.originals[0], id: "INTENT-007", issue: "Retired issue" };
+  const linked = v.prior.replace(`\`${v.first}\``, `[report](${v.first})`);
+  const tracker = syncTrackerFindingHistory(linked, [
+    { path: v.first, envelope: { ...v.source, findings: v.originals } },
+    { path: "reports/old.md", envelope: { ...v.source, findings: [retired] } },
+  ], ["reports/old.md"]);
+  const args = [...v.args, ...v.flags, "--reuse-finding-id", retired.id];
+  delete v.source.report_id;
+  v.source.findings.push({ ...v.repeats[0], id: retired.id });
+  await writeFile(v.envelopePath, JSON.stringify(v.source));
+  const row = tracker.split("\n").find((line) => line.includes("Retired issue"));
+  const live = tracker.split("\n").find((line) => line.includes("Timeline gap 0"));
+  const missingRetention = live.replace("Timeline gap 0", "Conflicting issue").replace(" `current` |", "");
+  const oldReport = await readFile(path.join(v.project, v.first), "utf8");
+  const duplicate = tracker.replace(live, `${live}\n${missingRetention}`);
+  assert.throws(() => syncTrackerFindingHistory(duplicate, []), /invalid finding history row/);
+  for (const [broken, pattern] of [
+    [duplicate, /invalid finding history row/],
+    [tracker.replace(live, `${live}\n${missingRetention.replace("INTENT-001", "OTHER-001")}`), /invalid finding history row/],
+    [tracker.replace(live, live.slice(0, -1)), /invalid finding history row/],
+    [tracker.replace(live, live.replace("INTENT-001", "bad-id")), /invalid finding history row/],
+    [tracker.replace(row, ""), /missing finding history/],
+    [tracker.replace(row, `${row}\n${row}`), /duplicate finding history ID/],
+    [tracker.replace("Timeline gap 0", "Conflicting issue"), /conflicting finding identity/],
+  ]) {
+    await writeFile(v.tracker, broken);
+    const result = run(args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, pattern);
+    assert.equal(await readFile(v.tracker, "utf8"), broken);
+    assert.equal(await readFile(path.join(v.project, v.first), "utf8"), oldReport);
+    assert.equal(await readFile(v.envelopePath, "utf8"), JSON.stringify(v.source));
+    assert.equal(await readFile(v.bodyPath, "utf8"), v.body);
+    await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+  }
+  await writeFile(v.tracker, tracker);
+  const result = run(args);
+  assert.equal(result.status, 0, result.stderr);
+  const report = extractReportEnvelope(await readFile(path.join(v.project, v.output), "utf8"));
+  assert.equal(report.findings.at(-1).issue, retired.issue);
+  assert.deepEqual(JSON.parse(result.stdout).record_findings.inserted, [retired.id]);
 });
 
 test("scaffold CLI --record-findings ingests published reports under write lock and defers --cleanup-inputs until ingestion succeeds", async (t) => {
