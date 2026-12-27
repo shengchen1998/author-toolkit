@@ -11,6 +11,43 @@ import { exampleRoot, root } from "./helpers.mjs";
 const setupRoot = path.join(root, "skills/setup-author-toolkit");
 const gates = path.join(root, "skills/revise-draft/references/stage-gates.md");
 
+test("one revise-draft activation stays within the cumulative reading budget through post-write checks", () => {
+  const routes = [
+    "first-scope-before", "first-scope-after-cont", "baseline-pub-cont", "diagnostics-cont",
+    "characters-cont", "revision-plan-cont", "chapter-revision-cont", "post-write-cont",
+  ];
+  const budget = 132_000;
+  const sizes = {};
+  let total = 0;
+  for (const name of routes) {
+    const route = `revise-draft:${name}`;
+    const output = execFileSync(process.execPath, [
+      path.join(setupRoot, "scripts/markdown-sections.mjs"), "--route", route,
+    ], { encoding: "utf8" });
+    const normalized = output.replaceAll(path.dirname(setupRoot), "<skills-root>").replaceAll("\r\n", "\n");
+    assert.ok(normalized.startsWith("<!-- source: <skills-root>"), route);
+    sizes[route] = normalized.length;
+    total += normalized.length;
+  }
+  assert.ok(total <= budget,
+    `revise-draft read ${total} chars (budget ${budget}). Per route ${JSON.stringify(sizes, null, 2)}`);
+});
+
+test("creation identifiers and review job selection stay available on demand outside the draft routes", async () => {
+  for (const [name, file, section, expected] of [
+    ["first-scope-before", "operations.md", "Creation operations", /`creation-baseline`.*`milestone-review`/],
+    ["post-write-cont", "read-operations.md", "Review evidence selection", /same scope, mode and perspective.*`reviewer_state_path`/],
+  ]) {
+    const route = await readMarkdownRoute({ route: `revise-draft:${name}`, setupRoot });
+    assert.ok(route.includes(`[${section}](#${section.toLowerCase().replaceAll(" ", "-")})`), name);
+    assert.doesNotMatch(route, expected, name);
+    const detail = await readMarkdownSections({
+      filePath: path.join(root, "skills/author-project/references", file), sections: [section],
+    });
+    assert.match(detail, expected, section);
+  }
+});
+
 test("revise-draft limits terminology presets to the reporting tasks that need them", async () => {
   const entry = await readMarkdownSections({ filePath: path.join(root, "skills/revise-draft/SKILL.md"), preamble: true });
   const reporting = await readFile(path.join(setupRoot, "assets/references/workflow-reporting.md"), "utf8");
@@ -22,6 +59,18 @@ test("revise-draft limits terminology presets to the reporting tasks that need t
   for (const suffix of ["before", "after-cont", "after-new"]) {
     const route = `revise-draft:first-scope-${suffix}`;
     assert.doesNotMatch(await readMarkdownRoute({ route, setupRoot }), /terminology\.mjs --preset/, route);
+  }
+});
+
+test("draft reporting routes allocate finding IDs by prefix across the planned batch", async () => {
+  for (const name of ["first-scope-after-cont", "first-scope-after-new", "diagnostics-new"]) {
+    const route = `revise-draft:${name}`;
+    const text = await readMarkdownRoute({ route, setupRoot });
+    const allocation = text.split(/^## Finding allocation and ingestion$/m)[1]?.split("\n## ")[0];
+    assert.ok(allocation, route);
+    assert.match(allocation, /consecutive ID block per uppercase `<PREFIX>`.*planned batch/, route);
+    assert.match(allocation, /(?:e\.g\.|for example,|such as) `DIAG`/i, route);
+    assert.match(allocation, /disjoint provisional ranges/, route);
   }
 });
 

@@ -1,20 +1,18 @@
 # Project operations
 
-Resolve the installed `setup-author-toolkit` skill root as `<setup-skill-root>` and read shared runtime contracts from its `assets/references/` payload. Use `<setup-skill-root>/assets/references/terminology.md` for shared names, contract values, and boundaries. If a required contract or script is missing, report an incomplete installation and stop; never copy contracts into the writing project.
+Use the installed `setup-author-toolkit` root as `<setup-skill-root>` and its `assets/references/` for shared contracts including `terminology.md`. Stop and report missing contracts or scripts as an incomplete installation. Keep contracts out of the writing project.
 
-After each logical shared-state operation, refresh the navigation cache per [Digest](read-operations.md#digest). For backup-index inconsistencies, use read-only `check-index --explain` in [Validation](read-operations.md#validation); it does not refresh the cache.
+Inspect the projection, scope, tracker sections and named artifacts. Reserve full manifest reads for inconsistencies. For backup-index conflicts use read-only `check-index --explain` per [Read and validate](read-operations.md#read-and-validate).
 
-Use bounded reads (projection, scope, tracker sections, named artifacts) for routine inspection; reserve full manifest reads for diagnosing inconsistencies. State-writing CLIs use the shared write lock. Check exit codes and results: a failed verification can follow a completed write. Argument errors exit 2; state, validation, and filesystem failures exit 1. Run `node <setup-skill-root>/scripts/<cli>.mjs --help` for full option lists.
+State writes use a shared lock. Check results and exit codes (2 for arguments, 1 for failures) because verification can fail after writing. After each logical shared-state operation refresh the navigation cache per [Digest](read-operations.md#digest). See `node <setup-skill-root>/scripts/<cli>.mjs --help` for options.
 
 ## Paths and manifest identity
 
-The canonical manifest is `<project-root>/.author-toolkit/project.json`. Accept only `schema_version: "3.1.0"` (metadata, `manuscript_root`, shared `paths` including `paths.creation` defaulting to `.author-toolkit/creation/`, optional `current_scope` and `pending_action`, with no `workflow`, `current_stage`, or `stages`). Report other versions as unsupported without converting them.
+Use one `<project-root>/.author-toolkit/project.json` per book. Accept only `schema_version: "3.1.0"`. Report other versions as unsupported without conversion. All five strategies share the registered directories and tracker. Switching at a stable operation gate preserves state without auto-resuming writes.
 
-Store portable forward-slash project-relative paths only; reject absolute paths, backslashes, URI schemes, `~`, and `..`. Exclude `paths.creation` from manuscript inventory. Shared runtime contracts stay in `<setup-skill-root>/assets/references/` with no manifest field. One manifest represents one book.
+Store forward-slash project-relative paths only. Reject absolute paths, backslashes, URI schemes, `~` and `..`. Exclude `paths.creation` (default `.author-toolkit/creation/`) from manuscript inventory.
 
-`write-fiction`, `revise-fiction`, `revise-draft`, `revise-increment`, and `revise-request` share one manifest, tracker, reports, sessions, backups, and handoffs; never create strategy-specific subdirectories or a second tracker. Switching at a stable operation gate preserves state without auto-resuming writes.
-
-Valid pending-action operations are `intake`, `story-bible`, `draft-baseline`, `structure`, `characters`, `diagnostics`, `revision-plan`, `chapter-revision`, `prose`, `ai-cleanup`, `current-scope-review`, `final-review`, `creation-baseline`, `writing-plan`, `chapter-creation`, `chapter-review`, `creation-commit`, `creation-import`, and `milestone-review`. Creation operations stay outside report v2 `stage`.
+Use the exact operation identifier for `pending_action.operation`. For creation see [Creation operations](#creation-operations).
 
 ## Shared scope and evidence
 
@@ -58,23 +56,21 @@ An edit approval remains `approved` after its batch runs. Its post-write executi
 
 ## Finding allocation and ingestion
 
-Before assigning IDs, allocate one consecutive block for the full planned report or review batch using an uppercase `<PREFIX>` (for example, `DIAG`, `STRUCT`, or `STANDARD`):
+Before dispatch, allocate one consecutive ID block per uppercase `<PREFIX>` for the entire planned batch (e.g. `DIAG`, `STRUCT` or `STANDARD`).
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs next-finding-id <PREFIX> --manifest <project-root>/.author-toolkit/project.json --count <N>
 ```
 
-Read-only; returns JSON `ids` after the highest occupied number across tracker findings, `Finding history`, and every readable report-v2 envelope beneath `paths.reports` (including stale reports). Pass the exact block to reviewers/callees—isolated reviewers must not pick starting numbers or fixed 1xx/2xx blocks. Allocation does not reserve across concurrent processes; assign before dispatch and reconcile conflicts on ingestion.
+Split the returned `ids` into disjoint provisional ranges for reviewers and callees. Allocation reads tracker and report history, including stale reports, without reserving IDs. Reconcile concurrent conflicts on ingestion.
 
-After finding-identity reconciliation, prefer `scaffold-report.mjs --record-findings` to publish and ingest a single report (including clean reports) in one locked invocation; for multi-report batches or standalone ingestion, ingest the complete new report set via CLI:
+Reconcile finding identity first. For one report use `scaffold-report.mjs --record-findings` even when clean. For multi-report batches or standalone ingestion submit the complete set together.
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs record-findings --manifest <project-root>/.author-toolkit/project.json --report <report-path> [--report <report-path>...]
 ```
 
-Reports must lie beneath `paths.reports` (relative `--report` resolves against project root). New findings enter as `open` with `No author decision recorded.` Existing IDs update only location and current report pointer, preserving status, author reason, and updated timestamp. Historical reports stay immutable; reruns use new files.
-
-Each report upserts one `Audit runs` row keyed by project-relative path (`stage`, `scope_id`, path, engine/version/`degraded`, language coverage, `Run at`, `operation_coverage=<full|partial|skipped>; findings=<count>`). Clean reports record `findings=0` with no finding rows. Requires the standard `Audit runs` table (repair legacy trackers first); manual tracker edits are recovery-only. Does not match semantic identity, reopen decided findings, record decisions, prove currency/completion, or refresh the review brief or cache.
+Use new immutable reports under `paths.reports` (relative to project root). Require the standard `Audit runs` table before ingestion. Each report upserts one row by path, including `findings=0` when clean. New findings enter as `open`. Existing IDs update only location and current report, preserving status, reason and timestamp. Handle decisions, currency and brief/cache refresh separately. Reserve manual tracker edits for recovery.
 
 ## Recording finding decisions
 
@@ -115,9 +111,7 @@ Both outputs are create-only under `paths.reports` and create missing parent dir
 
 Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` projects `--preset prose` accepts `en` or `zh` tags in `envelope.language`. Repeat `--dependency` to hash non-scope files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs or explicit `--no-baseline-dependency`. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current hashes.
 
-For `revise-draft` intake omit `--input`. The CLI checks current scope and inventory order, code points and hashes.
-
-For `current-scope-review` and `final-review` require both review files per [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings). Pass the unedited reviewer envelope as `--review-draft` separately from `--envelope`. In `--review-dispositions` map each `source_id` to `finding_id` or `exclude_reason`. For no observations pass `{"findings":[]}` and `[]`.
+For `revise-draft` intake omit `--input`. For `current-scope-review` and `final-review`, supply both review files per [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings), even for clean reports.
 
 Pass `--record-findings` to publish and ingest the report into the tracker under one lock. Ingestion failure rolls back the report or names its leftover path. For [reconciled repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID and omit `technique` and `issue` in the final envelope only.
 
@@ -125,54 +119,35 @@ Pass `--record-findings` to publish and ingest the report into the tracker under
 
 ## Coverage index
 
-Compose the living coverage index from full local coverage units (`coverage-unit-schema.json`; read full schema only on validation errors) and full-target synthesis:
+For the confirmed current scope, derive each full local coverage unit from a source report under `paths.reports`. Choose actual subchecks, covered paths and dependencies. By default the CLI takes all manuscript and dependency `sha256` inputs and the report timestamp. Select subsets with `--path` and `--dependency`. On validation errors consult `<setup-skill-root>/assets/references/coverage-unit-schema.json`.
 
-```json
-{
-  "schema_version": "1.0.0",
-  "unit_id": "diagnostics-ch01",
-  "source_report": "reports/diagnostics/2026-01-18T000000Z_diagnostics.md",
-  "scope_id": "scope-1",
-  "operation": "diagnostics",
-  "kind": "local",
-  "paths": [{ "path": "manuscript/1.md", "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }],
-  "subchecks": ["scene-causality", "local-pacing"],
-  "dependencies": [{ "path": "draft-baseline.md", "sha256": "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210" }],
-  "coverage": "full",
-  "created_at": "2026-01-18T00:00:00Z"
-}
+```bash
+node <setup-skill-root>/scripts/coverage-index.mjs --manifest FILE --scaffold-unit --source-report PATH --unit-id ID --unit-out PATH --subcheck NAME [--subcheck NAME]... [--path PATH]... [--dependency PATH]... [--register [--synthesis-report PATH] [--synthesis-coverage full|partial|skipped]] [--json]
 ```
 
-For recovery use `coverage-index.mjs --manifest FILE --inspect OPERATION [--audit NAME]... [--path PATH]...`. For `prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation) to accumulate with `--accumulate prose`.
+`--register` replaces the operation with one unit, rolling back the unit file if registration fails. It defaults synthesis to the source report and `full`. In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`. For `prose` use `--accumulate prose` per [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation).
 
-For replacement supply one complete operation entry (under `.author-toolkit/.tmp/`):
+For multiple units, scaffold without `--register`, then use `--entry` with **all** reusable and new references for one operation. Preserve original unit scope IDs. Registration checks dependencies against report inputs, updates only this operation in `<paths.reports>/coverage-index.json` and records the target scope. Keep all report and unit paths beneath `paths.reports`. Both commands create missing parent directories automatically (no separate `mkdir -p` needed).
 
 ```json
 {
-  "operation": "prose",
+  "operation": "diagnostics",
   "units": [
-    { "unit_id": "prose-chapter-01", "path": "reports/coverage/prose-chapter-01.json" }
+    { "unit_id": "diagnostics-ch01", "path": "reports/coverage/ch01.json" },
+    { "unit_id": "diagnostics-ch02", "path": "reports/coverage/ch02.json" }
   ],
-  "synthesis_report": "reports/prose/synthesis.md",
+  "synthesis_report": "reports/diagnostics/synthesis.md",
   "synthesis_coverage": "full"
 }
 ```
 
 ```bash
-node <setup-skill-root>/scripts/coverage-index.mjs --manifest <project-root>/.author-toolkit/project.json --entry <project-relative-entry-path> [--updated-at <UTC-timestamp>] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/coverage-index.mjs --manifest FILE --entry PATH [--cleanup-inputs] [--json]
 ```
 
-Or use `--scaffold-unit` (mutually exclusive with `--entry`/`--cleanup-inputs`) to derive one `kind: "local"`, `coverage: "full"` unit from `--source-report` beneath `<paths.reports>` and optionally register it in one call:
+For recovery run `coverage-index.mjs --manifest FILE --inspect OPERATION [--audit NAME]... [--path PATH]...` per [Revision evidence](read-operations.md#revision-evidence). For `"operation": "prose"` inspect all retained audits before replacement. `--cleanup-inputs` removes regular non-symlink `--entry` files strictly inside `<project-root>/.author-toolkit/.tmp/` after success (`cleaned_inputs`).
 
-```bash
-node <setup-skill-root>/scripts/coverage-index.mjs --manifest <project-root>/.author-toolkit/project.json --scaffold-unit --source-report <project-relative-report-path> --unit-id <unit-id> --unit-out <project-relative-unit-path> --subcheck <name> [--subcheck <name>...] [--path <path>...] [--dependency <path>...] [--created-at <UTC-timestamp>] [--register [--synthesis-report <path>] [--synthesis-coverage full|partial|skipped] [--updated-at <UTC-timestamp>]] [--json]
-```
-
-`--scaffold-unit` copies scope `paths` and non-scope `dependencies` from `--source-report` `sha256` inputs (or subsets via `--path`/`--dependency`), defaults `created_at` to the report's `created_at`, and writes `--unit-out` beneath `<paths.reports>` (never overwriting `coverage-index.json`). `--register` also registers the single-unit entry (defaulting `--synthesis-report` to `--source-report` and `--synthesis-coverage` to `full`, rolling back the unit file if registration fails). Both unit writes and index registration create missing parent directories automatically (no separate `mkdir -p` needed).
-
-Registration updates `<paths.reports>/coverage-index.json` for only the supplied operation, requires a confirmed current scope and paths beneath `paths.reports`, and verifies unit `dependencies` against source report `inputs`. Reusable units keep their original `scope_id` while the index records the target scope. In a single-file scope, the same full report may serve as both the `kind: "local"` full local coverage unit's `source_report` and the operation entry's `synthesis_report`. `--cleanup-inputs` removes `--entry` after success only if strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs` in JSON).
-
-The semantic skill still decides reuse, subchecks, dependencies, and actual coverage. When refreshing the review brief in the same operation, run `review-brief.mjs` serially before `check --full` (never in parallel); `check --full` runs read-only selected-evidence validation (skip a separate preceding `validate.mjs` call when running `check --full`) and cannot be combined with `--digest`—refresh the navigation cache afterward (via `set-pending --digest` at a stopping point).
+When refreshing the brief, run `review-brief.mjs` serially before `check --full` (never in parallel). For evidence validation skip a separate preceding `validate.mjs` call when running `check --full`. It cannot be combined with `--digest`. Refresh afterward via `set-pending --digest` at a transition or stop.
 
 ## Evidence retention
 
@@ -251,6 +226,10 @@ node <setup-skill-root>/scripts/writes.mjs publish-baseline --manifest <project-
 ```
 
 Supply the project-relative `Status: proposed` input under `.author-toolkit/proposals/`. The CLI checks the confirmed current scope, exact ordered manuscript paths and SHA-256 hashes, and reviewed proposal. It writes only the project-root `draft-baseline.md` as `Status: derived` with automatic UTC `Updated at`, preserving a previous valid `confirmed` or `derived` file under `.author-toolkit/baseline-history/<sha256>.md`. Stop on a destination conflict. Use the returned `target`, `scope_id`, `action`, `output_sha256`, and `updated_at` for dependency and session tracking. This automatic evidence update requires no approval, backup batch, or execution receipt. Preserve historical approvals and their execution evidence.
+
+## Creation operations
+
+`pending_action.operation` accepts `creation-baseline`, `writing-plan`, `chapter-creation`, `chapter-review`, `creation-commit`, `creation-import` and `milestone-review`. Report v2 `stage` accepts only the revision operations in [Operation identifiers](../../setup-author-toolkit/assets/references/terminology.md#operation-identifiers).
 
 ## Backup and creation commit
 
