@@ -2,9 +2,9 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { parseApprovalPaths } from "./approval-paths.mjs";
-import { inspectProjectManifest } from "./project-inspection.mjs";
+import { inspectManifestValue } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
-import { readJson } from "./state-files.mjs";
+import { readJson, sha256 } from "./state-files.mjs";
 import { cleanTrackerCell, parseApprovalsMarkdown, splitTrackerRow } from "./tracker.mjs";
 
 const batchColumns = ["Batch", "Operation", "Files", "Intended changes", "Edit approval ID", "Backup ID", "Revision status", "Result or follow-up"];
@@ -23,7 +23,7 @@ function parsePlan(markdown) {
   const sections = new Map();
   let section;
   let fence;
-  let scopeId;
+  const fields = new Map();
   let preamble = true;
   for (const [index, line] of lines.entries()) {
     const text = line.trim();
@@ -36,9 +36,11 @@ function parsePlan(markdown) {
       fence = new RegExp(`^${marker[0]}{${marker.length},}$`);
       continue;
     }
-    if (preamble && text.startsWith("- Scope ID and input versions:")) {
-      if (scopeId !== undefined) throw new Error(`line ${index + 1}: duplicate Scope ID and input versions`);
-      scopeId = cleanTrackerCell(text.slice(text.indexOf(":") + 1).trim().split(/[\s;；,，]/)[0]);
+    const field = preamble && text.match(/^- (Plan ID|Created or revised at|Scope ID and input versions|Story Bible version|Draft baseline version|Relevant Story Bible or draft-baseline versions):(.*)$/);
+    if (field) {
+      const [, name, value] = field;
+      if (fields.has(name)) throw new Error(`line ${index + 1}: duplicate ${name}`);
+      fields.set(name, { index, value: value.trim() });
     }
     if (/^#{1,6}\s/.test(text)) {
       if (/^##\s/.test(text)) preamble = false;
@@ -81,11 +83,29 @@ function parsePlan(markdown) {
     const section = sections.get(name);
     if (!section || !(section.next > section.separator)) throw new Error(`expected template table in ## ${name}`);
   }
-  return { lines, sections, scopeId };
+  return { lines, sections, fields };
 }
 
-export function patchRevisionPlan(markdown, { section, id, set }) {
-  const { lines, sections } = parsePlan(markdown);
+export function patchRevisionPlan(markdown, { section, id, set, planId, revisedAt }) {
+  const { lines, sections, fields } = parsePlan(markdown);
+  if (planId !== undefined) checkPlanId(planId);
+  if (revisedAt !== undefined) {
+    const date = new Date(revisedAt);
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(revisedAt) ||
+        !Number.isFinite(date.getTime()) || !date.toISOString().startsWith(revisedAt.slice(0, 19))) {
+      throw new Error("--revised-at requires a UTC timestamp ending in Z");
+    }
+  }
+  for (const [name, value] of [["Plan ID", planId], ["Created or revised at", revisedAt]]) {
+    if (value === undefined) continue;
+    const field = fields.get(name);
+    if (!field) throw new Error(`missing ${name} in plan preamble`);
+    const line = lines[field.index];
+    const start = line.indexOf(":") + 1;
+    const end = line.trimEnd().length;
+    lines[field.index] = `${line.slice(0, start)} ${value}${line.slice(end)}`;
+  }
+  if (!section && !id && !set && (planId !== undefined || revisedAt !== undefined)) return lines.join("");
   const table = sections.get(section);
   const row = table?.rows.get(id);
   if (!row) throw new Error(`no row ${id} in ${section}`);
@@ -179,16 +199,74 @@ function verifyBatch(row, section, scopeId, approvals, index, used) {
   if (!sameIds(cited, recorded)) fail(`Backup ID must match records for ${approvalId}`);
 }
 
-export async function verifyRevisionPlan(root, markdown) {
-  const { sections, scopeId } = parsePlan(markdown);
-  const inspection = await inspectProjectManifest(path.join(root, ".author-toolkit/project.json"));
+function checkPlanId(id) {
+  if (missing(id) || id !== id.trim() || id.includes("/") || !validateRelativePath(id).valid) {
+    throw new Error("Plan ID must be a single portable filename stem");
+  }
+}
+
+function versions(value, label) {
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed;
+  } catch {
+    // Legacy prose cannot establish current input versions.
+  }
+  throw new Error(`${label}: expected a single-line JSON array, rebuild from the current template or use --historical for records only`);
+}
+
+async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatches) {
+  const id = fields.get("Plan ID")?.value;
+  checkPlanId(id);
+  if (!validateRelativePath(plan).valid || path.basename(plan) !== `${id}.md`) {
+    throw new Error(`Plan ID must match --plan filename: expected ${id}.md`);
+  }
+  const inputs = fields.get("Scope ID and input versions")?.value;
+  if (scope?.status !== "confirmed" || !inputs?.startsWith(`${scope.scope_id};`)) {
+    throw new Error("Scope ID and input versions must start with the confirmed current scope ID and ';'");
+  }
+  const files = versions(inputs.slice(scope.scope_id.length + 1), "Scope ID and input versions");
+  if (files.length !== scope.files.length) throw new Error("expected every current manuscript input version in reading order");
+  for (const [i, file] of scope.files.entries()) {
+    const pair = files[i];
+    if (!Array.isArray(pair) || pair.length !== 2 || pair[0] !== file.path || pair[1] !== file.sha256) {
+      throw new Error(`manuscript input version ${i + 1} must match the current path and SHA-256 in reading order: ${file.path}`);
+    }
+  }
+
+  if (fields.has("Relevant Story Bible or draft-baseline versions")) {
+    throw new Error("rebuild legacy baseline versions using the current template or use --historical for records only");
+  }
+  const story = fields.get("Story Bible version")?.value;
+  const draft = fields.get("Draft baseline version")?.value;
+  if (story === "unused" && (hasStoryBatches || draft === "unused")) {
+    throw new Error("Story Bible version required for Story Bible batches or when no draft baseline is used");
+  }
+  for (const [name, value, file] of [["Story Bible", story, storyBible], ["Draft baseline", draft, "draft-baseline.md"]]) {
+    if (value === "unused") continue;
+    const pair = versions(value, `${name} version`);
+    if (pair.length !== 2 || pair[0] !== file || pair[1] !== sha256(await readRegularFile(root, file, name))) {
+      throw new Error(`${name} version must match the current path and SHA-256: ${file}`);
+    }
+  }
+}
+
+export async function verifyRevisionPlan(root, markdown, { plan, historical = false } = {}) {
+  const { sections, fields } = parsePlan(markdown);
+  const manifestPath = path.join(root, ".author-toolkit/project.json");
+  const inspection = await inspectManifestValue(await readJson(manifestPath), manifestPath, { exactInventory: !historical });
   if (!inspection.valid) {
     const check = inspection.checks.find((item) => !item.valid);
     throw new Error(`invalid project ${check.path}: ${check.errors[0].message}`);
   }
   const { paths, current_scope: scope } = inspection.manifest;
-  if (scope?.status !== "confirmed" || scopeId !== scope.scope_id) {
-    throw new Error("Scope ID and input versions must start with the confirmed current scope ID");
+  let scopeId;
+  if (historical) {
+    scopeId = cleanTrackerCell(fields.get("Scope ID and input versions")?.value.split(/[\s;；,，]/)[0]);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(scopeId)) throw new Error("expected historical scope ID");
+  } else {
+    await verifyInputs(root, plan, fields, scope, paths.story_bible, sections.get("Story Bible batches").rows.size > 0);
+    scopeId = scope.scope_id;
   }
   const tracker = parseApprovalsMarkdown(await readFile(path.join(root, paths.audit_tracker), "utf8"));
   const index = await readJson(path.join(root, paths.backups, "index.json"));
@@ -197,18 +275,24 @@ export async function verifyRevisionPlan(root, markdown) {
   for (const [name, table] of sections) {
     if (name === "Finding actions") continue;
     for (const row of table.rows.values()) {
-      verifyBatch(row, name, scope.scope_id, tracker.approvals, index, used);
+      verifyBatch(row, name, scopeId, tracker.approvals, index, used);
       batches += 1;
     }
   }
   if (!batches) throw new Error("expected at least one revision batch");
-  return { valid: true, batches, findings: sections.get("Finding actions").rows.size };
+  const findings = sections.get("Finding actions").rows.size;
+  if (historical) return { historical: true, records_valid: true, scope_id: scopeId, batches, findings };
+  return { valid: true, batches, findings };
+}
+
+async function readRegularFile(projectRoot, relative, label) {
+  const root = await realpath(projectRoot);
+  const file = path.join(root, relative);
+  if (!(await lstat(file)).isFile() || await realpath(file) !== file) throw new Error(`expected a regular ${label} without symlinks`);
+  return readFile(file);
 }
 
 export async function readRevisionPlan(projectRoot, plan) {
-  const root = await realpath(projectRoot);
   if (!validateRelativePath(plan).valid) throw new Error("--plan requires a portable project-relative path");
-  const file = path.join(root, plan);
-  if (!(await lstat(file)).isFile() || await realpath(file) !== file) throw new Error("expected a regular plan without symlinks");
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await readFile(file));
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await readRegularFile(projectRoot, plan, "plan"));
 }

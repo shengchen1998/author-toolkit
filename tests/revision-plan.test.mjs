@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { patchRevisionPlan, verifyRevisionPlan } from "../scripts/lib/index.mjs";
+import { patchRevisionPlan, verifyRevisionPlan as verify } from "../scripts/lib/index.mjs";
 import { sha256 } from "../scripts/lib/state-files.mjs";
 import { exampleRoot, readManifest, root } from "./helpers.mjs";
 
@@ -15,10 +15,21 @@ const finding = `| STRUCT-001 | warning | 复核 \\| 线索 | \`${file.path}\` |
 const batch = `| B3 | chapter-revision | \`${file.path}\` | 修改 \`a|b\` 的提示 | — | — | proposed | — |`;
 const dependent = `| B4 | chapter-revision | ${file.path} | 依赖 B3 | — | — | in_progress | — |`;
 const story = "| B3 | story-bible | story-bible.md | Clarify motivation | — | — | deferred | — |";
-const plan = template.replace("- Scope ID and input versions:", `- Scope ID and input versions: ${scope.scope_id}; ${file.path} ${file.sha256}`)
+const pairs = scope.files.map(({ path, sha256 }) => [path, sha256]);
+const storyPair = JSON.stringify(["story-bible.md", sha256(await readFile(path.join(exampleRoot(), "story-bible.md")))]);
+const cli = "skills/setup-author-toolkit/scripts/revision-plan.mjs";
+const plan = template.replace("- Plan ID:", "- Plan ID: plan")
+  .replace("- Created or revised at:", "- Created or revised at: 2026-01-18T00:00:00Z")
+  .replace("- Scope ID and input versions:", `- Scope ID and input versions: ${scope.scope_id}; ${JSON.stringify(pairs)}`)
+  .replace("- Story Bible version:", `- Story Bible version: ${storyPair}`)
+  .replace("- Draft baseline version:", "- Draft baseline version: unused")
   .replace(/(## Finding actions[^]*?\|---[^\n]+)/, `$1\n${finding}`)
   .replace(/(## Chapter batches[^]*?\|---[^\n]+)/, `$1\n${batch}\n${dependent}`)
   .replace(/(## Story Bible batches[^]*?\|---[^\n]+)/, `$1\n${story}`);
+
+function verifyRevisionPlan(project, markdown) {
+  return verify(project, markdown, { plan: "plan.md" });
+}
 
 function patch(markdown, set, id = "B3", section = "Chapter batches") {
   return patchRevisionPlan(markdown, { section, id, set });
@@ -44,9 +55,10 @@ test("installed patch changes a finding decision without putting it into B4's ap
   const input = path.join(project, "plan.md");
   await writeFile(input, source);
   const args = ["--project-root", project, "--plan", "plan.md"];
-  const cli = "skills/setup-author-toolkit/scripts/revision-plan.mjs";
-  const { stdout } = run(cli, ["patch", ...args, "--section", "Finding actions", "--id", "STRUCT-001", "--set", "Author decision=接受 C15"]);
-  assert.equal(stdout, source.replace(finding, finding.replace("—", "接受 C15")));
+  const { stdout } = run(cli, ["patch", ...args, "--section", "Finding actions", "--id", "STRUCT-001", "--set", "Author decision=接受 C15",
+    "--plan-id", "new", "--revised-at", "2026-01-19T12:00:00Z"]);
+  assert.equal(stdout, source.replace(finding, finding.replace("—", "接受 C15"))
+    .replace("Plan ID: plan", "Plan ID: new").replace("2026-01-18T00:00:00Z", "2026-01-19T12:00:00Z"));
   assert.equal(await readFile(input, "utf8"), source);
   await writeFile(path.join(project, "new.md"), stdout);
   const verified = run(cli, ["verify", "--project-root", project, "--plan", "new.md"]);
@@ -56,7 +68,124 @@ test("installed patch changes a finding decision without putting it into B4's ap
   assert.equal(run(cli, ["patch", ...args, "--id", "B3", "--id", "B4", "--section", "Chapter batches", "--set", "Files=x"], 2).stdout, "");
 });
 
+test("installed verify separates legacy record checks from adoption and patch never refreshes stale inputs", async (t) => {
+  const project = await fixture(t);
+  const directory = ".author-toolkit/revision-plan";
+  await mkdir(path.join(project, directory), { recursive: true });
+  const name = `${directory}/scope-1-r2.md`;
+  const input = path.join(project, name);
+  const args = ["--project-root", project, "--plan", name];
+  const old = sha256("previous input");
+  const legacy = plan.replace("Plan ID: plan", "Plan ID: scope-1-r1")
+    .replace(JSON.stringify(pairs), `${file.path} sha256:${old}`)
+    .replace(/- Story Bible version: .*\n- Draft baseline version: unused/, `- Relevant Story Bible or draft-baseline versions: draft-baseline.md sha256:${old}`);
+  await writeFile(input, legacy);
+  assert.match(run(cli, ["verify", ...args], 1).stderr, /Plan ID.*filename/);
+  const historical = JSON.parse(run(cli, ["verify", ...args, "--historical"]).stdout);
+  assert.deepEqual(historical, { historical: true, records_valid: true, scope_id: scope.scope_id, batches: 3, findings: 1 });
+  const { stdout } = run(cli, ["patch", ...args, "--plan-id", "scope-1-r3"]);
+  assert.equal(stdout, legacy.replace("scope-1-r1", "scope-1-r3"));
+  assert.equal(await readFile(input, "utf8"), legacy);
+  await writeFile(path.join(project, directory, "scope-1-r3.md"), stdout);
+  assert.match(run(cli, ["verify", "--project-root", project, "--plan", `${directory}/scope-1-r3.md`], 1).stderr, /JSON array.*historical/);
+  const stale = plan.replace(file.sha256, old).replace("Plan ID: plan", "Plan ID: scope-1-r2");
+  await writeFile(input, stale);
+  assert.match(run(cli, ["verify", ...args], 1).stderr, /manuscript input version/);
+  assert.equal(run(cli, ["patch", ...args, "--revised-at", "2026-02-01T00:00:00Z"]).stdout,
+    stale.replace("2026-01-18", "2026-02-01"));
+  for (const options of [[], ["--plan-id", "a", "--plan-id", "b"], ["--plan-id", "new", "--section", "Finding actions"]]) {
+    assert.equal(run(cli, ["patch", ...args, ...options], 2).stdout, "");
+  }
+});
+
+test("verification requires an unambiguous filename, scope and complete ordered input pairs", async (t) => {
+  const project = await fixture(t);
+  await assert.rejects(verify(project, plan), /Plan ID/);
+  await assert.rejects(verifyRevisionPlan(project, plan.replace("Plan ID: plan", "Plan ID:")), /Plan ID/);
+  await assert.rejects(verifyRevisionPlan(project, `- Plan ID: other\n${plan}`), /duplicate Plan ID/);
+  for (const value of ["", "[]", "{}", "null", JSON.stringify(pairs) + " extra", JSON.stringify(pairs.slice(1)),
+    JSON.stringify([...pairs, pairs[0]]), JSON.stringify(pairs.toReversed()), JSON.stringify(pairs.with(1, pairs[0])),
+    JSON.stringify(pairs.with(0, [file.path])), JSON.stringify(pairs.with(0, [...pairs[0], 1])), JSON.stringify(pairs.with(0, ["other.md", file.sha256]))]) {
+    await assert.rejects(verifyRevisionPlan(project, plan.replace(JSON.stringify(pairs), value)), /input version/);
+  }
+  const manifest = await readManifest();
+  manifest.current_scope.scope_id = "scope-1.2_v3";
+  const renamed = "manuscript/卷 一; part, 1.md";
+  manifest.current_scope.files[1].path = renamed;
+  await rename(path.join(project, pairs[1][0]), path.join(project, renamed));
+  await writeFile(path.join(project, ".author-toolkit/project.json"), JSON.stringify(manifest));
+  const updated = plan.replace(scope.scope_id, "scope-1.2_v3").replace(pairs[1][0], renamed);
+  assert.equal((await verifyRevisionPlan(project, updated)).valid, true);
+  assert.equal((await verify(project, plan, { historical: true })).scope_id, scope.scope_id);
+  await writeFile(path.join(project, renamed), "Changed externally");
+  await assert.rejects(verifyRevisionPlan(project, updated), /manuscript content changed/);
+});
+
+async function rejectMatchingPlan(t, manifest, expected) {
+  const project = await fixture(t);
+  const inputs = manifest.current_scope.files.map(({ path, sha256 }) => [path, sha256]);
+  await writeFile(path.join(project, ".author-toolkit/project.json"), JSON.stringify(manifest));
+  await writeFile(path.join(project, "plan.md"), plan.replace(JSON.stringify(pairs), JSON.stringify(inputs)));
+  const args = ["verify", "--project-root", project, "--plan", "plan.md"];
+  assert.match(run(cli, args, 1).stderr, expected);
+  assert.equal(JSON.parse(run(cli, [...args, "--historical"]).stdout).records_valid, true);
+}
+
+test("installed verify checks manuscript hashes even when the manifest uses template timestamps", async (t) => {
+  const manifest = await readManifest();
+  manifest.language = "und";
+  manifest.created_at = manifest.updated_at = "2000-01-01T00:00:00Z";
+  manifest.current_scope.files[0].sha256 = "0".repeat(64);
+  await rejectMatchingPlan(t, manifest, /manuscript content changed/);
+});
+
+test("installed verify rejects matching plan and manifest that count the Story Bible as manuscript", async (t) => {
+  const manifest = await readManifest();
+  const [path, sha256] = JSON.parse(storyPair);
+  manifest.current_scope.files.push({ path, sha256 });
+  await rejectMatchingPlan(t, manifest, /outside manuscript inventory: story-bible\.md/);
+});
+
+test("verification hashes only applicable baselines, including a registered Story Bible path", async (t) => {
+  const project = await fixture(t);
+  const draft = "draft-baseline.md";
+  const version = JSON.stringify([draft, sha256("Draft\r\n")]);
+  const both = plan.replace("Draft baseline version: unused", `Draft baseline version: ${version}`);
+  await assert.rejects(verifyRevisionPlan(project, both), /draft-baseline.md/);
+  await writeFile(path.join(project, draft), "Draft\r\n");
+  assert.equal((await verifyRevisionPlan(project, both)).valid, true);
+  const draftOnly = both.replace(storyPair, "unused");
+  await assert.rejects(verifyRevisionPlan(project, draftOnly), /Story Bible version required/);
+  assert.equal((await verifyRevisionPlan(project, draftOnly.replace(story, ""))).valid, true);
+  for (const invalid of [plan.replace(story, "").replace(storyPair, "unused"), plan.replace(storyPair, ""),
+    plan.replace("- Draft baseline version: unused", ""), `- Draft baseline version: unused\n${plan}`,
+    both.replace(version, storyPair), `- Relevant Story Bible or draft-baseline versions: stale\n${both}`]) {
+    await assert.rejects(verifyRevisionPlan(project, invalid), /version/);
+  }
+  const manifest = await readManifest();
+  manifest.paths.story_bible = "Story Bible.md";
+  await rename(path.join(project, "story-bible.md"), path.join(project, manifest.paths.story_bible));
+  await writeFile(path.join(project, ".author-toolkit/project.json"), JSON.stringify(manifest));
+  await assert.rejects(verifyRevisionPlan(project, both), /Story Bible version/);
+  const registered = both.replaceAll("story-bible.md", manifest.paths.story_bible);
+  assert.equal((await verifyRevisionPlan(project, registered)).valid, true);
+  await writeFile(path.join(project, draft), "Draft\n");
+  await assert.rejects(verifyRevisionPlan(project, registered), /Draft baseline version/);
+  await rename(path.join(project, draft), path.join(project, "history.md"));
+  await symlink("history.md", path.join(project, draft));
+  await assert.rejects(verifyRevisionPlan(project, registered), /symlinks/);
+  await writeFile(path.join(project, manifest.paths.story_bible), "Changed intent");
+  await assert.rejects(verifyRevisionPlan(project, registered), /Story Bible version/);
+});
+
 test("patch addresses exact non-ID cells, retains whitespace and rejects ambiguous or unsafe changes", () => {
+  for (const planId of ["", "../other", "dir/file", "x\ny", "—", "x\\y"]) {
+    assert.throws(() => patchRevisionPlan(plan, { planId }), /Plan ID/);
+  }
+  for (const revisedAt of ["", "invalid", "2026-02-30T12:00:00Z", "2026-01-18T12:00:00Z\n- Plan ID: other"]) {
+    assert.throws(() => patchRevisionPlan(plan, { revisedAt }), /UTC timestamp/);
+  }
+  assert.throws(() => patchRevisionPlan(plan.replace("- Plan ID: plan", ""), { planId: "new" }), /missing Plan ID/);
   const source = plan.replace(batch, batch.replace(" proposed | — |", "\tproposed  |  |  "));
   assert.equal(patch(source, ["Revision status=in_progress", "Result or follow-up=说明 `x|y` = z"]),
     source.replace("\tproposed  |  |  ", "\tin_progress  |  说明 `x|y` = z|  "));
@@ -119,9 +248,14 @@ test("verify distinguishes approval, pending backup, validated receipt and tampe
   const done = patch(pending, ["Revision status=done"]);
   await assert.rejects(verifyRevisionPlan(project, done), /missing execution receipt/);
   run(writes, ["complete-write", ...common, "--batch", batchPath, "--verify", "--propose-scope", "--auto-confirm-scope"]);
-  assert.equal((await verifyRevisionPlan(project, done)).valid, true);
-  await assert.rejects(verifyRevisionPlan(project, pending), /execution receipt exists/);
-  await assert.rejects(verifyRevisionPlan(project, patch(done, ["Backup ID=—"])), /Backup ID/);
+  await assert.rejects(verifyRevisionPlan(project, done), /manuscript input version/);
+  assert.equal((await verify(project, done, { historical: true })).records_valid, true);
+  const current = done.replace(file.sha256, sha256(content));
+  assert.equal((await verifyRevisionPlan(project, current)).valid, true);
+  await assert.rejects(verifyRevisionPlan(project, pending.replace(file.sha256, sha256(content))), /execution receipt exists/);
+  await assert.rejects(verify(project, pending, { historical: true }), /execution receipt exists/);
+  await assert.rejects(verifyRevisionPlan(project, patch(current, ["Backup ID=—"])), /Backup ID/);
+  await assert.rejects(verify(project, patch(done, ["Backup ID=—"]), { historical: true }), /Backup ID/);
   const index = JSON.parse(await readFile(path.join(project, "backups/index.json"), "utf8"));
   await writeFile(path.join(project, index.executions[0].evidence.path), "{}");
   await assert.rejects(verifyRevisionPlan(project, done), /evidence hash/);
@@ -157,12 +291,13 @@ for (const [existing, create] of [[2, false], [0, true], [2, true]]) {
         ...ordered.flatMap((file) => ["--file", file])]);
       run("scripts/record-scope.mjs", [...scopeArgs, "--confirm"]);
     }
-    const done = patch(approved, ["Revision status=done", `Backup ID=${existing ? backup : "—"}`]);
+    const current = JSON.parse(await readFile(manifest, "utf8")).current_scope.files;
+    const done = patch(approved, ["Revision status=done", `Backup ID=${existing ? backup : "—"}`])
+      .replace(JSON.stringify(pairs), JSON.stringify(current.map(({ path, sha256 }) => [path, sha256])));
     assert.equal((await verifyRevisionPlan(project, done)).valid, true);
     if (!existing) return;
-    const cli = "skills/setup-author-toolkit/scripts/revision-plan.mjs";
-    const args = ["verify", "--project-root", project, "--plan", "done.md"];
-    await writeFile(path.join(project, "done.md"), done);
+    const args = ["verify", "--project-root", project, "--plan", "plan.md"];
+    await writeFile(path.join(project, "plan.md"), done);
     assert.equal(JSON.parse(run(cli, args).stdout).valid, true);
     const indexPath = path.join(project, "backups/index.json");
     const original = JSON.parse(await readFile(indexPath, "utf8"));

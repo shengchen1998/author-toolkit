@@ -304,7 +304,7 @@
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
-      "sha256": "2e5f6769336729cba769a7447eb94ea4fc67ad9720289f0607dcda0dbd7293f8"
+      "sha256": "3eb1e5d4ca072ae7631c94e7050a60054662dfcfcd68bc76745c20ef64bed681"
     },
     {
       "path": "scripts/lib/schemas.mjs",
@@ -420,7 +420,7 @@
     },
     {
       "path": "scripts/revision-plan.mjs",
-      "sha256": "e48625b01735706401b7011c83eadc6e88e0709f96e4e29864c20642b6216794"
+      "sha256": "0744cd1f4228fc02566d6bee9d8fd55da4e6970c61b4fa5eb6921814f5f63d33"
     },
     {
       "path": "scripts/scaffold-project.mjs",
