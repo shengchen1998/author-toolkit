@@ -5,10 +5,16 @@
 - Scope ID and input versions:
 - Source structure, diagnostics and character reports:
 - Other evidence and confirmed requests:
-- Relevant Story Bible or draft-baseline versions:
+- Story Bible version:
+- Draft baseline version:
 - Manuscript scope and exclusions:
 
-Start `Scope ID and input versions` with the exact scope ID followed by `;` and the versions. Keep the `Finding actions`, `Chapter batches` and `Story Bible batches` tables, even when empty. Use unique first-column IDs within each table and comma-separated project-relative paths in `Files` as in tracker approvals. Use `—` for absent IDs. Follow [Revision plan transition](../references/state-and-findings.md#revision-plan-transition) for row changes and verification.
+Save each version as `<Plan ID>.md` with the exact filename stem in `Plan ID` and a UTC timestamp in `Created or revised at`. Use one line per field. Each JSON pair is `["project-relative path","64 lowercase SHA-256 hex digits"]`.
+
+- For `Scope ID and input versions`, enter the exact confirmed scope ID, `;` and a JSON array of every pair in reading order, e.g. `scope-1; [["manuscript/Chapter 1.md","<hash>"],["manuscript/Chapter 2.md","<hash>"]]`. Use `JSON.stringify(current_scope.files.map(({path, sha256}) => [path, sha256]))` with the verified scope.
+- For each baseline field enter one pair for the actual input (`paths.story_bible` or `draft-baseline.md`) or the literal `unused`. Include at least one baseline and include the Story Bible for any Story Bible batch.
+
+Keep the `Finding actions`, `Chapter batches` and `Story Bible batches` tables, even when empty. Use unique first-column IDs within each table and comma-separated project-relative paths in `Files` as in tracker approvals. Use `—` for absent IDs. Follow [Revision plan transition](../references/state-and-findings.md#revision-plan-transition) for row changes and verification.
 
 ## Finding actions
 
