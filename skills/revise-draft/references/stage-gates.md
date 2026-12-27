@@ -1,8 +1,6 @@
 # Current-draft operation gates
 
-Load each operation as reached. Apply the [Author decision loop](../../revise-fiction/references/state-and-findings.md#author-decision-loop) throughout the authorized requested pass. Use the controlled workflow terminology in `<setup-skill-root>/assets/references/terminology.md`.
-
-After each verified operation or explicit decision, run the next authorized work in the same turn. Follow [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes): record the next operation `in_progress` with scope, reason, persistent artifacts and `--session-note-stdin --digest`. Match `Operation` to `--operation`; put completed work in `Work performed`. Reuse a matching note on recovery. Use `blocked` for concrete blockers and `awaiting_author` for required decisions or, at a pause or end, the current operation with the limit or outcome and no question.
+Load each operation as reached. Apply the [Author decision loop](../../revise-fiction/references/state-and-findings.md#author-decision-loop) and `<setup-skill-root>/assets/references/terminology.md` throughout. After each verified operation or decision, follow [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes) and run the next authorized work in the same turn.
 
 Bounded multi-section reading routes in this file replace the general whole-reference rule for noncontiguous ranges. `markdown-sections.mjs --route` resolves source headers and relative cross-file Markdown links to installed paths; resolve any unlinked relative path from its block's `<!-- source: ... -->` directory. Run `node <setup-skill-root>/scripts/markdown-sections.mjs --route <route-name>` once per branch to load every required preamble and section across the shared references in one call without `--help`, directory listing, separate per-file extractions, heading searches, or line-range calculations. For ad-hoc single-file section reads outside the named routes, use `node <setup-skill-root>/scripts/markdown-sections.mjs --file <resolved-path> [--preamble] [--section <exact-heading>]...`. Named routes omit `read-operations.md#Digest` because stopping points create the session note, update `pending_action`, and refresh `PROJECT_STATE.md` in one invocation via `set-pending.mjs --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`).
 
@@ -30,15 +28,17 @@ During `diagnostics` apply [3. Diagnostics](#3-diagnostics) for local limits. De
 
 **Inputs:** A v3 project root and at least one readable manuscript file.
 
-**Work:** Use `author-project` `intake-inventory` for every manuscript path, character count, SHA-256 and non-manuscript exclusion. For a first scope, pre-confirmation work is limited to the mechanical inventory and scope proposal based on inventory, manifest language and author choices. For initial scopes or changed membership, order or exclusions, use `record-scope` with explicit author confirmation. For text edits, reuse a current confirmed scope after verified version-only updates. Revision strategies do not add `scope` rows to `## Approvals`. After scope confirmation, read the confirmed-scope manuscript as needed for missing or duplicate chapter identifiers and language coverage. Record these, exclusions and any known author goal. Total length, outline, ending and requested outcome may remain open.
+**Work:** For a first scope, pre-confirmation work is limited to the mechanical inventory and scope proposal based on `intake-inventory`, manifest language and author choices. For initial scopes or changed membership, order or exclusions, use `record-scope` with explicit author confirmation. For text edits, reuse a current confirmed scope after verified version-only updates. Revision strategies do not add `scope` rows to `## Approvals`.
 
-Use a filled copy of `assets/intake-report-template.md` as the `--body` input to `author-project` `scaffold-report` and `--preset intake`. Supply semantic fields yourself. The CLI validates report v2, every template bullet label and level-two heading in any order, a current complete scope and one accurate row per file in confirmed reading order. Omit `--input` to select every scope file. Additional non-scope inputs remain available.
+After scope confirmation, read the confirmed-scope manuscript as needed. Record missing or duplicate chapter identifiers, exclusions and known author goals. Length, outline, ending and requested outcome may remain open.
+
+Supply a filled `assets/intake-report-template.md` as the `--body` input to `scaffold-report` and `--preset intake`. Omit `--input` to include all scope files.
 
 Count Unicode code points in each decoded file, including whitespace and Markdown markup. Use `intake-inventory` values and current-scope reading order. Escape a literal `|` in a path as `\|`; code spans may enclose paths containing backticks.
 
 Record `full`, `partial`, or `skipped`, the BCP 47 language, actual inventory and readability coverage, and reasons for any gaps.
 
-**Gate:** Manifest and tracker validate, every file is accounted for, paths are readable, exclusions are named, and the scope is confirmed. Write an intake report in `reports/intake/`. Missing metadata does not block current-text work.
+**Gate:** Manifest and tracker validate, scope is confirmed, every manuscript file is readable and the intake report in `reports/intake/` accounts for all files and exclusions. Missing metadata does not block current-text work.
 
 ## First scope before confirmation
 
@@ -133,7 +133,7 @@ After this extraction, follow [Both publication routes](#both-publication-routes
 
 ### Both publication routes
 
-Keep reads within the preambles and sections returned by the selected route. This route is the complete baseline-publication callee contract and excludes the `author-project` and `revise-fiction` entry `SKILL.md` files; their selected shared reference sections are the only callee contracts for this branch. Defer unrelated operation sections to their own branches.
+This route is the complete baseline-publication callee contract and excludes the `author-project` and `revise-fiction` entry `SKILL.md` files.
 
 Follow [Task-based reading](../../revise-fiction/references/state-and-findings.md#task-based-reading) and [Scope and input currency](../../revise-fiction/references/state-and-findings.md#scope-and-input-currency). Require a confirmed current scope. Preserve historical approvals, backups and receipts. For an interrupted approved legacy write, follow [Execution recovery and reconciliation](../../author-project/references/operations.md#execution-recovery-and-reconciliation) before updating its target. Automatic publication cannot reconcile or clear unverified approvals.
 
@@ -148,7 +148,7 @@ Follow [Task-based reading](../../revise-fiction/references/state-and-findings.m
 
 **Work:** Run `fiction-workshop` Developmental Editor for scene-level and local chapter diagnosis. Examine scene goal/conflict/outcome, causality, chapter function, information release, local pacing, transitions, and current climactic turns. Prioritize high-leverage scene and chapter structural, causal, information-release, and pacing issues rather than enumerating paragraph-by-paragraph non-defect detail. Exclude act-level landmark placement, percentage timing, full-book ending completeness, and missing future beats. Never force the current last chapter into a climax or resolution role.
 
-**Gate:** Cover every selected chapter, disclose assumptions and local structural risks, and register findings against existing text in the tracker. Register coverage after ingestion and refresh the review brief after decisions. Unwritten material remains an open question. Current-draft revision convergence requires full local coverage units for every target-scope chapter, a full-target synthesis and no `open` findings.
+**Gate:** Cover every selected chapter. State assumptions and local structural risks, register findings against existing text and leave unwritten material open. Current-draft revision convergence requires full local coverage units for every target-scope chapter, a full-target synthesis and no `open` findings.
 
 Across `revise-draft`, `revise-increment` and `revise-request`, preserve prior decisions and carry current in-scope `open` findings into `revision-plan` automatically. Finish `diagnostics` on evidence, without per-finding decisions.
 

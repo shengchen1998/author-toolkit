@@ -52,13 +52,11 @@ After every read-only check passes and the cache refresh succeeds, the JSON resu
 
 ### Revision evidence
 
-Run one read-only evidence and execution check with the installed CLI.
-
 ```bash
 node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --full
 ```
 
-Full mode selects the manifest's current scope unless `--scope-id` is explicit and applies the strict execution gate without requiring a separate `--require-execution`. It validates the review brief against the tracker, the living coverage index and every referenced unit, the latest immutable report for each stage and audit in the selected scope, every report linked by that index and the selected review jobs, the latest review job for each mode and perspective, and its fresh reader-state. It also checks report IDs and finding identities against history and rejects missing or inconsistent linked artifacts. Review jobs are discovered under `.author-toolkit/reviews/` and the registered sessions path; fresh reader-state is resolved through the selected job's `reviewer_state_path` as JSON or a Markdown envelope. Later review jobs supersede older jobs only within the same scope, mode, and perspective. Reports linked by those artifacts remain included when they are reused from an earlier review round. The command returns one exit status for installation, project, evidence, or execution failure. It writes nothing, does not refresh the navigation cache, and cannot be combined with `--digest`. The active strategy still evaluates current evidence, semantic evidence reuse, operation gates, and current-draft revision convergence.
+This read-only check includes the strict execution gate for the current scope unless `--scope-id` selects another. It cannot be combined with `--digest`. It checks installation and project state, compares the review brief with the tracker and validates the coverage index and units. It verifies the latest report per `stage` and audit, latest review job per mode and perspective, fresh reader-state, linked reports and report and finding identities against history. For review selection or missing review links see [Review evidence selection](#review-evidence-selection).
 
 For scripted checks use `--full --json`. Preserve the exit status and read the complete result, including `valid`, `setup`, `status.execution`, `execution_gate`, `status.recorded_blockers`, `state_drift_warnings`, failed checks and `evidence.input_mismatches` even on success. Stop dependent work on failure. A check skipped after an earlier failure is unevaluated. In text mode read the full summary through the final status line.
 
@@ -66,7 +64,11 @@ For the current scope, `Non-blocking evidence input mismatches` gives `count`, a
 
 For indexed standard `prose`, `check --full` verifies source and unit subchecks, rejects duplicate path/audit pairs and checks each required pair against a full synthesis. For reuse or recovery run [Coverage index](operations.md#coverage-index) with `--inspect` to compare actual input and dependency versions. Select `--audit NAME` for each requested report audit. Only `prose` defaults to a set of audits. For other operations omitting `--audit` leaves `missing` empty even with no units. Verify `usable` units against requested subchecks, inspect `invalid` reasons and check `synthesis_report`, `synthesis_coverage` and `synthesis_errors` separately.
 
-An absent `<paths.reports>/review_brief.md` or `<paths.reports>/coverage-index.json`, and a selected scope with no review jobs, produce non-blocking checks with `status: "not_applicable"` and `valid: true`. The text summary counts them as `not applicable` and lists each as `Evidence not applicable`, without printing `Blocking evidence error`. Present but invalid artifacts and missing linked artifacts remain failures. A selected scope with no immutable evidence report also remains a failure. The command does not generate a brief or index to satisfy these checks. Not-applicable results do not establish evidence currency, operation completion, or current-draft revision convergence.
+`status: "not_applicable"` with `valid: true` covers an absent brief, absent index or no selected review jobs. Invalid artifacts, missing links or no immutable evidence report for the scope fail the check. Even on success, assess evidence currency, semantic reuse and operation gates separately. Apply the strategy's additional checks before claiming current-draft revision convergence.
+
+### Review evidence selection
+
+`check --full` finds jobs under `.author-toolkit/reviews/` and the registered sessions path. Only a later job with the same scope, mode and perspective supersedes an earlier one. The check includes linked reports even from earlier rounds and reads fresh reader-state through the selected job's `reviewer_state_path` as JSON or a Markdown envelope.
 
 ### Preflight and diagnostics
 
