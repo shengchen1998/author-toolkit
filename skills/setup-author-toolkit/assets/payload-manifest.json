@@ -184,7 +184,7 @@
     },
     {
       "path": "scripts/lib/edit-batch.mjs",
-      "sha256": "6a357895b27884d19225329f71e7be9e710bdf2f49615026479ea43035cd9d90"
+      "sha256": "79919421b4c5aa92a7ab2f9ffeb8520e89076a06c3a0465cc4d3e45ed00ab6c0"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
@@ -224,7 +224,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "1572c1aeb008c250b32e318d280f74622e1c0fb772781b3107aa90b4bbf93ed0"
+      "sha256": "1ac78ea39bef32291b9fc05c16b9aa2250e0999a27998090a58b4bcb639e3cf6"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -396,7 +396,7 @@
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
-      "sha256": "f5d70f978ee1bb6b3b541700d43cdf2199810513060643d754fd7922f3e3b3c8"
+      "sha256": "40b8ecb0834c571813c6f510bba8fbd0862903a13be3535ed9441bd3a273913e"
     },
     {
       "path": "scripts/project-digest.mjs",

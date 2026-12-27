@@ -5,7 +5,7 @@ import { cp, link, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink,
 import path from "node:path";
 import test from "node:test";
 
-import { prepareEditBatch, readIntakeInventory } from "../scripts/lib/index.mjs";
+import { prepareEditBatch, previewEditBatch, readIntakeInventory } from "../scripts/lib/index.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const output = ".author-toolkit/.tmp/batch.json";
@@ -50,22 +50,62 @@ test("the revision gate binds exact session items through resume, preparation an
   assert.match(gate, /record-approval.*`Reason`.*all and only the accepted items.*record-backup.*complete-write/);
 });
 
-test("installed preparation through approval, backup and verified publication uses one exact batch", async (t) => {
+test("installed preview locates edits in the original and shows adjacent changes in the combined text without writes", async (t) => {
+  const text = "\uFEFF甲😀乙\r\n丙丁\n戊\r己";
+  const { project, manifestPath, file, filePath, scopeId } = await fixture(t, text);
+  const previous = await readFile(manifestPath, "utf8");
+  file.edits = [{ before: "丁", after: "" }, { before: "乙\r\n丙", after: "X\nY" }, { before: "己", after: "好" }];
+  const input = { files: [file] };
+  const preview = installed("prepare-edit-batch.mjs", [
+    "--project-root", project, "--scope-id", scopeId, "--preview", "--context", "1",
+  ], JSON.stringify(input));
+  const [{ edits, ...hashes }] = preview.files;
+  assert.equal(preview.scope_id, scopeId);
+  assert.deepEqual(edits.map(({ edit, line, column }) => [edit, line, column]), [[2, 1, 4], [1, 2, 2], [3, 4, 1]]);
+  assert.deepEqual(edits[0].before, { text: "😀乙\r\n丙丁", offset: 1, length: 4, truncated: false });
+  assert.deepEqual(edits[0].after, { text: "😀X\nY\n", offset: 1, length: 3, truncated: false });
+  assert.deepEqual(edits[1].after, { text: "Y\n", offset: 1, length: 0, truncated: false });
+  assert.equal(hashes.output_sha256, sha256("\uFEFF甲😀X\nY\n戊\r好"));
+  assert.equal(await readFile(filePath, "utf8"), text);
+  assert.equal(await readFile(manifestPath, "utf8"), previous);
+  await assert.rejects(stat(path.join(project, ".author-toolkit/.tmp")), { code: "ENOENT" });
+  assert.deepEqual((await prepareEditBatch(project, scopeId, output, input)).files, [hashes]);
+});
+
+test("preview bounds context and marks long changes without splitting Unicode code points", async (t) => {
+  const { project, file, scopeId } = await fixture(t, "😀".repeat(300) + "甲" + "乙".repeat(300));
+  file.edits = [{ before: "甲", after: "😀".repeat(2001) }];
+  const preview = async (n) => (await previewEditBatch(project, scopeId, { files: [file] }, n)).files[0].edits[0];
+  assert.equal((await preview()).before.text, "😀".repeat(120) + "甲" + "乙".repeat(120));
+  const exact = await preview(0);
+  assert.equal(exact.before.text, "甲");
+  assert.deepEqual(exact.after, { text: "😀".repeat(2000), offset: 0, length: 2001, truncated: true });
+  for (const n of [-1, 0.5, 2001]) await assert.rejects(preview(n), /--context/);
+});
+
+function candidate(id, scopeId, ...files) {
+  return `  - Candidate ${id} ${JSON.stringify({ scope_id: scopeId, files })}`;
+}
+
+test("installed preview through session selection, approval, backup and verified publication uses one exact batch", async (t) => {
   const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);
   const tracker = path.join(project, manifest.paths.audit_tracker);
   const before = await readFile(tracker, "utf8");
+  const args = ["--project-root", project, "--scope-id", scopeId];
+  const originalPreview = installed("prepare-edit-batch.mjs", [...args, "--preview"], JSON.stringify({ files: [file] }));
   const note = installed("set-pending.mjs", [
     "--project-root", project, "--scope-id", scopeId, "--operation", "chapter-revision",
     "--status", "awaiting_author", "--reason", "Review edits", "--session-note-stdin",
   ], [
     "- Operation: chapter-revision",
     `- Work performed: ${file.path} modify ${file.input_sha256}. Accept each exact change to write if checks pass.`,
-    `  - C4 ${JSON.stringify(file.edits.slice(0, 2))}`,
-    `  - C5 ${JSON.stringify(file.edits[2])}`,
-    '  - C6 {"before":"last","after":"unused"}',
+    candidate("C4", scopeId, { ...file, edits: file.edits.slice(0, 2) }),
+    candidate("C5", scopeId, { ...file, edits: file.edits.slice(2) }),
+    candidate("C6", scopeId, { ...file, edits: [{ before: "last", after: "unused" }] }),
   ].join("\n")).session_note.path;
-  const args = ["--project-root", project, "--scope-id", scopeId, "--output", output];
-  const summary = installed("prepare-edit-batch.mjs", args, JSON.stringify({ files: [file] }));
+  const selected = JSON.stringify({ operation: "chapter-revision", candidates: [`${note}#C4`, `${note}#C5`] });
+  assert.deepEqual(installed("prepare-edit-batch.mjs", [...args, "--preview"], selected), originalPreview);
+  const summary = installed("prepare-edit-batch.mjs", [...args, "--output", output], selected);
   assert.equal(summary.path, output);
   const batchPath = path.join(project, summary.path);
   const content = "\uFEFF乙second\r\nfirst\n$&$1\r\nlast";
@@ -90,6 +130,158 @@ test("installed preparation through approval, backup and verified publication us
   assert.deepEqual(result.receipt.files, [hashes]);
   assert.equal(await readFile(filePath, "utf8"), content);
   assert.deepEqual(result.cleaned_inputs, [output]);
+});
+
+test("selects complete items across registered notes and files without relying on line numbers", async (t) => {
+  const { project, manifest, manifestPath, scopeId, file } = await fixture(t);
+  manifest.paths.sessions = "./custom/notes/";
+  await mkdir(path.join(project, manifest.paths.sessions), { recursive: true });
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const one = "custom/notes/2026-01-18T090000Z_prose.md";
+  const two = "custom/notes/2026-01-18T090000Z-002_prose.md";
+  const second = manifest.current_scope.files[1];
+  const before = await readFile(path.join(project, second.path), "utf8");
+  const after = "乙\r\n`|`\"literal\"\n😀";
+  const other = { path: second.path, input_sha256: second.sha256, edits: [{ before, after }] };
+  await writeFile(path.join(project, one), ["- Operation: prose", "- Work performed: see C10",
+    candidate("C10", scopeId, file), candidate("C1", scopeId, { ...file, edits: file.edits.slice(0, 1) }, other),
+  ].join("\r\n"));
+  await writeFile(path.join(project, two), ["- Operation: prose", "- Work performed: C2",
+    candidate("C2", scopeId, { ...file, edits: file.edits.slice(1) }),
+  ].join("\n"));
+  const selection = { operation: "prose", candidates: [`${one}#C1`, `${two}#C2`] };
+  assert.deepEqual(await previewEditBatch(project, scopeId, selection), await previewEditBatch(project, scopeId, { files: [file, other] }));
+  const summary = await prepareEditBatch(project, scopeId, output, selection);
+  assert.equal(summary.files[1].output_sha256, sha256(after));
+});
+
+test("only two-space Work performed items outside fences are selectable in an installed session note", async (t) => {
+  const { project, scopeId, file } = await fixture(t);
+  const args = ["--project-root", project, "--scope-id", scopeId];
+  const item = (id) => candidate(id, scopeId, file);
+  const note = installed("set-pending.mjs", [
+    ...args, "--operation", "prose", "--status", "awaiting_author", "--reason", "Review C1", "--session-note-stdin",
+  ], [
+    "# Session Note: prose", "- Operation: prose", "- Active plan: none", item("C2"),
+    "- Work performed: Review C1", "     ````md", "  ```", "  ~~~~", item("C3"), "     ````` \t",
+    "  ~~~md", "- Operation: chapter-revision", item("C1"), item("C4"), "  ~~~", `  ${item("C5")}`, item("C1"),
+    "- Author decisions: none", item("C6"), "- Artifacts:", item("C7"), "- Open questions: none", item("C8"),
+  ].join("\r\n")).session_note.path;
+  const select = (id) => ({ operation: "prose", candidates: [`${note}#${id}`] });
+  for (const id of ["C2", "C3", "C4", "C5", "C6", "C7", "C8"]) {
+    await assert.rejects(previewEditBatch(project, scopeId, select(id)), /missing literal candidate/, id);
+    await assert.rejects(prepareEditBatch(project, scopeId, output, select(id)), /missing literal candidate/, id);
+  }
+  await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
+  const preview = installed("prepare-edit-batch.mjs", [...args, "--preview"], JSON.stringify(select("C1")));
+  assert.deepEqual(preview, await previewEditBatch(project, scopeId, { files: [file] }));
+});
+
+for (const [label, start, end] of [
+  ["indented code inside a tilde fence", ["  ~~~md", "      ~~~"], "  ~~~"],
+  ["an inline backtick span before a fence", ["  ```inline code```", "  ```"], "  ```"],
+]) {
+  test(`installed preview and batch select the real proposal after ${label}`, async (t) => {
+    const { project, scopeId, file } = await fixture(t);
+    const args = ["--project-root", project, "--scope-id", scopeId];
+    const item = (after) => candidate("C1", scopeId, { ...file, edits: [{ before: "last", after }] });
+    const note = installed("set-pending.mjs", [
+      ...args, "--operation", "prose", "--status", "awaiting_author", "--reason", "Review C1", "--session-note-stdin",
+    ], ["- Operation: prose", "- Work performed: example", ...start, item("example"), end, item("real"), "- Author decisions: none"].join("\n")).session_note.path;
+    const input = JSON.stringify({ operation: "prose", candidates: [`${note}#C1`] });
+    const preview = installed("prepare-edit-batch.mjs", [...args, "--preview", "--context", "0"], input);
+    const summary = installed("prepare-edit-batch.mjs", [...args, "--output", output], input);
+    const batch = JSON.parse(await readFile(path.join(project, summary.path), "utf8"));
+    assert.equal(preview.files[0].edits[0].after.text, "real");
+    assert.equal(batch.files[0].content, original.replace("last", "real"));
+  });
+}
+
+test("note fields require unique unfenced headers and stop at the next top-level block", async (t) => {
+  const { project, scopeId, file } = await fixture(t);
+  const note = "sessions/2026-01-18T090000Z_prose.md";
+  const item = candidate("C1", scopeId, file);
+  const operation = "- Operation: prose";
+  const work = "- Work performed: review";
+  for (const lines of [
+    [operation, item], [operation, work, work, item], [operation, work, "## Example", item],
+    [operation, work, item.trim()], [operation, work, "```json", item],
+    [operation, work, "```json", "```", item], [operation, work, "  ~~~", "~~~", item],
+    [operation, work, "  ~~~md", "  ~~~ trailing", item, "  ~~~"],
+    [operation, work, "  ~~~md", "  ~~~\u00a0", item, "  ~~~"],
+    [operation, work, "  ~~~md", "\t~~~", item, "  ~~~"],
+    [operation, work, "  - ```md", item, "    ```"], [operation, work, item, "  ~~~"],
+    [operation, work, "  - Example", "    ~~~md", "  ~~~", item, "  ~~~", "  ~~~"],
+    [operation, work, "  <!--", item, "  -->"], [operation, work, "  <pre>", item, "  </pre>"],
+    ["~~~md", operation, "~~~", work, item], [operation, "```md", work, "```", item],
+  ]) {
+    await writeFile(path.join(project, note), lines.join("\n"));
+    const input = { operation: "prose", candidates: [`${note}#C1`] };
+    await assert.rejects(previewEditBatch(project, scopeId, input));
+    await assert.rejects(prepareEditBatch(project, scopeId, output, input));
+  }
+});
+
+test("candidate selection rejects missing, ambiguous, inconsistent or unsafe references before output", async (t) => {
+  const { project, scopeId, file, filePath } = await fixture(t);
+  const note = "sessions/2026-01-18T090000Z_ai-cleanup.md";
+  const notePath = path.join(project, note);
+  const item = candidate("C1", scopeId, file);
+  const prepare = (...candidates) => prepareEditBatch(project, scopeId, output, { operation: "ai-cleanup", candidates });
+  const ref = `${note}#C1`;
+  const write = (...lines) => writeFile(notePath, ["- Operation: ai-cleanup", "- Work performed: C1", ...lines].join("\n"));
+  await write(item, item);
+  await assert.rejects(prepare(ref), /duplicate candidate/);
+  await write(item, "- Operation: prose");
+  await assert.rejects(prepare(ref), /matching Operation/);
+  await write("  - C1 old text only");
+  await assert.rejects(prepare(ref), /missing literal candidate/);
+  await write("  - Candidate C1 {bad JSON}");
+  await assert.rejects(prepare(ref), SyntaxError);
+  await write(item, candidate("C2", "stale", file), candidate("C3", scopeId, { ...file, input_sha256: "0".repeat(64) }),
+    candidate("C4", scopeId, file), candidate("C5", scopeId, file, file));
+  await assert.rejects(prepare(ref, ref), /duplicate candidate selection/);
+  await assert.rejects(prepare(`${note}#C2`), /scope mismatch/);
+  await assert.rejects(prepare(`${note}#C3`), /batch input/);
+  await assert.rejects(prepare(ref, `${note}#C3`), /conflicting input versions/);
+  await assert.rejects(prepare(ref, `${note}#C4`), /overlapping edits/);
+  await assert.rejects(prepare(`${note}#C5`), /duplicate path/);
+  for (const bad of [`${note}#C9`, `${note}#C01`, note, "../" + ref, path.join(project, ref),
+    "./" + ref, "other/" + ref, ref.replace("sessions/", "sessions/sub/"), ref.replace("ai-cleanup", "prose")]) {
+    await assert.rejects(prepare(bad), /missing literal|reference|registered sessions/);
+  }
+  const hidden = path.join(project, "hidden.md");
+  await rename(notePath, hidden);
+  await symlink(hidden, notePath);
+  await assert.rejects(prepare(ref), /without links/);
+  await rm(notePath);
+  await link(hidden, notePath);
+  await assert.rejects(prepare(ref), /without links/);
+  await rm(notePath);
+  await writeFile(notePath, Buffer.from([0xc3, 0x28]));
+  await assert.rejects(prepare(ref), /utf-8/i);
+  await write(item);
+  await rename(path.join(project, "sessions"), path.join(project, "other"));
+  await symlink("other", path.join(project, "sessions"), "dir");
+  await assert.rejects(prepare(ref), /without links/);
+  assert.equal(await readFile(filePath, "utf8"), original);
+  await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
+});
+
+test("installed CLI rejects invalid modes, context and unsafe previews without creating output", async (t) => {
+  const { project, scopeId, file } = await fixture(t);
+  const args = [path.join(root, "skills/setup-author-toolkit/scripts/prepare-edit-batch.mjs"), "--project-root", project, "--scope-id", scopeId];
+  const input = JSON.stringify({ files: [file] });
+  for (const extra of [[], ["--preview", "--output", output], ["--context", "1", "--output", output],
+    ["--preview", "--context", "2.5"], ["--preview", "--context", "2001"]]) {
+    const run = spawnSync(process.execPath, [...args, ...extra], { input, encoding: "utf8" });
+    assert.equal(run.status, 2, run.stderr);
+  }
+  const bad = JSON.stringify({ operation: "prose", candidates: ["../sessions/2026-01-18T090000Z_prose.md#C1"] });
+  const run = spawnSync(process.execPath, [...args, "--preview"], { input: bad, encoding: "utf8" });
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /registered sessions/);
+  await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
 });
 
 test("rejects empty, malformed, ambiguous, overlapping and cascading replacements without output", async (t) => {

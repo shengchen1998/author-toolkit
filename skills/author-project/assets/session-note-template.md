@@ -7,6 +7,7 @@ Match the title and `Operation` to `--operation`. On automatic transitions this 
 - Operation: <operation>
 - Active plan: <project-relative-path-or-none>
 - Work performed: <completed-work-actual-coverage-and-validation-results>
+  - Candidate C<number> <one-line JSON per prepare-edit-batch.mjs --help, exactly two leading spaces before the bullet, outside code fences, omit unless proposing a new literal modify item>
 - Author decisions: <explicit-author-decisions-or-none>
 - Artifacts:
   - Reports: <project-relative-paths-or-none>
