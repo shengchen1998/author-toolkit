@@ -46,4 +46,4 @@ Start batches as `proposed` and move directly to `in_progress` for candidate rev
 
 ## Plan changes
 
-Record later changes—including batch splits or partial rejections/deferrals during `chapter-revision`—in a new revision of the plan (or updated sub-batch rows), propagate stale evidence by dependency and recheck affected batches. Confirm any expansion of authorized work with the author.
+Record batch splits or partial rejections/deferrals during `chapter-revision` and other changes in a new version. Use `revision-plan.mjs patch` with `--row` per existing row and `--append-change` for the reason. Propagate stale evidence by dependency and recheck affected batches. Confirm any expansion of authorized work with the author.
