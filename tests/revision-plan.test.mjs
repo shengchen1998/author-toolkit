@@ -68,6 +68,85 @@ test("installed patch changes a finding decision without putting it into B4's ap
   assert.equal(run(cli, ["patch", ...args, "--id", "B3", "--id", "B4", "--section", "Chapter batches", "--set", "Files=x"], 2).stdout, "");
 });
 
+test("installed patch updates linked rows and appends one change without rewriting history or input versions", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const source = `\uFEFF${plan}\n~~~md\n## Plan changes\n${batch}\n~~~\n\n- Earlier decision\n\n## Notes\nKeep this.`.replaceAll("\n", "\r\n");
+  await writeFile(input, source);
+  const rows = [
+    { section: "Finding actions", id: "STRUCT-001", set: { "Author decision": "推迟" }, expect: { "Planned action": "复核 \\| 线索", "Author decision": "—" } },
+    { section: "Chapter batches", id: "B3", set: { "Revision status": "deferred", "Result or follow-up": "复查 `a|b` = x" },
+      expect: { Files: `\`${file.path}\``, "Revision status": " proposed " } },
+    { section: "Chapter batches", id: "B4", set: { "Revision status": "deferred" } },
+    { section: "Story Bible batches", id: "B3", set: { "Result or follow-up": "依赖 B4" } },
+  ];
+  const args = ["patch", "--project-root", project, "--plan", "plan.md", "--plan-id", "next", "--revised-at", "2026-01-20T00:00:00Z"];
+  const { stdout } = run(cli, [...args, ...rows.flatMap((row) => ["--row", JSON.stringify(row)]), "--append-change", "推迟 B3 和 B4"]);
+  assert.equal(stdout, source.replace("Plan ID: plan", "Plan ID: next").replace("2026-01-18", "2026-01-20")
+    .replace(finding, finding.replace("—", "推迟"))
+    .replace(batch, batch.replace("proposed | —", "deferred | 复查 `a|b` = x"))
+    .replace(dependent, dependent.replace("in_progress", "deferred"))
+    .replace(story, story.replace("deferred | —", "deferred | 依赖 B4"))
+    .replace("- Earlier decision", "- Earlier decision\r\n- 推迟 B3 和 B4"));
+  assert.equal(await readFile(input, "utf8"), source);
+  await writeFile(path.join(project, "next.md"), stdout, { flag: "wx" });
+  assert.equal(JSON.parse(run(cli, ["verify", "--project-root", project, "--plan", "next.md"]).stdout).valid, true);
+});
+
+test("installed patch rejects the entire draft on a missing, duplicate, ambiguous or stale target", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const row = { section: "Chapter batches", id: "B3", set: { "Revision status": "in_progress" } };
+  const args = ["patch", "--project-root", project, "--plan", "plan.md", "--plan-id", "next", "--append-change", "Review",
+    "--row", JSON.stringify(row)];
+  const second = { ...row, id: "B4", set: { "Revision status": "deferred" } };
+  await writeFile(input, plan);
+  for (const [change, error] of [
+    [row, /duplicate target/], [{ ...row, id: "B5" }, /no row B5/], [{ ...row, section: "Chapter" }, /no row/],
+    [{ ...second, expect: { "Revision status": "proposed" } }, /B4.*mismatch.*Revision status/],
+    [{ ...second, expect: { Files: `\`${file.path}\`` } }, /mismatch.*Files/],
+    [{ ...second, expected: {} }, /optional expect/], [{ ...second, expect: [] }, /expect/],
+    [{ ...second, set: {} }, /set/], [{ ...second, set: { Batch: "B5" } }, /non-ID column/],
+    [{ ...second, set: { Files: "x|y" } }, /single Markdown cell/], [{ ...second, set: { Files: 4 } }, /string/],
+    [{ ...second, set: { Files: "x\ny" } }, /one line/], [null, /--row/],
+  ]) {
+    const result = run(cli, [...args, "--row", JSON.stringify(change)], 1);
+    assert.match(result.stderr, error);
+    assert.equal(result.stdout, "");
+  }
+  const duplicate = '{"section":"Chapter batches","id":"B3","id":"B4","set":{"Files":"x"}}';
+  for (const text of [duplicate, JSON.stringify(second).replace('"deferred"', '"deferred","Revision status":"proposed"')]) {
+    const result = run(cli, [...args, "--row", text], 1);
+    assert.match(result.stderr, /duplicate keys/);
+    assert.equal(result.stdout, "");
+  }
+  assert.equal(run(cli, [...args, "--row", "{"], 1).stdout, "");
+  assert.equal(run(cli, [...args, "--section", "Chapter batches", "--id", "B4", "--set", "Files=x"], 2).stdout, "");
+  assert.equal(run(cli, [...args, "--append-change", "extra"], 2).stdout, "");
+  assert.equal(await readFile(input, "utf8"), plan);
+  for (const [source, error] of [
+    [plan.replace(batch, `${batch}\n${batch}`), /duplicate ID/], [`${plan}\n## Chapter batches`, /duplicate section/],
+    [plan.replace("## Plan changes", "~~~\n## Plan changes\n~~~"), /missing ## Plan changes/],
+    [`${plan}\n## Plan changes`, /duplicate section/], [`${plan}\n~~~`, /unclosed fence/],
+  ]) {
+    await writeFile(input, source);
+    const result = run(cli, args, 1);
+    assert.match(result.stderr, error);
+    assert.equal(result.stdout, "");
+    assert.equal(await readFile(input, "utf8"), source);
+  }
+});
+
+test("patch appends a single-line history item alone or with legacy row edits", () => {
+  const empty = plan.slice(0, plan.indexOf("## Plan changes")) + "## Plan changes";
+  assert.equal(patchRevisionPlan(empty, { appendChange: "First" }), `${empty}\n\n- First`);
+  assert.equal(patchRevisionPlan(plan, { section: "Chapter batches", id: "B3", set: ["Revision status=in_progress"], appendChange: "Started" }),
+    plan.replace(batch, batch.replace("proposed", "in_progress")) + "\n- Started\n");
+  for (const appendChange of [" ", "line\nbreak", "item\r## Heading"]) {
+    assert.throws(() => patchRevisionPlan(plan, { appendChange }), /--append-change/);
+  }
+});
+
 test("installed verify separates legacy record checks from adoption and patch never refreshes stale inputs", async (t) => {
   const project = await fixture(t);
   const directory = ".author-toolkit/revision-plan";

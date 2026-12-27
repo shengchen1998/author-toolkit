@@ -18,9 +18,10 @@ function missing(value) {
   return !value || value === "—" || value === "-";
 }
 
-function parsePlan(markdown) {
+function parsePlan(markdown, locateChanges = false) {
   const lines = markdown.split(/(?<=\n)/);
   const sections = new Map();
+  let history;
   let section;
   let fence;
   const fields = new Map();
@@ -46,6 +47,13 @@ function parsePlan(markdown) {
       if (/^##\s/.test(text)) preamble = false;
       const name = text.match(/^##\s+(.+?)\s*(?:\s+#+)?$/)?.[1];
       section = undefined;
+      if (locateChanges && /^#{1,2}\s/.test(text)) {
+        if (history) history.end ??= index;
+        if (name === "Plan changes") {
+          if (history) throw new Error("duplicate section: Plan changes");
+          history = { start: index };
+        }
+      }
       if (tables.has(name)) {
         if (sections.has(name)) throw new Error(`duplicate section: ${name}`);
         section = { name, columns: tables.get(name), rows: new Map() };
@@ -83,11 +91,34 @@ function parsePlan(markdown) {
     const section = sections.get(name);
     if (!section || !(section.next > section.separator)) throw new Error(`expected template table in ## ${name}`);
   }
-  return { lines, sections, fields };
+  if (locateChanges && !history) throw new Error("missing ## Plan changes");
+  if (history && history.end === undefined && fence) throw new Error("unclosed fence in ## Plan changes");
+  return { lines, sections, fields, history };
 }
 
-export function patchRevisionPlan(markdown, { section, id, set, planId, revisedAt }) {
-  const { lines, sections, fields } = parsePlan(markdown);
+function appendHistory(lines, { start, end = lines.length }, text) {
+  if (!text.trim() || /[\r\n]/.test(text)) throw new Error("--append-change requires one nonempty line");
+  while (end > start + 1 && !lines[end - 1].trim()) end -= 1;
+  const previous = lines[end - 1];
+  const ending = previous.match(/\r?\n$/)?.[0];
+  const newline = ending ?? lines[end - 2]?.match(/\r?\n$/)?.[0] ?? "\n";
+  const separator = /^-\s/.test(previous) ? "" : newline;
+  lines.splice(end, 0, `${ending ? "" : newline}${separator}- ${text.trim()}${ending ?? ""}`);
+}
+
+function singleRow(section, id, assignments) {
+  const set = Object.create(null);
+  for (const assignment of assignments) {
+    const separator = assignment.indexOf("=");
+    const field = assignment.slice(0, separator);
+    if (separator < 1 || Object.hasOwn(set, field)) throw new Error(`expected a unique non-ID column: ${field}`);
+    set[field] = assignment.slice(separator + 1);
+  }
+  return { section, id, set };
+}
+
+export function patchRevisionPlan(markdown, { section, id, set, rows, planId, revisedAt, appendChange }) {
+  const { lines, sections, fields, history } = parsePlan(markdown, appendChange !== undefined);
   if (planId !== undefined) checkPlanId(planId);
   if (revisedAt !== undefined) {
     const date = new Date(revisedAt);
@@ -105,23 +136,51 @@ export function patchRevisionPlan(markdown, { section, id, set, planId, revisedA
     const end = line.trimEnd().length;
     lines[field.index] = `${line.slice(0, start)} ${value}${line.slice(end)}`;
   }
-  if (!section && !id && !set && (planId !== undefined || revisedAt !== undefined)) return lines.join("");
-  const table = sections.get(section);
-  const row = table?.rows.get(id);
-  if (!row) throw new Error(`no row ${id} in ${section}`);
+  if (section !== undefined || id !== undefined || set !== undefined) {
+    if (rows || !section || !id || !set) throw new Error("use --section, --id and --set together or supply --row");
+    rows = [singleRow(section, id, set)];
+  }
+  if (!rows?.length && !planId && !revisedAt && !history) throw new Error("expected at least one change");
+  const targets = new Set();
+  for (const change of rows ?? []) {
+    if (typeof change?.section !== "string" || typeof change.id !== "string" ||
+        Object.keys(change).some((key) => !["section", "id", "set", "expect"].includes(key))) {
+      throw new Error("--row requires section, id, set and optional expect");
+    }
+    const table = sections.get(change.section);
+    const row = table?.rows.get(change.id);
+    if (!row) throw new Error(`no row ${change.id} in ${change.section}`);
+    if (targets.has(row)) throw new Error(`${row.label}: duplicate target`);
+    targets.add(row);
+    if (change.expect !== undefined) {
+      for (const [column, value] of patchCells(change.expect, "expect", table, row)) {
+        if (row.cells[column] !== value) throw new Error(`${row.label}: expected value mismatch for ${table.columns[column]}`);
+      }
+    }
+    lines[row.index] = replaceCells(lines[row.index], row, patchCells(change.set, "set", table, row));
+  }
+  if (history) appendHistory(lines, history, appendChange);
+  return lines.join("");
+}
+
+function patchCells(cells, key, table, row) {
+  if (!cells || typeof cells !== "object" || Array.isArray(cells) || !Object.keys(cells).length) {
+    throw new Error(`${row.label}: ${key} requires a nonempty object`);
+  }
   const changes = new Map();
-  for (const assignment of set) {
-    const separator = assignment.indexOf("=");
-    const field = assignment.slice(0, separator);
+  for (const [field, raw] of Object.entries(cells)) {
     const column = table.columns.indexOf(field);
-    if (separator < 1 || column < 1 || changes.has(column)) throw new Error(`expected a unique non-ID column: ${field}`);
-    const value = assignment.slice(separator + 1).trim();
-    if (/[\r\n]/.test(assignment)) throw new Error(`${field} must stay on one line`);
+    if (column < 1) throw new Error(`${row.label}: expected a non-ID column: ${field}`);
+    if (typeof raw !== "string" || /[\r\n]/.test(raw)) throw new Error(`${row.label}: ${field} must be a string on one line`);
+    const value = raw.trim();
     const probe = splitTrackerRow(`|${value}|end|`);
-    if (probe.length !== 2 || probe[0] !== value) throw new Error(`${field} must fit a single Markdown cell`);
+    if (probe.length !== 2 || probe[0] !== value) throw new Error(`${row.label}: ${field} must fit a single Markdown cell`);
     changes.set(column, value);
   }
-  const line = lines[row.index];
+  return changes;
+}
+
+function replaceCells(line, row, changes) {
   let offset = line.indexOf("|") + 1;
   let result = line.slice(0, offset);
   const expected = row.cells.map((cell, column) => {
@@ -138,8 +197,7 @@ export function patchRevisionPlan(markdown, { section, id, set, planId, revisedA
   if (actual?.length !== expected.length || expected.some((cell, i) => cell !== actual[i])) {
     throw new Error(`${row.label}: replacement must fit a single Markdown cell`);
   }
-  lines[row.index] = result;
-  return lines.join("");
+  return result;
 }
 
 function sameIds(left, right) {

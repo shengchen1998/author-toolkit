@@ -244,6 +244,8 @@ npx skills update
 
 在 `chapter-revision`、`prose` 和 `ai-cleanup` 中，接受选项会在你决定前说清楚：明确接受具体候选即有条件地授权写入。你能看出改哪里、怎么改。agent 在内部准确记录操作、范围、路径、动作和输入版本，需要区分同名章节或说明风险时会主动给出相关细节。
 
+agent 在各环节保留推断标记，核对你的纠正。候选新增推测的动机、改变人物行动的原因，或你刚纠正过动机时，agent 会在展示前做[只读复核](skills/revise-fiction/references/state-and-findings.md#revision-write-gate)，有独立上下文就用它复核，否则自行复查。
+
 对候选关联的每个发现项，agent 按 ID 读取当前报告中的 `issue`，用你的语言说明问题和影响。改法直观时省去单列建议。批量审阅的每一项、恢复会话或根据反馈重提的候选都按同样的顺序展示。以[《潮汐声音馆》](examples/fiction-revision-zh/reports/structure/2026-01-17_structure.md)为例：
 
 > **C1 · 第二章：韩松离开时（STRUCT-003）**
@@ -689,6 +691,8 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 `validate.mjs --review-job FILE` 逐项显示通过校验的复核任务所声明的进度和下一步。
 调用者核实证据后，在授权范围内同轮推进到分卷和全书综合报告及结果汇总。
 单独指定 `collect` 时，仅评估已有证据并列出缺口。
+
+`revision-plan.mjs patch --project-root DIR --plan PATH` 输出 Markdown 草稿。重复传入 `--row` 可一次更新关联的发现项和批次。可用 `expect` 核对单元格原值，用 `--append-change` 在 `Plan changes` 下追加一条记录。任一检查失败就不输出草稿。成功后用新的计划 ID 另存，复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
 
 `intake-inventory.mjs` 以只读 JSON 返回全部正文路径, Unicode 码点数, 原始字节 SHA-256 和非正文排除项.
 文件必须是合法 UTF-8. 确定性的盘点顺序不代表阅读顺序或 scope 确认; `record-scope` 仍在共享写锁内重新计算哈希.

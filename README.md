@@ -461,6 +461,11 @@ conditionally authorizes writing it. You can see what will change and where.
 The agent records the exact operation, scope, paths, actions and input versions
 internally. It shows details when needed to distinguish targets or explain risk.
 
+The agent keeps inferences labeled across operations and checks your corrections.
+Before showing an edit that introduces an inferred motive, changes why someone acts
+or follows your correction of a motive, it runs a [read-only review](skills/revise-fiction/references/state-and-findings.md#revision-write-gate)
+in an independent context when available, otherwise on its own.
+
 For each linked finding, the agent reads the `issue` by ID in the current
 report and explains the problem and its effect in your language. It skips a
 separate recommendation when the fix is obvious. Each item in a requested
@@ -1108,6 +1113,12 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 next structural step. The caller checks evidence and continues authorized work
 through volume and book synthesis and collection in the same turn. `collect`
 alone evaluates existing evidence and returns gaps.
+
+`revision-plan.mjs patch --project-root DIR --plan PATH` prints a Markdown draft.
+Repeat `--row` to update related findings and batches together. Optional `expect`
+checks original cells and `--append-change` adds one bullet under `Plan changes`.
+Any failed check suppresses the draft. Save successful output under a new plan ID,
+recheck input versions and run [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes).
 
 `intake-inventory.mjs` returns read-only JSON with every manuscript path, Unicode
 code-point count, raw-byte SHA-256 hash, and non-manuscript exclusion. Files must
