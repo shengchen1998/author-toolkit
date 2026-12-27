@@ -7,7 +7,11 @@ version: 3.2.0
 
 # Revise Draft
 
-Revise existing text without requiring an outline, chapter count, ending, or full-book audit. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory and use the controlled workflow terminology in `<setup-skill-root>/assets/references/terminology.md` for shared terms and exact contract values. When loading terminology via CLI, run `node <setup-skill-root>/scripts/terminology.mjs --preset report-findings` for non-review reporting and diagnostics and `--preset reporting` for reviews; no terminology read or `--help` probe is needed during pre-confirmation `intake`.
+Revise existing text without requiring an outline, chapter count, ending, or full-book audit. Toolkit skills from one installation are siblings. Resolve `<setup-skill-root>` as `../setup-author-toolkit` relative to this skill's installed directory and use the controlled workflow terminology in `<setup-skill-root>/assets/references/terminology.md` for shared terms and exact contract values.
+
+For non-review diagnostic reports and finding status changes use `node <setup-skill-root>/scripts/terminology.mjs --preset report-findings`. For `author-review`, review jobs, reader-state or execution gates use `--preset reporting`. Reuse only the exact, complete, unchanged preset in context for this activation, installation and toolkit version. Reload missing, truncated, compacted or changed content. Always recheck project state, input versions, dependencies and decisions.
+
+Skip terminology presets for `intake` reports. For the first scope, no terminology read or `--help` probe is needed during pre-confirmation `intake`.
 
 ## Start or resume
 
