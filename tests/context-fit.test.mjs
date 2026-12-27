@@ -75,8 +75,11 @@ test("planning and both chapter routes carry author corrections into conditional
     assert.ok(decision);
     assert.match(beforeDecision, /Before presentation.*read-only check.*only when.*new inferred motive.*action that drives the next event.*author corrected.*rewrites and resumed items.*Routine wording changes/);
     assert.match(beforeDecision, /independent reader in a fresh context when available.*original scene.*exact candidate.*explicit author decisions.*Withhold.*rationale.*diagnoses.*recommendations/);
-    assert.match(beforeDecision, /character knows then.*next response.*Cite the strongest contrary cue or alternative reading.*Without a fresh context.*original first.*replacement.*before revisiting your rationale/);
-    assert.match(beforeDecision, /Revise or drop.*unsupported causal link.*Preserve ambiguity.*Repeat the check.*before showing.*grants no approval/);
+    assert.match(beforeDecision, /Without a fresh context.*original first.*replacement.*before revisiting your rationale/);
+    assert.match(beforeDecision, /In either case.*immediate goal from the original or explicit author decisions.*Preserve ambiguity if unclear/);
+    assert.match(beforeDecision, /trigger.*character knows then.*next response.*action help achieve that goal from the character's perspective/);
+    assert.match(beforeDecision, /works against the goal.*evidence explains the turn.*Cite the strongest counterevidence/);
+    assert.match(beforeDecision, /Revise or drop.*unexplained reversal.*unsupported causal link.*Repeat the check.*before showing.*grants no approval/);
   }
 });
 
