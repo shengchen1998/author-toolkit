@@ -5,6 +5,7 @@ import { validateManifest } from "./manifest.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { revisionScope } from "./scope.mjs";
 import { readJson, sha256 } from "./state-files.mjs";
+import { isInsideRoot } from "./tmp-cleanup.mjs";
 
 function requireFields(value, fields) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -26,28 +27,60 @@ function replaceEdits(original, { path: file, edits }) {
     if (start < 0 || original.indexOf(before, start + 1) !== -1) {
       throw new Error(`${label} must match exactly once in the original`);
     }
-    return { start, end: start + before.length, after };
+    return { edit: index + 1, start, end: start + before.length, after };
   }).sort((a, b) => a.start - b.start);
 
   let offset = 0;
   let content = "";
-  for (const { start, end, after } of ranges) {
-    if (start < offset) throw new Error(`overlapping edits: ${file}`);
-    content += original.slice(offset, start) + after;
-    offset = end;
+  for (const range of ranges) {
+    if (range.start < offset) throw new Error(`overlapping edits: ${file}`);
+    content += original.slice(offset, range.start);
+    range.outputStart = content.length;
+    content += range.after;
+    offset = range.end;
   }
   content += original.slice(offset);
   if (content === original) throw new Error(`edits leave the file unchanged: ${file}`);
   if (content.startsWith("\uFEFF") !== original.startsWith("\uFEFF")) {
     throw new Error(`edits must preserve the UTF-8 BOM: ${file}`);
   }
-  return content;
+  return { content, ranges };
 }
 
-export async function prepareEditBatch(projectRoot, scopeId, output, input) {
-  if (!validateRelativePath(output).valid || !/^\.author-toolkit\/\.tmp\/[^/:]+\.json$/.test(output)) {
-    throw new Error("--output must be .author-toolkit/.tmp/NAME.json");
-  }
+function excerpt(text, start, end, context) {
+  const left = Array.from(text.slice(Math.max(0, start - 2 * context), start)).slice(-context);
+  const change = Array.from(text.slice(start, end));
+  const truncated = change.length > 2000;
+  const right = truncated ? [] : Array.from(text.slice(end, end + 2 * context)).slice(0, context);
+  return {
+    text: left.join("") + change.slice(0, 2000).join("") + right.join(""),
+    offset: left.length, length: change.length, truncated,
+  };
+}
+
+function previewEdits(original, content, ranges, context) {
+  let line = 1;
+  let column = 1;
+  let cursor = 0;
+  return ranges.map(({ edit, start, end, outputStart, after }) => {
+    for (const point of original.slice(cursor, start)) {
+      cursor += point.length;
+      if (point === "\n" || (point === "\r" && original[cursor] !== "\n")) {
+        line++;
+        column = 1;
+      } else {
+        column++;
+      }
+    }
+    return {
+      edit, line, column,
+      before: excerpt(original, start, end, context),
+      after: excerpt(content, outputStart, outputStart + after.length, context),
+    };
+  });
+}
+
+function validateFiles(input) {
   requireFields(input, ["files"]);
   if (!Array.isArray(input.files) || !input.files.length) throw new Error("expected a nonempty files array");
   const paths = new Set();
@@ -60,7 +93,71 @@ export async function prepareEditBatch(projectRoot, scopeId, output, input) {
     if (paths.has(file.path)) throw new Error(`duplicate path: ${file.path}`);
     paths.add(file.path);
   }
+  return input.files;
+}
 
+async function readCandidates(root, sessions, note, operation) {
+  const name = path.posix.basename(note);
+  const target = path.join(root, note);
+  if (!validateRelativePath(note).valid || !note.isWellFormed() || !isInsideRoot(root, path.dirname(target)) ||
+      path.posix.join(sessions, name) !== note || !/^\d{4}-\d\d-\d\dT\d{6}Z(?:-\d{3,})?_[a-z-]+\.md$/.test(name) ||
+      !name.endsWith(`_${operation}.md`)) {
+    throw new Error(`expected a ${operation} note directly under registered sessions: ${note}`);
+  }
+  const stats = await lstat(target);
+  if (!stats.isFile() || stats.nlink !== 1 || await realpath(target) !== target) {
+    throw new Error(`expected a regular session note without links: ${note}`);
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(target));
+  const lines = text.split(/\r\n?|\n/);
+  const operations = lines.filter((line) => line.startsWith("- Operation:"));
+  if (operations.length !== 1 || operations[0].slice("- Operation:".length).trim() !== operation) {
+    throw new Error(`expected one matching Operation in ${note}`);
+  }
+  const items = new Map();
+  for (const line of lines) {
+    const match = line.match(/^\s*-\s+Candidate\s+(C[1-9]\d*)\b(.*)$/s);
+    if (!match) continue;
+    const [, id, raw] = match;
+    if (items.has(id)) throw new Error(`duplicate candidate: ${note}#${id}`);
+    items.set(id, raw);
+  }
+  return items;
+}
+
+async function resolveFiles(root, sessions, scopeId, input) {
+  if (!input || !Object.hasOwn(input, "candidates")) return validateFiles(input);
+  requireFields(input, ["operation", "candidates"]);
+  const { operation, candidates } = input;
+  if (!["chapter-revision", "prose", "ai-cleanup"].includes(operation) || !Array.isArray(candidates) || !candidates.length) {
+    throw new Error("expected a revision operation and nonempty candidates array");
+  }
+  const notes = new Map();
+  const selected = new Set();
+  const files = new Map();
+  for (const ref of candidates) {
+    const match = typeof ref === "string" && ref.match(/^(.+)#(C[1-9]\d*)$/);
+    if (!match) throw new Error("expected a session_note.path#C<number> reference");
+    const [, note, id] = match;
+    if (selected.has(id)) throw new Error(`duplicate candidate selection: ${id}`);
+    selected.add(id);
+    if (!notes.has(note)) notes.set(note, await readCandidates(root, sessions, note, operation));
+    const raw = notes.get(note).get(id);
+    if (raw === undefined) throw new Error(`missing literal candidate: ${ref}`);
+    const item = JSON.parse(raw);
+    requireFields(item, ["scope_id", "files"]);
+    if (item.scope_id !== scopeId) throw new Error(`candidate scope mismatch: ${ref}`);
+    for (const file of validateFiles({ files: item.files })) {
+      const prior = files.get(file.path);
+      if (!prior) files.set(file.path, file);
+      else if (prior.input_sha256 !== file.input_sha256) throw new Error(`conflicting input versions: ${file.path}`);
+      else prior.edits.push(...file.edits);
+    }
+  }
+  return [...files.values()];
+}
+
+async function assembleEdits(projectRoot, scopeId, input, context) {
   const root = await realpath(projectRoot);
   const toolkit = path.join(root, ".author-toolkit");
   const manifestPath = path.join(toolkit, "project.json");
@@ -71,12 +168,13 @@ export async function prepareEditBatch(projectRoot, scopeId, output, input) {
   if (!validateManifest(manifest).valid) throw new Error("expected a valid v3.1 project manifest");
   const manuscriptRoot = path.resolve(root, manifest.manuscript_root);
   if (await realpath(manuscriptRoot) !== manuscriptRoot) throw new Error("manuscript root must not traverse symlinks");
+  const sources = await resolveFiles(root, manifest.paths.sessions, scopeId, input);
   await revisionScope(manifestPath, manifest, {
-    scopeId, files: input.files, recordedAt: manifest.updated_at,
+    scopeId, files: sources, recordedAt: manifest.updated_at,
   }, "preflight");
 
   const files = [];
-  for (const file of input.files) {
+  for (const file of sources) {
     const target = path.join(root, file.path);
     if (!(await lstat(target)).isFile() || await realpath(target) !== target) {
       throw new Error(`expected a regular manuscript file without symlinks: ${file.path}`);
@@ -84,11 +182,28 @@ export async function prepareEditBatch(projectRoot, scopeId, output, input) {
     const bytes = await readFile(target);
     if (sha256(bytes) !== file.input_sha256) throw new Error(`input hash mismatch: ${file.path}`);
     const original = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    const content = replaceEdits(original, file);
-    files.push({ path: file.path, action: "modify", input_sha256: file.input_sha256, content, output_sha256: sha256(content) });
+    const { content, ranges } = replaceEdits(original, file);
+    const summary = { path: file.path, action: "modify", input_sha256: file.input_sha256, output_sha256: sha256(content) };
+    files.push(context === undefined ? { ...summary, content }
+      : { ...summary, edits: previewEdits(original, content, ranges, context) });
   }
+  return { root, files };
+}
 
-  const temporary = path.join(toolkit, ".tmp");
+export async function previewEditBatch(projectRoot, scopeId, input, context = 120) {
+  if (!Number.isInteger(context) || context < 0 || context > 2000) {
+    throw new Error("--context must be an integer from 0 to 2000");
+  }
+  const { files } = await assembleEdits(projectRoot, scopeId, input, context);
+  return { scope_id: scopeId, files };
+}
+
+export async function prepareEditBatch(projectRoot, scopeId, output, input) {
+  if (!validateRelativePath(output).valid || !/^\.author-toolkit\/\.tmp\/[^/:]+\.json$/.test(output)) {
+    throw new Error("--output must be .author-toolkit/.tmp/NAME.json");
+  }
+  const { root, files } = await assembleEdits(projectRoot, scopeId, input);
+  const temporary = path.join(root, ".author-toolkit", ".tmp");
   await mkdir(temporary, { recursive: true, mode: 0o700 });
   if (!(await lstat(temporary)).isDirectory() || await realpath(temporary) !== temporary) {
     throw new Error("expected a non-symlink project .author-toolkit/.tmp directory");
