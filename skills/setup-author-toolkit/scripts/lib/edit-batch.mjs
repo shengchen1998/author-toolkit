@@ -96,6 +96,36 @@ function validateFiles(input) {
   return input.files;
 }
 
+function* sessionLines(text, note) {
+  let indent = 0;
+  let childList = false;
+  let fence;
+  for (const line of text.split(/\r\n?|\n/)) {
+    if (/^[ \t]*$/.test(line)) continue;
+    const [, spaces, marker, info] = line.match(/^([ \t]*)(`{3,}|~{3,})(.*)$/s) ?? [];
+    if (spaces?.includes("\t")) throw new Error(`ambiguous fence indentation in ${note}`);
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && /^[ \t]*$/.test(info)) {
+        if (spaces.length < indent) throw new Error(`dedented session fence in ${note}`);
+        if (spaces.length <= indent + 3) fence = null;
+      }
+      continue;
+    }
+    if (!line.startsWith("  ")) indent = line.startsWith("- ") ? 2 : 0;
+    if (!line.startsWith("    ")) childList = /^  (?:[-+*]|\d+[.)])[ \t]/.test(line);
+    if (/^[ \t]*<(?:!--|(?:pre|code|details)\b)/i.test(line)) throw new Error(`unsupported HTML block in ${note}`);
+    if (marker && !(marker[0] === "`" && info.includes("`"))) {
+      if (childList || spaces.length > indent + 3) throw new Error(`ambiguous fence indentation in ${note}`);
+      fence = marker;
+    }
+    if (/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+(?:`{3,}|~{3,})/.test(line)) {
+      throw new Error(`unsupported session fence on a list marker in ${note}`);
+    }
+    yield line;
+  }
+  if (fence) throw new Error(`unclosed session fence in ${note}`);
+}
+
 async function readCandidates(root, sessions, note, operation) {
   const name = path.posix.basename(note);
   const target = path.join(root, note);
@@ -113,22 +143,11 @@ async function readCandidates(root, sessions, note, operation) {
   const operations = [];
   let workFields = 0;
   let inWork = false;
-  let fence;
-  for (const line of text.split(/\r\n?|\n/)) {
-    if (fence) {
-      if (fence.test(line.trim())) fence = null;
-      continue;
-    }
-    if (!line.trim()) continue;
+  for (const line of sessionLines(text, note)) {
     if (!line.startsWith("  ")) {
       inWork = line.startsWith("- Work performed:");
       if (inWork) workFields++;
       if (line.startsWith("- Operation:")) operations.push(line.slice("- Operation:".length).trim());
-    }
-    const marker = line.trimStart().match(/^(?:(?:[-+*]|\d+[.)])\s+)?(`{3,}|~{3,})/)?.[1];
-    if (marker) {
-      fence = new RegExp(`^${marker[0]}{${marker.length},}$`);
-      continue;
     }
     if (!inWork) continue;
     const match = line.match(/^  - Candidate (C[1-9]\d*) (.*)$/s);

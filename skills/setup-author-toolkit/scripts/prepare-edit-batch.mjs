@@ -22,8 +22,11 @@ To reuse whole items, supply instead:
 Use the returned session_note.path and distinct C numbers. Each note needs one
 top-level '- Operation:' matching its filename and the selected operation
 (chapter-revision, prose or ai-cleanup) and one top-level '- Work performed:'.
-Outside code fences, indent each direct item under Work performed with exactly
-two spaces. Use one line with the confirmed scope_id and the files array above:
+Keep example fences on separate lines with 0–3 spaces relative to their field's
+two-space indent. Close every fence. Keep examples out of nested lists, HTML
+blocks and comments.
+Outside fences, indent each direct item under Work performed with exactly two
+spaces. Use one line with the confirmed scope_id and the files array above:
   - Candidate C5 {"scope_id":"scope-1","files":[{"path":"manuscript/1.md","input_sha256":"<hash>","edits":[{"before":"old","after":"new"}]}]}
 Only selected items are combined. A shared path must have the same input_sha256.
 

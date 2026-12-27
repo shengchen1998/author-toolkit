@@ -163,7 +163,7 @@ test("only two-space Work performed items outside fences are selectable in an in
     ...args, "--operation", "prose", "--status", "awaiting_author", "--reason", "Review C1", "--session-note-stdin",
   ], [
     "# Session Note: prose", "- Operation: prose", "- Active plan: none", item("C2"),
-    "- Work performed: Review C1", "  ````md", "  ```", item("C3"), "  ````",
+    "- Work performed: Review C1", "     ````md", "  ```", "  ~~~~", item("C3"), "     ````` \t",
     "  ~~~md", "- Operation: chapter-revision", item("C1"), item("C4"), "  ~~~", `  ${item("C5")}`, item("C1"),
     "- Author decisions: none", item("C6"), "- Artifacts:", item("C7"), "- Open questions: none", item("C8"),
   ].join("\r\n")).session_note.path;
@@ -177,6 +177,26 @@ test("only two-space Work performed items outside fences are selectable in an in
   assert.deepEqual(preview, await previewEditBatch(project, scopeId, { files: [file] }));
 });
 
+for (const [label, start, end] of [
+  ["indented code inside a tilde fence", ["  ~~~md", "      ~~~"], "  ~~~"],
+  ["an inline backtick span before a fence", ["  ```inline code```", "  ```"], "  ```"],
+]) {
+  test(`installed preview and batch select the real proposal after ${label}`, async (t) => {
+    const { project, scopeId, file } = await fixture(t);
+    const args = ["--project-root", project, "--scope-id", scopeId];
+    const item = (after) => candidate("C1", scopeId, { ...file, edits: [{ before: "last", after }] });
+    const note = installed("set-pending.mjs", [
+      ...args, "--operation", "prose", "--status", "awaiting_author", "--reason", "Review C1", "--session-note-stdin",
+    ], ["- Operation: prose", "- Work performed: example", ...start, item("example"), end, item("real"), "- Author decisions: none"].join("\n")).session_note.path;
+    const input = JSON.stringify({ operation: "prose", candidates: [`${note}#C1`] });
+    const preview = installed("prepare-edit-batch.mjs", [...args, "--preview", "--context", "0"], input);
+    const summary = installed("prepare-edit-batch.mjs", [...args, "--output", output], input);
+    const batch = JSON.parse(await readFile(path.join(project, summary.path), "utf8"));
+    assert.equal(preview.files[0].edits[0].after.text, "real");
+    assert.equal(batch.files[0].content, original.replace("last", "real"));
+  });
+}
+
 test("note fields require unique unfenced headers and stop at the next top-level block", async (t) => {
   const { project, scopeId, file } = await fixture(t);
   const note = "sessions/2026-01-18T090000Z_prose.md";
@@ -186,6 +206,13 @@ test("note fields require unique unfenced headers and stop at the next top-level
   for (const lines of [
     [operation, item], [operation, work, work, item], [operation, work, "## Example", item],
     [operation, work, item.trim()], [operation, work, "```json", item],
+    [operation, work, "```json", "```", item], [operation, work, "  ~~~", "~~~", item],
+    [operation, work, "  ~~~md", "  ~~~ trailing", item, "  ~~~"],
+    [operation, work, "  ~~~md", "  ~~~\u00a0", item, "  ~~~"],
+    [operation, work, "  ~~~md", "\t~~~", item, "  ~~~"],
+    [operation, work, "  - ```md", item, "    ```"], [operation, work, item, "  ~~~"],
+    [operation, work, "  - Example", "    ~~~md", "  ~~~", item, "  ~~~", "  ~~~"],
+    [operation, work, "  <!--", item, "  -->"], [operation, work, "  <pre>", item, "  </pre>"],
     ["~~~md", operation, "~~~", work, item], [operation, "```md", work, "```", item],
   ]) {
     await writeFile(path.join(project, note), lines.join("\n"));
