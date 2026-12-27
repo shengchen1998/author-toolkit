@@ -11,6 +11,20 @@ import { exampleRoot, root } from "./helpers.mjs";
 const setupRoot = path.join(root, "skills/setup-author-toolkit");
 const gates = path.join(root, "skills/revise-draft/references/stage-gates.md");
 
+test("revise-draft limits terminology presets to the reporting tasks that need them", async () => {
+  const entry = await readMarkdownSections({ filePath: path.join(root, "skills/revise-draft/SKILL.md"), preamble: true });
+  const reporting = await readFile(path.join(setupRoot, "assets/references/workflow-reporting.md"), "utf8");
+  for (const text of [entry, reporting]) {
+    assert.match(text, /For non-review diagnostic reports and finding status changes use `node <setup-skill-root>\/scripts\/terminology\.mjs --preset report-findings`/);
+    assert.match(text, /For `author-review`, review jobs, reader-state or execution gates use .*--preset reporting`/);
+  }
+  assert.match(entry, /Skip terminology presets for `intake` reports/);
+  for (const suffix of ["before", "after-cont", "after-new"]) {
+    const route = `revise-draft:first-scope-${suffix}`;
+    assert.doesNotMatch(await readMarkdownRoute({ route, setupRoot }), /terminology\.mjs --preset/, route);
+  }
+});
+
 test("both diagnostics routes reuse only complete terminology and retain full check signals", async () => {
   for (const route of ["revise-draft:diagnostics-cont", "revise-draft:diagnostics-new"]) {
     const text = await readMarkdownRoute({ route, setupRoot });
