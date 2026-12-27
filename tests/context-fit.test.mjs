@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { readMarkdownRoute } from "../scripts/lib/markdown-sections.mjs";
 import { root } from "./helpers.mjs";
 
 function read(relativePath) {
@@ -44,6 +45,25 @@ test("context-fit checks judge complete proposals before author presentation", a
   assert.match(reference, /does not expand.*approved edit paths/i);
   assert.match(reference, /judgment/i);
   assert.doesNotMatch(reference, /±10/);
+});
+
+test("both draft diagnostics routes distinguish character inferences from editorial readings", async () => {
+  const setupRoot = path.join(root, "skills/setup-author-toolkit");
+  for (const route of ["revise-draft:diagnostics-cont", "revise-draft:diagnostics-new"]) {
+    const text = await readMarkdownRoute({ route, setupRoot });
+    assert.match(text, /textual facts.*character's inferences at the time.*editorial interpretation/i, route);
+    assert.match(text, /contrary cues before and after the choice.*lasting belief.*present intent/i, route);
+    assert.match(text, /what each judgment concerns.*difficulty.*coexist.*confidence/i, route);
+  }
+});
+
+test("character work and edit proposals check the scene before attributing intent", async () => {
+  const character = await read("skills/fiction-workshop/references/character-work.md");
+  assert.match(character, /immediate intent.*lasting belief.*text supports the link/i);
+  const reference = await read("references/context-fit.md");
+  assert.match(reference, /what is being compared.*basis of comparison/i);
+  assert.match(reference, /state of mind.*counterevidence.*revise or drop.*unsupported immediate intention/i);
+  assert.match(reference, /preceding action or perception.*opening reaction.*ending.*next action.*deletion.*newly adjacent/i);
 });
 
 test("fiction workshop and revision gates load context-fit before proposing edits", async () => {

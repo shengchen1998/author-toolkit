@@ -71,14 +71,7 @@ When reviewing for voice:
 
 ### The "Why" Chain
 
-For any character action, ask "why" until you hit bedrock motivation:
-
-> Character does X
-> Why? Because they want Y
-> Why do they want Y? Because they believe Z
-> Why do they believe Z? Because of wound W
-
-If you can't complete the chain, the action may feel unmotivated.
+Start with what triggered the action and what the character wants to achieve now. Trace that immediate intent back to a lasting belief or wound only as far as the text supports the link. If several motives fit, flag a gap only when the reader needs the missing link to follow the choice.
 
 ### Consistency vs. Surprise
 
@@ -139,7 +132,7 @@ These milestones map onto specific structural beats — the Low point is the Thi
 |---------|--------------|-----|
 | "Flat/boring" | No internal conflict | Add lie/need tension |
 | "Inconsistent" | No voice profile | Document and enforce patterns |
-| "Unmotivated" | Missing wound or want | Deepen backstory connection |
+| "Unmotivated" | Unclear trigger or immediate goal | Show what prompts this choice now |
 | "Too perfect" | No real flaws | Flaw must cause problems in plot |
 | "Reactive only" | Weak want | Clarify external goal |
 
