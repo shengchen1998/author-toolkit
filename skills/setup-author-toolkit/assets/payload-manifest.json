@@ -240,7 +240,7 @@
     },
     {
       "path": "scripts/lib/markdown-sections.mjs",
-      "sha256": "9c59b278264e80f137ec963ac000a1af6d7c11cfc6fac3605de50948b85ef93e"
+      "sha256": "a13a8894ae3de593409a907bf286ac1f03153439792a7ce22bd2b980de493936"
     },
     {
       "path": "scripts/lib/markdown.mjs",

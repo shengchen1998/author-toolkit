@@ -308,7 +308,7 @@ function extractMarkdownLinksOutsideCode(text) {
   return links;
 }
 
-test("expands all 7 canonical --route presets with resolved source headers and links", async () => {
+test("expands all canonical --route presets with resolved source headers and links", async () => {
   const expectedRoutes = [
     "revise-draft:first-scope-before",
     "revise-draft:first-scope-after-cont",
@@ -317,6 +317,11 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     "revise-draft:baseline-pub-new",
     "revise-draft:diagnostics-cont",
     "revise-draft:diagnostics-new",
+    "revise-draft:characters-cont",
+    "revise-draft:revision-plan-cont",
+    "revise-draft:chapter-revision-cont",
+    "revise-draft:chapter-revision-new",
+    "revise-draft:post-write-cont",
   ];
   assert.deepEqual(Object.keys(READING_ROUTES), expectedRoutes);
 
@@ -327,7 +332,10 @@ test("expands all 7 canonical --route presets with resolved source headers and l
     assert.equal(cliResult.status, 0, `${route}: ${cliResult.stderr}`);
     const apiOutput = await readMarkdownRoute({ route, setupRoot });
     assert.equal(cliResult.stdout, `${apiOutput}\n`, route);
-    assert.doesNotMatch(apiOutput, /^## (?:Revision write gate|Revision scope after edits|Revision loop)$/m, route);
+    assert.equal(/^## Revision write gate$/m.test(apiOutput), route.includes(":chapter-revision-"), route);
+    assert.equal(/^## Revision loop$/m.test(apiOutput), route.endsWith(":post-write-cont"), route);
+    assert.doesNotMatch(apiOutput, /^## (?:Revision scope after edits|Complete write|Execution recovery and reconciliation)$/m, route);
+    assert.doesNotMatch(apiOutput, /^### Digest$/m, route);
     if (/:(?:baseline-pub|diagnostics)-/.test(route)) {
       assert.match(apiOutput, /\[Revision loop\]\(#revision-loop\)/, route);
     }
@@ -347,7 +355,8 @@ test("expands all 7 canonical --route presets with resolved source headers and l
       assert.ok(headerIndex >= cursor, `${route}: missing resolved header ${header}`);
       cursor = headerIndex + header.length;
     }
-    assert.doesNotMatch(cliResult.stdout, /<!-- source: .*author-project\/references\/read-operations\.md -->/);
+    assert.equal(/<!-- source: .*author-project\/references\/read-operations\.md -->/.test(cliResult.stdout),
+      route.endsWith(":post-write-cont"), route);
   }
 
   const singleFilePreamble = await readMarkdownSections({
@@ -450,7 +459,7 @@ test("expands all 7 canonical --route presets with resolved source headers and l
   }
 });
 
-test("resolves every file link across all 7 READING_ROUTES outputs to an existing file on disk", async () => {
+test("resolves every file link across all READING_ROUTES outputs to an existing file on disk", async () => {
   const setupRoot = path.join(root, "skills", "setup-author-toolkit");
   const uriScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
