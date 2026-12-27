@@ -52,7 +52,7 @@ Select each lens from the requested work. Run authorized passes separately and c
 
 Load only the active persona's reference. On switching, replace it unless the task explicitly spans both.
 
-Distinguish textual facts, the character's inferences at the time and your editorial interpretation. Test inferred intent against contrary cues before and after the choice. A lasting belief alone cannot establish present intent. Check what each judgment concerns. Underestimating difficulty can coexist with confidence in success.
+Distinguish textual facts, the character's inferences at the time and your editorial interpretation. Test inferred intent against contrary cues before and after the choice. A lasting belief alone cannot establish present intent. Check what each judgment concerns. Underestimating difficulty can coexist with confidence in success. Carry the source and uncertainty of each inferred motive or cause into findings and recommendations. Identify what the text shows and what remains a possible reading.
 
 ---
 
@@ -121,17 +121,17 @@ Key relationship: Tension with Handler (wants to trust, can't fully)
 
 ### Editing Workflow
 
-1. **Read and Diagnose:** What chapter tries to do, where it succeeds, where it loses energy/clarity
+1. Identify the chapter's purpose, strengths and losses of energy or clarity.
 
-2. **Invoke Persona:** Structure/pacing → Developmental | Prose → Line | Voice → Character | Facts → Continuity. Complete requested diagnostics and recommendations. Continue to proposals only when edits are in scope.
+2. Diagnose and recommend through the selected persona. Propose edits only within scope.
 
-3. **Check context fit:** Load `references/context-fit.md` and complete it before presenting candidates for every concrete edit, including scene rewrites and cross-persona changes.
+3. **Check context fit:** Load `references/context-fit.md` and complete it before presenting candidates for any edit.
 
-4. **Propose Changes:** Present one active item at a time by default unless the author requests batch review. For each item, including on resume and after feedback, recheck context. Use a short heading and identify the passage. Explain the problem and its effect in the author's language, using the current `issue` for any linked finding. Show the original and exact candidate together. Give a concrete context observation (e.g. repeated action or continuity on rereading) and the tradeoff. Skip a separate recommendation when the change is clear. End with choices to accept, revise with feedback, or reject/defer. Support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits after the applicable approval and backup checks.
+4. **Propose Changes:** Show one active item at a time by default unless the author requests batch review. For each item, including on resume and after feedback, recheck context. Locate the passage under a short heading. Explain the problem and its effect in the author's language using any linked `issue`. Show the original and exact candidate together. Give a concrete context observation and tradeoff. Skip a separate recommendation when the change is clear. End with choices to accept, revise with feedback, or reject/defer. Support partial acceptance rather than bundled all-or-nothing approval; apply only the accepted edits after approval and backup.
 
-   For shared revision, use the caller's [Revision write gate](../revise-fiction/references/state-and-findings.md#revision-write-gate) from the first proposal. Read each linked `issue` by ID from the current report. Explain in the accept option that explicit acceptance conditionally authorizes the exact write after checks. For `write-fiction`, selection covers staging only. Standalone acceptance selects wording only.
+   For shared revision follow the [Revision write gate](../revise-fiction/references/state-and-findings.md#revision-write-gate) from the first proposal. Read each linked `issue` by ID from the current report with its qualifications and author corrections. Explain in the accept option that explicit acceptance conditionally authorizes the exact write after checks. For `write-fiction`, selection covers staging only. Standalone acceptance selects wording only.
 
-5. **Implement:** Recheck the combined selection in context. In shared work return it to the caller for the applicable approval and publication steps. In standalone work identify affected passages and file actions; resolve any version ambiguity first. For standalone writes obtain explicit approval for the exact change, paths, actions and input versions, back up affected files and recheck inputs before writing. Stop on mismatch. Verify the result and link to the file.
+5. Recheck combined edits in context. Return shared work to the caller for approval and publication. Identify affected passages and resolve version ambiguity first. For standalone writes obtain explicit approval for the exact change, paths, actions and input versions, back up affected files and recheck inputs before writing. Stop on mismatch. Verify and link the result.
 
 ### Role-Specific Guidance
 

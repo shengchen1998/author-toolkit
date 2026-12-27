@@ -54,6 +54,29 @@ test("both draft diagnostics routes distinguish character inferences from editor
     assert.match(text, /textual facts.*character's inferences at the time.*editorial interpretation/i, route);
     assert.match(text, /contrary cues before and after the choice.*lasting belief.*present intent/i, route);
     assert.match(text, /what each judgment concerns.*difficulty.*coexist.*confidence/i, route);
+    assert.match(text, /source and uncertainty of each inferred motive or cause into findings and recommendations/i, route);
+  }
+});
+
+test("planning and both chapter routes carry author corrections into conditional checks", async () => {
+  const setupRoot = path.join(root, "skills/setup-author-toolkit");
+  const [plan, chapter, resume] = await Promise.all([
+    "revision-plan-cont", "chapter-revision-cont", "chapter-revision-new",
+  ].map((name) => readMarkdownRoute({ route: `revise-draft:${name}`, setupRoot })));
+  assert.match(plan, /#findings-and-planning.*source and uncertainty.*`Planned action`.*`Intended changes`/);
+  assert.match(plan, /repeated `--row`.*`expect`.*per affected row.*`--append-change`/);
+  assert.match(resume, /On resume or before reuse.*latest explicit author corrections by finding ID and candidate.*session_note\.path#C<number>.*active plan.*session notes.*report body and manuscript/);
+  assert.match(resume, /`Author decisions`.*new plan version.*historical reports.*leaves an `open` finding open and grants no write authorization/);
+  for (const text of [chapter, resume]) {
+    const gate = text.split("## Revision write gate\n")[1]?.split("\n## ")[0];
+    assert.ok(gate);
+    assert.match(gate, /Before drafting or resuming.*#findings-and-planning.*other items.*same explanation/);
+    const [beforeDecision, decision] = gate.split("1. **Before the decision**");
+    assert.ok(decision);
+    assert.match(beforeDecision, /Before presentation.*read-only check.*only when.*new inferred motive.*action that drives the next event.*author corrected.*rewrites and resumed items.*Routine wording changes/);
+    assert.match(beforeDecision, /independent reader in a fresh context when available.*original scene.*exact candidate.*explicit author decisions.*Withhold.*rationale.*diagnoses.*recommendations/);
+    assert.match(beforeDecision, /character knows then.*next response.*Cite the strongest contrary cue or alternative reading.*Without a fresh context.*original first.*replacement.*before revisiting your rationale/);
+    assert.match(beforeDecision, /Revise or drop.*unsupported causal link.*Preserve ambiguity.*Repeat the check.*before showing.*grants no approval/);
   }
 });
 

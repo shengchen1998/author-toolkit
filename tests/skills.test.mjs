@@ -4,7 +4,9 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { READING_ROUTES } from "../scripts/lib/markdown-sections.mjs";
+import { READING_ROUTES, readMarkdownRoute } from "../scripts/lib/markdown-sections.mjs";
+import { applyReportPreset, scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
+import { validateFindingV2 } from "../scripts/lib/schemas.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const expectedSkills = [
@@ -1099,7 +1101,8 @@ test("shared state references use task-based reading", async () => {
   assert.match(review, /state-and-findings\.md#finding-identity-across-reruns/);
 
   const markdownExamples = [...state.matchAll(/^ {0,3}```md\n([\s\S]*?)^ {0,3}```/gm)];
-  assert.equal(markdownExamples.length, 2);
+  assert.equal(markdownExamples.length, 1);
+  assert.match(markdownExamples[0][1], /# Review Brief/);
   for (const example of markdownExamples) {
     assert.doesNotMatch(example[1], /^#{1,6} /m);
   }
@@ -1119,6 +1122,28 @@ test("shared state references use task-based reading", async () => {
   for (const match of [state, ...strategies, review].join("\n").matchAll(/state-and-findings\.md#([a-z0-9-]+)/g)) {
     assert.ok(headings.has(match[1]), `Missing state-and-findings.md heading for #${match[1]}`);
   }
+});
+
+test("report routes expose required finding fields and link separate valid scaffold examples", async () => {
+  const setupRoot = path.join(root, "skills/setup-author-toolkit");
+  const file = path.join(root, "skills/revise-fiction/references/report-examples.md");
+  const schema = JSON.parse(await readFile(path.join(root, "references/finding-schema-v2.json"), "utf8"));
+  for (const name of ["first-scope-after-cont", "first-scope-after-new", "diagnostics-new"]) {
+    const route = await readMarkdownRoute({ route: `revise-draft:${name}`, setupRoot });
+    const envelope = route.split("## Report envelope\n")[1]?.split("\n## ")[0];
+    assert.ok(envelope?.includes(`[Report input examples](${file})`), name);
+    assert.doesNotMatch(envelope, /```/);
+    for (const field of schema.required) assert.ok(envelope.includes(`\`${field}\``), field);
+  }
+  const examples = await readFile(file, "utf8");
+  const body = examples.match(/```md\n([\s\S]*?)```/)[1];
+  const [input, finding] = [...examples.matchAll(/```json\n([\s\S]*?)```/g)].map((match) => JSON.parse(match[1]));
+  const manifest = JSON.parse(await readFile(path.join(root, "examples/fiction-revision-en/.author-toolkit/project.json"), "utf8"));
+  const envelope = applyReportPreset({ manifest, envelope: input, preset: "intake", scopeId: manifest.current_scope.scope_id });
+  envelope.skill.version = (await frontmatter(input.skill.name)).match(/^version: (.+)$/m)[1];
+  assert.deepEqual(scaffoldReport({ body, envelope }).envelope.findings, []);
+  assert.equal(finding.id, "DIAG-001");
+  assert.deepEqual(validateFindingV2(finding).errors, []);
 });
 
 test("workflow reporting pointers do not form a cycle", async () => {
@@ -2426,8 +2451,9 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(digestSection, /Use standalone `project-digest\.mjs`/);
   assert.match(pendingWrites, /then run `author-project` `set-pending --session-note-stdin --digest`[\s\S]*or `set-pending --session-note-file <file> \[--cleanup-inputs\] --digest` to create the timestamped session note \(`sessions\/<UTC>_<operation>\.md`\)/);
   assert.match(reportEnvelope, /auto-generates `<STAGE_UPPER>-<YYYYMMDDTHHMMSSZ>`/);
-  assert.match(reportEnvelope, /"id": "DIAG-001"/);
-  assert.match(reportEnvelope, /read the full `report-schema-v2\.json` \/ `finding-schema-v2\.json` files only when omitting `--preset` or diagnosing a schema validation error/);
+  assert.match(reportEnvelope, /Read the full `report-schema-v2\.json` \/ `finding-schema-v2\.json` files only when omitting `--preset` or diagnosing a schema validation error/);
+  assert.match(reportEnvelope, /inferred motive or cause.*passage or explicit author decision.*source and uncertainty through synthesis, `issue` and `recommendation`/);
+  assert.match(reportEnvelope, /reused IDs keep the original `issue`.*qualifications and corrections in the body by ID/);
   assert.match(setup, /^1\. Resolve `<setup-skill-root>` directly from this skill's installed directory and immediately run `setup-report\.mjs begin` as the first command/m);
 
   for (const token of [
@@ -3264,7 +3290,7 @@ test("four revision strategies derive exact write approval from informed candida
   assert.equal(steps?.length, 4);
   assert.match(steps[0], /Short title.*Locate the change.*candidate, finding or batch IDs when helpful/);
   assert.match(steps[1], /Issue first.*Read each linked finding's `issue` by ID.*`Current report`.*current evidence/);
-  assert.match(steps[1], /specific problem and its effect in the author's language.*preserve cause and effect.*paraphrasing/);
+  assert.match(steps[1], /body's qualifications and latest author corrections.*specific problem and its effect in the author's language.*Preserve supported cause and effect.*paraphrasing.*label uncertain interpretations/);
   assert.match(steps[1], /ID, edit action or benefit cannot replace.*Omit a separate recommendation when the fix is obvious.*retain `recommendation` in the report/);
   assert.match(steps[2], /verbatim original text and exact candidate.*concrete result.*context.*repetition, continuity or flow.*then the tradeoff/);
   assert.match(steps[3], /End with three choices:.*Accept C1.*write this exact change directly if the combined checks pass \/ Revise with feedback \/ Reject or defer.*conditional write notice before the decision/);
