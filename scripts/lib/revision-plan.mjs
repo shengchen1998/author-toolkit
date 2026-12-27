@@ -24,30 +24,41 @@ function parsePlan(markdown, locateChanges = false) {
   let history;
   let section;
   let fence;
+  let comment = false;
   const fields = new Map();
   let preamble = true;
   for (const [index, line] of lines.entries()) {
-    const text = line.trim();
+    const raw = (index === 0 ? line.replace(/^\uFEFF/, "") : line).replace(/\r?\n$/, "");
     if (fence) {
-      if (fence.test(text)) fence = null;
+      if (fence.test(raw)) fence = null;
       continue;
     }
-    const marker = text.match(/^(`{3,}|~{3,})/)?.[1];
+    if (comment || /^ {0,3}<!--/.test(raw)) {
+      comment = !raw.includes("-->", raw.lastIndexOf("<!--"));
+      continue;
+    }
+    const marker = raw.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
     if (marker) {
-      fence = new RegExp(`^${marker[0]}{${marker.length},}$`);
+      fence = new RegExp(`^ {0,3}${marker[0]}{${marker.length},}[ \\t]*$`);
       continue;
     }
+    if (history && history.end === undefined && raw.lastIndexOf("<!--") > raw.lastIndexOf("-->")) {
+      throw new Error(`line ${index + 1}: ambiguous inline comment in ## Plan changes`);
+    }
+    const text = raw.trim();
     const field = preamble && text.match(/^- (Plan ID|Created or revised at|Scope ID and input versions|Story Bible version|Draft baseline version|Relevant Story Bible or draft-baseline versions):(.*)$/);
     if (field) {
       const [, name, value] = field;
       if (fields.has(name)) throw new Error(`line ${index + 1}: duplicate ${name}`);
       fields.set(name, { index, value: value.trim() });
     }
-    if (/^#{1,6}\s/.test(text)) {
-      if (/^##\s/.test(text)) preamble = false;
-      const name = text.match(/^##\s+(.+?)\s*(?:\s+#+)?$/)?.[1];
+    const heading = raw.match(/^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/);
+    if (heading) {
+      const level = heading[1].length;
+      if (level === 2) preamble = false;
+      const name = level === 2 ? heading[2]?.replace(/[ \t]+#+[ \t]*$/, "").trim() : undefined;
       section = undefined;
-      if (locateChanges && /^#{1,2}\s/.test(text)) {
+      if (locateChanges && level <= 2) {
         if (history) history.end ??= index;
         if (name === "Plan changes") {
           if (history) throw new Error("duplicate section: Plan changes");
@@ -92,7 +103,9 @@ function parsePlan(markdown, locateChanges = false) {
     if (!section || !(section.next > section.separator)) throw new Error(`expected template table in ## ${name}`);
   }
   if (locateChanges && !history) throw new Error("missing ## Plan changes");
-  if (history && history.end === undefined && fence) throw new Error("unclosed fence in ## Plan changes");
+  if (history && history.end === undefined && (fence || comment)) {
+    throw new Error(`unclosed ${fence ? "fence" : "comment"} in ## Plan changes`);
+  }
   return { lines, sections, fields, history };
 }
 
@@ -173,8 +186,10 @@ function patchCells(cells, key, table, row) {
     if (column < 1) throw new Error(`${row.label}: expected a non-ID column: ${field}`);
     if (typeof raw !== "string" || /[\r\n]/.test(raw)) throw new Error(`${row.label}: ${field} must be a string on one line`);
     const value = raw.trim();
-    const probe = splitTrackerRow(`|${value}|end|`);
-    if (probe.length !== 2 || probe[0] !== value) throw new Error(`${row.label}: ${field} must fit a single Markdown cell`);
+    if (key === "set") {
+      const probe = splitTrackerRow(`|${value}|end|`);
+      if (probe.length !== 2 || probe[0] !== value) throw new Error(`${row.label}: ${field} must fit a single Markdown cell`);
+    }
     changes.set(column, value);
   }
   return changes;

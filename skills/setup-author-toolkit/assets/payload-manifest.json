@@ -304,7 +304,7 @@
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
-      "sha256": "147da426ba20da4b542c8b22e28cdb1353a9af4ec45cf213f3887305ac8c426f"
+      "sha256": "9ba458bfac91078590e715943a28da1ea58cf3f05bb0fe575358997bc58fed61"
     },
     {
       "path": "scripts/lib/schemas.mjs",

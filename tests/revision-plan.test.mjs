@@ -137,6 +137,53 @@ test("installed patch rejects the entire draft on a missing, duplicate, ambiguou
   }
 });
 
+test("installed patch appends visible history after comments, fenced examples and indented headings", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const args = ["patch", "--project-root", project, "--plan", "plan.md", "--append-change", "New item"];
+  const heading = plan.slice(0, plan.indexOf("## Plan changes")) + "   ## Plan changes\n\n- Earlier\n\n";
+  for (const example of [
+    "<!--\n## Notes\n-->",
+    "<!-- one --> <!-- two\n## Notes\n-->",
+    "   ~~~md\n    ~~~\n## Notes\n   ~~~",
+    "    ## Notes",
+    "   <!--\n~~~\n## Plan changes\n-->",
+    "```md\n<!--\n## Notes\n```",
+  ]) {
+    const source = `${heading}${example}\n\n- Latest\n\n  ## Notes\nKeep this.`.replaceAll("\n", "\r\n");
+    await writeFile(input, source);
+    assert.equal(run(cli, args).stdout, source.replace("- Latest", "- Latest\r\n- New item"), example);
+    assert.equal(await readFile(input, "utf8"), source);
+  }
+  for (const [example, error] of [
+    ["<!--\n## Notes", /unclosed comment/],
+    ["~~~\n    ~~~\n## Notes", /unclosed fence/],
+    ["- Item <!--\n## Notes\n-->", /ambiguous inline comment/],
+  ]) {
+    await writeFile(input, heading + example);
+    const result = run(cli, args, 1);
+    assert.match(result.stderr, error);
+    assert.equal(result.stdout, "");
+  }
+});
+
+test("installed patch compares a padded trailing backslash directly against the original cell", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const value = "Example \\";
+  const original = batch.replace("proposed | — |", `proposed | ${value} |`);
+  const source = plan.replace(batch, original);
+  await writeFile(input, source);
+  const args = ["patch", "--project-root", project, "--plan", "plan.md", "--row"];
+  const row = (expected) => JSON.stringify({ section: "Chapter batches", id: "B3",
+    set: { "Revision status": "in_progress" }, expect: { "Result or follow-up": expected } });
+  assert.equal(run(cli, [...args, row(value)]).stdout, source.replace(original, original.replace("proposed", "in_progress")));
+  const stale = run(cli, [...args, row(`Old ${value}`)], 1);
+  assert.match(stale.stderr, /expected value mismatch for Result or follow-up/);
+  assert.equal(stale.stdout, "");
+  assert.equal(await readFile(input, "utf8"), source);
+});
+
 test("patch appends a single-line history item alone or with legacy row edits", () => {
   const empty = plan.slice(0, plan.indexOf("## Plan changes")) + "## Plan changes";
   assert.equal(patchRevisionPlan(empty, { appendChange: "First" }), `${empty}\n\n- First`);
