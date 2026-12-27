@@ -184,7 +184,7 @@
     },
     {
       "path": "scripts/lib/edit-batch.mjs",
-      "sha256": "61d7f00d9bef968e67218b1819b367362d8478a132ad1c010c237e0965cd33d1"
+      "sha256": "d6ec72331c421b40bbc3745b535fbd04e46098bc98127cefd5e43fb20dd8a535"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
@@ -396,7 +396,7 @@
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
-      "sha256": "8df5b8930841770af8e7d6f9f6e3ca27d5e5d9799aee193becbd2864aad3aa7a"
+      "sha256": "2d9638b4783adad21e5d3391b5e8cb48724fa1cccb4bf5b0377a70357eea543c"
     },
     {
       "path": "scripts/project-digest.mjs",

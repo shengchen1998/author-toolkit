@@ -155,6 +155,46 @@ test("selects complete items across registered notes and files without relying o
   assert.equal(summary.files[1].output_sha256, sha256(after));
 });
 
+test("only two-space Work performed items outside fences are selectable in an installed session note", async (t) => {
+  const { project, scopeId, file } = await fixture(t);
+  const args = ["--project-root", project, "--scope-id", scopeId];
+  const item = (id) => candidate(id, scopeId, file);
+  const note = installed("set-pending.mjs", [
+    ...args, "--operation", "prose", "--status", "awaiting_author", "--reason", "Review C1", "--session-note-stdin",
+  ], [
+    "# Session Note: prose", "- Operation: prose", "- Active plan: none", item("C2"),
+    "- Work performed: Review C1", "  ````md", "  ```", item("C3"), "  ````",
+    "  ~~~md", "- Operation: chapter-revision", item("C1"), item("C4"), "  ~~~", `  ${item("C5")}`, item("C1"),
+    "- Author decisions: none", item("C6"), "- Artifacts:", item("C7"), "- Open questions: none", item("C8"),
+  ].join("\r\n")).session_note.path;
+  const select = (id) => ({ operation: "prose", candidates: [`${note}#${id}`] });
+  for (const id of ["C2", "C3", "C4", "C5", "C6", "C7", "C8"]) {
+    await assert.rejects(previewEditBatch(project, scopeId, select(id)), /missing literal candidate/, id);
+    await assert.rejects(prepareEditBatch(project, scopeId, output, select(id)), /missing literal candidate/, id);
+  }
+  await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
+  const preview = installed("prepare-edit-batch.mjs", [...args, "--preview"], JSON.stringify(select("C1")));
+  assert.deepEqual(preview, await previewEditBatch(project, scopeId, { files: [file] }));
+});
+
+test("note fields require unique unfenced headers and stop at the next top-level block", async (t) => {
+  const { project, scopeId, file } = await fixture(t);
+  const note = "sessions/2026-01-18T090000Z_prose.md";
+  const item = candidate("C1", scopeId, file);
+  const operation = "- Operation: prose";
+  const work = "- Work performed: review";
+  for (const lines of [
+    [operation, item], [operation, work, work, item], [operation, work, "## Example", item],
+    [operation, work, item.trim()], [operation, work, "```json", item],
+    ["~~~md", operation, "~~~", work, item], [operation, "```md", work, "```", item],
+  ]) {
+    await writeFile(path.join(project, note), lines.join("\n"));
+    const input = { operation: "prose", candidates: [`${note}#C1`] };
+    await assert.rejects(previewEditBatch(project, scopeId, input));
+    await assert.rejects(prepareEditBatch(project, scopeId, output, input));
+  }
+});
+
 test("candidate selection rejects missing, ambiguous, inconsistent or unsafe references before output", async (t) => {
   const { project, scopeId, file, filePath } = await fixture(t);
   const note = "sessions/2026-01-18T090000Z_ai-cleanup.md";

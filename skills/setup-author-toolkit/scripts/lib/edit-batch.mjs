@@ -109,19 +109,36 @@ async function readCandidates(root, sessions, note, operation) {
     throw new Error(`expected a regular session note without links: ${note}`);
   }
   const text = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(target));
-  const lines = text.split(/\r\n?|\n/);
-  const operations = lines.filter((line) => line.startsWith("- Operation:"));
-  if (operations.length !== 1 || operations[0].slice("- Operation:".length).trim() !== operation) {
-    throw new Error(`expected one matching Operation in ${note}`);
-  }
   const items = new Map();
-  for (const line of lines) {
-    const match = line.match(/^\s*-\s+Candidate\s+(C[1-9]\d*)\b(.*)$/s);
+  const operations = [];
+  let workFields = 0;
+  let inWork = false;
+  let fence;
+  for (const line of text.split(/\r\n?|\n/)) {
+    if (fence) {
+      if (fence.test(line.trim())) fence = null;
+      continue;
+    }
+    if (!line.trim()) continue;
+    if (!line.startsWith("  ")) {
+      inWork = line.startsWith("- Work performed:");
+      if (inWork) workFields++;
+      if (line.startsWith("- Operation:")) operations.push(line.slice("- Operation:".length).trim());
+    }
+    const marker = line.trimStart().match(/^(?:(?:[-+*]|\d+[.)])\s+)?(`{3,}|~{3,})/)?.[1];
+    if (marker) {
+      fence = new RegExp(`^${marker[0]}{${marker.length},}$`);
+      continue;
+    }
+    if (!inWork) continue;
+    const match = line.match(/^  - Candidate (C[1-9]\d*) (.*)$/s);
     if (!match) continue;
     const [, id, raw] = match;
     if (items.has(id)) throw new Error(`duplicate candidate: ${note}#${id}`);
     items.set(id, raw);
   }
+  if (operations.length !== 1 || operations[0] !== operation) throw new Error(`expected one matching Operation in ${note}`);
+  if (workFields !== 1) throw new Error(`expected one Work performed field in ${note}`);
   return items;
 }
 

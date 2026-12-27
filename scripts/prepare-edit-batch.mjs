@@ -19,10 +19,11 @@ match exactly once in the original with no overlaps. Use an empty after for remo
 
 To reuse whole items, supply instead:
   {"operation":"prose","candidates":["sessions/2026-01-18T090000Z-002_prose.md#C5"]}
-Use the returned session_note.path and distinct C numbers. Each note must have
-one '- Operation: prose' matching its filename and the selected operation
-(chapter-revision, prose or ai-cleanup). Under Work performed, use one line per
-item with the confirmed scope_id and the same files array as above:
+Use the returned session_note.path and distinct C numbers. Each note needs one
+top-level '- Operation:' matching its filename and the selected operation
+(chapter-revision, prose or ai-cleanup) and one top-level '- Work performed:'.
+Outside code fences, indent each direct item under Work performed with exactly
+two spaces. Use one line with the confirmed scope_id and the files array above:
   - Candidate C5 {"scope_id":"scope-1","files":[{"path":"manuscript/1.md","input_sha256":"<hash>","edits":[{"before":"old","after":"new"}]}]}
 Only selected items are combined. A shared path must have the same input_sha256.
 
