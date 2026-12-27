@@ -2,7 +2,7 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { parseApprovalPaths } from "./approval-paths.mjs";
-import { inspectProjectManifest } from "./project-inspection.mjs";
+import { inspectManifestValue } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { readJson, sha256 } from "./state-files.mjs";
 import { cleanTrackerCell, parseApprovalsMarkdown, splitTrackerRow } from "./tracker.mjs";
@@ -227,13 +227,11 @@ async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatch
   }
   const files = versions(inputs.slice(scope.scope_id.length + 1), "Scope ID and input versions");
   if (files.length !== scope.files.length) throw new Error("expected every current manuscript input version in reading order");
-  const seen = new Set();
   for (const [i, file] of scope.files.entries()) {
     const pair = files[i];
-    if (!Array.isArray(pair) || pair.length !== 2 || pair[0] !== file.path || pair[1] !== file.sha256 || seen.has(file.path)) {
+    if (!Array.isArray(pair) || pair.length !== 2 || pair[0] !== file.path || pair[1] !== file.sha256) {
       throw new Error(`manuscript input version ${i + 1} must match the current path and SHA-256 in reading order: ${file.path}`);
     }
-    seen.add(file.path);
   }
 
   if (fields.has("Relevant Story Bible or draft-baseline versions")) {
@@ -255,7 +253,8 @@ async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatch
 
 export async function verifyRevisionPlan(root, markdown, { plan, historical = false } = {}) {
   const { sections, fields } = parsePlan(markdown);
-  const inspection = await inspectProjectManifest(path.join(root, ".author-toolkit/project.json"));
+  const manifestPath = path.join(root, ".author-toolkit/project.json");
+  const inspection = await inspectManifestValue(await readJson(manifestPath), manifestPath, { exactInventory: !historical });
   if (!inspection.valid) {
     const check = inspection.checks.find((item) => !item.valid);
     throw new Error(`invalid project ${check.path}: ${check.errors[0].message}`);

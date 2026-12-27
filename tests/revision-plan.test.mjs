@@ -121,6 +121,31 @@ test("verification requires an unambiguous filename, scope and complete ordered 
   await assert.rejects(verifyRevisionPlan(project, updated), /manuscript content changed/);
 });
 
+async function rejectMatchingPlan(t, manifest, expected) {
+  const project = await fixture(t);
+  const inputs = manifest.current_scope.files.map(({ path, sha256 }) => [path, sha256]);
+  await writeFile(path.join(project, ".author-toolkit/project.json"), JSON.stringify(manifest));
+  await writeFile(path.join(project, "plan.md"), plan.replace(JSON.stringify(pairs), JSON.stringify(inputs)));
+  const args = ["verify", "--project-root", project, "--plan", "plan.md"];
+  assert.match(run(cli, args, 1).stderr, expected);
+  assert.equal(JSON.parse(run(cli, [...args, "--historical"]).stdout).records_valid, true);
+}
+
+test("installed verify checks manuscript hashes even when the manifest uses template timestamps", async (t) => {
+  const manifest = await readManifest();
+  manifest.language = "und";
+  manifest.created_at = manifest.updated_at = "2000-01-01T00:00:00Z";
+  manifest.current_scope.files[0].sha256 = "0".repeat(64);
+  await rejectMatchingPlan(t, manifest, /manuscript content changed/);
+});
+
+test("installed verify rejects matching plan and manifest that count the Story Bible as manuscript", async (t) => {
+  const manifest = await readManifest();
+  const [path, sha256] = JSON.parse(storyPair);
+  manifest.current_scope.files.push({ path, sha256 });
+  await rejectMatchingPlan(t, manifest, /outside manuscript inventory: story-bible\.md/);
+});
+
 test("verification hashes only applicable baselines, including a registered Story Bible path", async (t) => {
   const project = await fixture(t);
   const draft = "draft-baseline.md";
