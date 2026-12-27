@@ -62,6 +62,18 @@ test("revise-draft limits terminology presets to the reporting tasks that need t
   }
 });
 
+test("draft reporting routes allocate finding IDs by prefix across the planned batch", async () => {
+  for (const name of ["first-scope-after-cont", "first-scope-after-new", "diagnostics-new"]) {
+    const route = `revise-draft:${name}`;
+    const text = await readMarkdownRoute({ route, setupRoot });
+    const allocation = text.split(/^## Finding allocation and ingestion$/m)[1]?.split("\n## ")[0];
+    assert.ok(allocation, route);
+    assert.match(allocation, /consecutive ID block per uppercase `<PREFIX>`.*planned batch/, route);
+    assert.match(allocation, /(?:e\.g\.|for example,|such as) `DIAG`/i, route);
+    assert.match(allocation, /disjoint provisional ranges/, route);
+  }
+});
+
 test("both diagnostics routes reuse only complete terminology and retain full check signals", async () => {
   for (const route of ["revise-draft:diagnostics-cont", "revise-draft:diagnostics-new"]) {
     const text = await readMarkdownRoute({ route, setupRoot });

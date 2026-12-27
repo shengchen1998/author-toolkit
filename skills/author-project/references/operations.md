@@ -56,13 +56,13 @@ An edit approval remains `approved` after its batch runs. Its post-write executi
 
 ## Finding allocation and ingestion
 
-Before dispatch allocate one consecutive ID block per report or review batch using an uppercase `<PREFIX>` (`DIAG`, `STRUCT` or `STANDARD`).
+Before dispatch, allocate one consecutive ID block per uppercase `<PREFIX>` for the entire planned batch (e.g. `DIAG`, `STRUCT` or `STANDARD`).
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs next-finding-id <PREFIX> --manifest <project-root>/.author-toolkit/project.json --count <N>
 ```
 
-Pass the returned `ids` to reviewers and callees. Allocation reads tracker and report history, including stale reports, without reserving IDs. Reconcile concurrent conflicts on ingestion.
+Split the returned `ids` into disjoint provisional ranges for reviewers and callees. Allocation reads tracker and report history, including stale reports, without reserving IDs. Reconcile concurrent conflicts on ingestion.
 
 Reconcile finding identity first. For one report use `scaffold-report.mjs --record-findings` even when clean. For multi-report batches or standalone ingestion submit the complete set together.
 
