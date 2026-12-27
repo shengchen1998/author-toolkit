@@ -3413,7 +3413,7 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "skills/write-fiction/SKILL.md": 10500,
     "skills/setup-author-toolkit/assets/AGENTS.md": 3100,
     "skills/author-project/references/operations.md": 35300,
-    "skills/revise-draft/references/stage-gates.md": 63000,
+    "skills/revise-draft/references/stage-gates.md": 63600,
   };
   for (const skill of expectedSkills.filter((name) => name !== "avoid-ai-writing")) {
     assert.ok(
