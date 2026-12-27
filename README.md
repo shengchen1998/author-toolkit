@@ -979,7 +979,12 @@ For large manuscripts, `author-review` reads actual manuscript chunks, then
 synthesizes volume or story-phase results, and finally the book. Intent and
 standards reviewers may run in parallel. Fresh-reader review proceeds in reading
 order through one logical reviewer carrying only that reviewer's isolated
-reader-state. Summaries and extracted story state cannot replace reading the
+reader-state. Start each new version in an isolated context. Continue only from
+verified reader-state for that job and version. A reader who saw an earlier
+version or received issue-specific prompts can provide a focused reread, which
+counts separately from independent coverage. `collect` checks the logical
+reviewer and context source for every unit and synthesis.
+Summaries and extracted story state cannot replace reading the
 manuscript. Request review instead reads only its declared changed and affected
 line ranges in sequence and cannot establish a full-target reader chain. Report
 `full` coverage only for the units required by the selected review mode, never as
@@ -1122,6 +1127,13 @@ verified against that file verbatim or as ordered ellipsis fragments (bounded to
 `location.line` through optional `location.end_line` when `location.line` is
 present). The CLI does not infer reviewer findings, semantic coverage, or
 synthesis dependencies; other presets retain recorded-hash semantics.
+
+For each new `current-scope-review` (including request review) or `final-review`,
+pass the reviewer's unedited envelope as `--review-draft FILE` alongside the
+final `--envelope`. Supply `--review-dispositions FILE` mapping every provisional
+ID to a final finding or giving its exclusion reason. The CLI checks both lists
+and records each outcome in the report body. For no observations supply
+`{"findings":[]}` and `[]`. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
 After matching a repeat to the same issue, `stage` and finding `audit`, the
 caller can run `scaffold-report.mjs --record-findings` with one

@@ -2264,6 +2264,13 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(handoff, /Reader-state path:/);
   assert.match(handoff, /provisional ID[\s\S]*Stage only draft body and envelope inputs[\s\S]*Return draft paths/);
   assert.doesNotMatch(handoff, /scaffold-report|Write the assigned immutable/);
+  assert.match(handoff, /new isolated session.*earlier version.*focused reread cannot supply independent coverage/);
+  assert.match(handoff, /every observation in the original `findings` array.*`findings: \[\]`.*`reviewer=<job_id>`.*`context_source=isolated`/);
+  assert.match(review, /scaffold-report --record-findings --review-draft FILE --review-dispositions FILE.*clean reports/);
+  assert.match(protocol, /unedited envelope.*Never reconstruct originals from selected findings/);
+  assert.match(protocol, /one row per original ID.*source_id.*finding_id.*exclude_reason.*zero observations supply `\[\]`/);
+  assert.match(protocol, /`current-scope`, `request` and `final` modes.*including clean reports/);
+  assert.match(state, /partial recurrences.*ID suffix or passage cannot justify exclusion.*distinct remaining issue a new ID/);
   assert.match(review, /every chunk and synthesis[\s\S]*caller reconciles IDs and decisions[\s\S]*scaffold-report --record-findings/);
   assert.match(protocol, /isolated reviewer returns draft[\s\S]*caller applies \[Review brief and decision reuse\][\s\S]*Replace provisional IDs[\s\S]*caller publishes immutable[\s\S]*hash published children/);
   const identity = state.split("## Finding identity across reruns\n")[1].split("\n## ")[0];

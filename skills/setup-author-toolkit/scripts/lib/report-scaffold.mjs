@@ -15,6 +15,7 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
+import { reconcileReview } from "./review-reconciliation.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
@@ -40,7 +41,7 @@ function checkResult(result) {
   return result;
 }
 
-export function scaffoldReport({ body, envelope, createdAt }) {
+export function scaffoldReport({ body, envelope, createdAt, reviewDraft, reviewDispositions }) {
   if ("findings" in envelope && !Array.isArray(envelope.findings)) {
     throw reportError("envelope.findings must be an array");
   }
@@ -59,7 +60,8 @@ export function scaffoldReport({ body, envelope, createdAt }) {
     created_at: resolvedCreatedAt,
     findings: envelope.findings ?? [],
   };
-  const markdown = `${body.trimEnd()}\n\n\`\`\`json\n${JSON.stringify(resolved, null, 2)}\n\`\`\`\n`;
+  const content = reconcileReview(body, resolved, reviewDraft, reviewDispositions);
+  const markdown = `${content.trimEnd()}\n\n\`\`\`json\n${JSON.stringify(resolved, null, 2)}\n\`\`\`\n`;
   const validation = checkResult(
     EVIDENCE_REPORT_STAGES.has(resolved.stage)
       ? validateEvidenceReport(markdown)
@@ -178,7 +180,17 @@ async function assertRegularInput(file) {
     throw reportError(`input is missing or unreadable: ${file}: ${error.message}`);
   }
   if (!stats.isFile()) throw reportError(`input must be a regular file: ${file}`);
-  return file;
+  return stats;
+}
+
+async function readReviewInput(file, flag) {
+  if (!file) return undefined;
+  const bytes = await readFile(file);
+  try {
+    return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes));
+  } catch (error) {
+    throw reportError(`${flag} must be valid UTF-8 JSON: ${error.message}`);
+  }
 }
 
 async function resolveSkill(envelope, setupRoot) {
@@ -558,6 +570,8 @@ export async function writeScaffoldedReport({
   outputDir,
   bodyFile,
   envelopeFile,
+  reviewDraftFile,
+  reviewDispositionsFile,
   createdAt,
   preset,
   scopeId,
@@ -584,14 +598,20 @@ export async function writeScaffoldedReport({
   let normalizedOutputDir;
   if (destination) {
     ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, destination));
-    await Promise.all([assertAbsent(target), assertRegularInput(bodyFile), assertRegularInput(envelopeFile)]);
+    await assertAbsent(target);
   } else {
     ({ reportsRoot, normalizedDir: normalizedOutputDir } = resolveReportOutputDir(projectRoot, manifest, outputDir));
-    await Promise.all([assertRegularInput(bodyFile), assertRegularInput(envelopeFile)]);
   }
-  const [body, envelopeText] = await Promise.all([
+  const inputFiles = [bodyFile, envelopeFile, ...[reviewDraftFile, reviewDispositionsFile].filter(Boolean)];
+  const stats = await Promise.all(inputFiles.map(assertRegularInput));
+  if (stats.length > 2 && new Set(stats.map(({ dev, ino }) => `${dev}:${ino}`)).size !== stats.length) {
+    throw reportError("review draft, dispositions, body and final envelope must be separate files");
+  }
+  const [body, envelopeText, reviewDraft, reviewDispositions] = await Promise.all([
     readFile(bodyFile, "utf8"),
     readFile(envelopeFile, "utf8"),
+    readReviewInput(reviewDraftFile, "--review-draft"),
+    readReviewInput(reviewDispositionsFile, "--review-dispositions"),
   ]);
   if (!body.trim()) throw reportError("report body must not be empty");
   if (/(^|\n) {0,3}```/.test(body)) {
@@ -633,8 +653,9 @@ export async function writeScaffoldedReport({
       inputPaths,
     });
   }
+  const reportInputs = { body, reviewDraft, reviewDispositions };
   async function prepareReport(input) {
-    const prepared = scaffoldReport({ body, envelope: input, createdAt });
+    const prepared = scaffoldReport({ ...reportInputs, envelope: input, createdAt });
     await verifyFindingQuotes(projectRoot, prepared.envelope);
     return prepared;
   }
@@ -655,7 +676,7 @@ export async function writeScaffoldedReport({
     });
     if (autoId && suffix) {
       const reportId = `${result.envelope.report_id}${suffix}`;
-      result = scaffoldReport({ body, envelope: { ...result.envelope, report_id: reportId } });
+      result = scaffoldReport({ ...reportInputs, envelope: { ...result.envelope, report_id: reportId } });
     }
     if (!destination) {
       const filename = `${stamp}${autoFilename ? suffix : ""}_${result.envelope.stage}.md`;
@@ -735,7 +756,7 @@ export async function writeScaffoldedReport({
   }
 
   const cleanedInputs = cleanupInputs
-    ? await cleanupTemporaryInputs(projectRoot, [bodyFile, envelopeFile])
+    ? await cleanupTemporaryInputs(projectRoot, inputFiles)
     : [];
   return {
     path: resolvedDestination,

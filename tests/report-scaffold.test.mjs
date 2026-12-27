@@ -54,7 +54,19 @@ async function fixture(t) {
     writeFile(bodyPath, body, "utf8"),
     writeFile(envelopePath, JSON.stringify(source, null, 2), "utf8"),
   ]);
-  return { directory, project, manifest, source, body, bodyPath, envelopePath };
+  const reviewDraftFile = path.join(directory, "review-draft.json");
+  const reviewDispositionsFile = path.join(directory, "dispositions.json");
+  const reviewArgs = ["--review-draft", reviewDraftFile, "--review-dispositions", reviewDispositionsFile];
+  async function stageReview(findings) {
+    const dispositions = findings.map(({ id }) => ({ source_id: id, finding_id: id }));
+    await writeFile(reviewDraftFile, JSON.stringify({ findings }));
+    await writeFile(reviewDispositionsFile, JSON.stringify(dispositions));
+  }
+  await stageReview([]);
+  return {
+    directory, project, manifest, source, body, bodyPath, envelopePath,
+    stageReview, reviewArgs, reviewFiles: { reviewDraftFile, reviewDispositionsFile },
+  };
 }
 
 function run(args) {
@@ -71,6 +83,7 @@ function argumentsFor(fixtureValues, output = "reports/current-scope-review/scaf
     fixtureValues.bodyPath,
     "--envelope",
     fixtureValues.envelopePath,
+    ...fixtureValues.reviewArgs,
     "--created-at",
     "2026-11-15T00:00:00Z",
     "--json",
@@ -90,7 +103,7 @@ async function intakeArguments(values, skillName = "revise-draft", language = "e
   source.engine.notes = `execution=interactive; operation_coverage=full; coverage=full (${language})`;
   await writeFile(values.envelopePath, JSON.stringify(source), "utf8");
   return [
-    ...argumentsFor(values, "reports/intake/scaffold.md"),
+    ...argumentsFor({ ...values, reviewArgs: [] }, "reports/intake/scaffold.md"),
     "--preset",
     "intake",
     "--scope-id",
@@ -412,6 +425,7 @@ test("scaffold CLI preserves valid nonempty findings", async (t) => {
   const values = await fixture(t);
   const finding = extractReportEnvelope(await readReport()).findings[0];
   await writeFile(values.envelopePath, JSON.stringify({ ...values.source, findings: [finding] }), "utf8");
+  await values.stageReview([finding]);
   const result = run(argumentsFor(values).filter((argument) => argument !== "--json"));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /findings: 1/);
@@ -587,7 +601,9 @@ test("scaffold CLI rejects invalid supplied findings and preserves an existing d
   assert.equal(await readFile(destination, "utf8"), "immutable historical report\n");
 
   await rm(destination);
-  await writeFile(values.envelopePath, JSON.stringify({ ...values.source, findings: [{ id: "STANDARD-001" }] }), "utf8");
+  const invalid = { id: "STANDARD-001", audit: values.source.audit };
+  await writeFile(values.envelopePath, JSON.stringify({ ...values.source, findings: [invalid] }), "utf8");
+  await values.stageReview([{ ...extractReportEnvelope(await readReport()).findings[0], ...invalid }]);
   const supplied = run(argumentsFor(values));
   assert.equal(supplied.status, 1, supplied.stdout);
   assert.match(supplied.stderr, /\/findings\/0/);
@@ -931,6 +947,7 @@ test("scaffold CLI verifies findings[].location.quote against current-hash sha25
   ];
   await writeFile(values.envelopePath, JSON.stringify(validSource), "utf8");
 
+  await values.stageReview(validSource.findings);
   const okResult = run([
     ...argumentsFor(values, "reports/current-scope-review/quotes-ok.md"),
     "--dependency",
@@ -996,6 +1013,7 @@ test("scaffold CLI verifies findings[].location.quote against current-hash sha25
     const badSource = clone(validSource);
     badSource.findings = [item.finding];
     await writeFile(values.envelopePath, JSON.stringify(badSource), "utf8");
+    await values.stageReview([item.finding]);
     const result = run([
       ...argumentsFor(values, "reports/current-scope-review/quotes-bad.md"),
       "--dependency",
@@ -1014,6 +1032,7 @@ test("scaffold CLI --output-dir auto-names reports from resolved UTC timestamp a
   await writeFile(values.envelopePath, JSON.stringify(offsetSource), "utf8");
 
   const fromEnvelope = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output-dir",
@@ -1032,6 +1051,7 @@ test("scaffold CLI --output-dir auto-names reports from resolved UTC timestamp a
   assert.equal(validateEvidenceReport(written).valid, true);
 
   const duplicate = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output-dir",
@@ -1151,6 +1171,7 @@ test("scaffold CLI --cleanup-inputs removes only regular files inside .author-to
   ]);
 
   const noCleanup = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1169,6 +1190,7 @@ test("scaffold CLI --cleanup-inputs removes only regular files inside .author-to
   assert.ok(await readFile(tmpEnvelope, "utf8"));
 
   const withCleanup = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1197,6 +1219,7 @@ test("scaffold CLI --cleanup-inputs removes only regular files inside .author-to
     writeFile(siblingEnvelope, JSON.stringify(values.source, null, 2), "utf8"),
   ]);
   const mixedResult = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1234,6 +1257,7 @@ test("scaffold CLI --cleanup-inputs preserves inputs on failure and guards again
     writeFile(failEnvelope, JSON.stringify(values.source, null, 2), "utf8"),
   ]);
   const failed = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1254,6 +1278,7 @@ test("scaffold CLI --cleanup-inputs preserves inputs on failure and guards again
   const linkedBody = path.join(tmpDir, "linked-body.md");
   await symlink(values.bodyPath, linkedBody);
   const symlinkFile = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1276,6 +1301,7 @@ test("scaffold CLI --cleanup-inputs preserves inputs on failure and guards again
   const escapedDirLink = path.join(tmpDir, "escaped-dir");
   await symlink(outsideDir, escapedDirLink);
   const escapedDirResult = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1299,6 +1325,7 @@ test("scaffold CLI --cleanup-inputs preserves inputs on failure and guards again
   const outsideEnvelope = path.join(outsideDir, "outside-envelope.json");
   await writeFile(outsideEnvelope, JSON.stringify(values.source, null, 2), "utf8");
   const symlinkTmpRootResult = run([
+    ...values.reviewArgs,
     "--manifest",
     path.join(values.project, ".author-toolkit", "project.json"),
     "--output",
@@ -1331,7 +1358,9 @@ test("scaffold auto-generates report_id when omitted and preserves explicit repo
   assert.equal(intake.envelope.report_id, "INTAKE-20261212T103000Z");
   assert.equal(intake.envelope.created_at, "2026-12-12T10:30:00Z");
 
+  const reviewDraft = { findings: source.findings };
   const offsetReview = scaffoldReport({
+    reviewDraft, reviewDispositions: reviewDraft.findings.map(({ id }) => ({ source_id: id, finding_id: id })),
     body: "# Review\n\n## Language coverage\n\nfull\n\n## Review coverage\n\nfull",
     envelope: {
       ...source,
@@ -1637,6 +1666,7 @@ test("scaffold CLI guards diagnostics and characters presets when draft-baseline
   await writeFile(reviewInputs.envelopeFile, JSON.stringify(reviewEnvelope, null, 2), "utf8");
   await writeFile(reviewInputs.bodyFile, "# Review\n\n## Language coverage\n\nfull\n\n## Review coverage\n\nfull\n", "utf8");
   const otherStage = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output", "reports/current-scope-review/not-guarded.md",
     "--body", reviewInputs.bodyFile,
@@ -1710,6 +1740,7 @@ async function reuseFixture(t) {
   const first = "reports/current-scope-review/first.md";
   await writeFile(values.bodyPath, values.body);
   await writeFile(values.envelopePath, JSON.stringify({ ...source, findings: originals }));
+  await values.stageReview(originals);
   const initial = run([...argumentsFor(values, first), "--record-findings"]);
   assert.equal(initial.status, 0, initial.stderr);
   const prior = (await readFile(tracker, "utf8")).replace(`| open | \`${first}\``, `| dismissed | \`${first}\``)
@@ -1731,6 +1762,7 @@ test("scaffold reuses only named identities and preserves new evidence, location
   const envelope = { ...v.source, findings: [...v.repeats, fresh] };
   await writeFile(v.bodyPath, body);
   await writeFile(v.envelopePath, JSON.stringify(envelope));
+  await v.stageReview([...v.originals, fresh]);
   const rerun = run([...v.args, ...v.flags]);
   assert.equal(rerun.status, 0, rerun.stderr);
   const result = JSON.parse(rerun.stdout);
@@ -1764,7 +1796,8 @@ test("reuse resolves legacy structure report links with or without bounded histo
     const source = { ...v.source, stage: original.stage, audit: original.audit };
     source.findings = [{ ...finding, technique: undefined, issue: undefined }];
     await writeFile(v.envelopePath, JSON.stringify(source));
-    const result = run([...v.args, "--reuse-finding-id", finding.id]);
+    const args = argumentsFor({ ...v, reviewArgs: [] }, v.output);
+    const result = run([...args, "--record-findings", "--cleanup-inputs", "--reuse-finding-id", finding.id]);
     assert.equal(result.status, 0, result.stderr);
     const report = extractReportEnvelope(await readFile(path.join(v.project, v.output), "utf8"));
     assert.deepEqual(report.findings, [finding]);
@@ -1806,7 +1839,7 @@ test("reuse requires explicit IDs, unambiguous matching history and valid curren
   const retained = path.join(v.project, v.first);
   const original = await readFile(retained, "utf8");
   const extra = path.join(v.project, "reports/another.md");
-  await writeFile(extra, original.replace("Timeline  gap 0", "Another issue"));
+  await writeFile(extra, original.replace('"issue": "Timeline  gap 0"', '"issue": "Another issue"'));
   await reject(v.source, /conflicting finding identity/);
   await writeFile(extra, original.replaceAll("INTENT-003", "INTENT-001"));
   await reject(v.source, /duplicate finding ID/);
@@ -1836,6 +1869,7 @@ test("bounded history round-trips code spans and trailing backslashes across ing
   const args = [...argumentsFor(v, v.output), "--record-findings"];
   const badInput = JSON.stringify({ ...envelope, findings: [{ ...findings[0], audit: "unsafe " }] });
   await writeFile(v.envelopePath, badInput);
+  await v.stageReview([{ ...findings[0], audit: "unsafe " }]);
   const failure = run([...args, "--cleanup-inputs"]);
   assert.equal(failure.status, 1, failure.stdout);
   assert.match(failure.stderr, /finding history cannot round-trip/);
@@ -1845,6 +1879,7 @@ test("bounded history round-trips code spans and trailing backslashes across ing
   await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
 
   await writeFile(v.envelopePath, JSON.stringify(envelope));
+  await v.stageReview(findings);
   const first = run(args);
   assert.equal(first.status, 0, first.stderr);
   const expected = findings.map(({ id, audit, technique, issue }) => ({
@@ -1864,6 +1899,7 @@ test("bounded history round-trips code spans and trailing backslashes across ing
   envelope.findings = retired.map(({ id }) => ({ ...v.repeats[0], id }));
   await writeFile(v.envelopePath, JSON.stringify(envelope));
   const output = "reports/current-scope-review/reused.md";
+  await v.stageReview(retired);
   const rerun = run([...argumentsFor(v, output), "--record-findings", ...retired.flatMap(({ id }) => ["--reuse-finding-id", id])]);
   assert.equal(rerun.status, 0, rerun.stderr);
   const report = extractReportEnvelope(await readFile(path.join(v.project, output), "utf8"));
@@ -1887,6 +1923,7 @@ test("bounded reuse checks tracker identities and supports retired history", asy
   delete v.source.report_id;
   v.source.findings.push({ ...v.repeats[0], id: retired.id });
   await writeFile(v.envelopePath, JSON.stringify(v.source));
+  await v.stageReview([...v.originals, retired]);
   const row = tracker.split("\n").find((line) => line.includes("Retired issue"));
   const live = tracker.split("\n").find((line) => line.includes("Timeline gap 0"));
   const missingRetention = live.replace("Timeline gap 0", "Conflicting issue").replace(" `current` |", "");
@@ -1957,7 +1994,9 @@ test("scaffold CLI --record-findings ingests published reports under write lock 
     writeFile(tmpEnvelope, JSON.stringify(populatedEnvelope, null, 2), "utf8"),
   ]);
 
+  await values.stageReview([newFinding]);
   const recorded = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output-dir", "reports/current-scope-review",
     "--body", tmpBody,
@@ -2003,7 +2042,9 @@ test("scaffold CLI --record-findings ingests published reports under write lock 
     writeFile(plainBody, values.body, "utf8"),
     writeFile(plainEnvelope, JSON.stringify(cleanEnvelope, null, 2), "utf8"),
   ]);
+  await values.stageReview([]);
   const plainResult = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output", "reports/current-scope-review/plain-recorded.md",
     "--body", plainBody,
@@ -2019,6 +2060,7 @@ test("scaffold CLI --record-findings ingests published reports under write lock 
     manifestPath,
     setupRoot: path.join(root, "skills", "setup-author-toolkit"),
     manifest: values.manifest,
+    ...values.reviewFiles,
     destination: "reports/current-scope-review/not-recorded.md",
     bodyFile: plainBody,
     envelopeFile: plainEnvelope,
@@ -2061,7 +2103,9 @@ test("scaffold CLI --record-findings rolls back only the newly created report on
   const trackerBefore = await readFile(trackerPath, "utf8");
   const rollbackTarget = "reports/current-scope-review/should-rollback.md";
 
+  await values.stageReview(conflictingEnvelope.findings);
   const conflictResult = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output", rollbackTarget,
     "--body", tmpBody,
@@ -2084,6 +2128,7 @@ test("scaffold CLI --record-findings rolls back only the newly created report on
   );
 
   const existingDestResult = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output", "reports/current-scope-review/existing-sibling.md",
     "--body", tmpBody,
@@ -2107,7 +2152,9 @@ test("scaffold CLI --record-findings rolls back only the newly created report on
   const lockPath = path.join(lockDir, ".writes.lock");
   await writeFile(lockPath, "other-process\n", "utf8");
   const lockedTarget = "reports/current-scope-review/locked-out.md";
+  await values.stageReview([]);
   const lockedResult = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output", lockedTarget,
     "--body", tmpBody,
@@ -2133,6 +2180,7 @@ test("scaffold CLI --record-findings rolls back only the newly created report on
   await writeFile(trackerPath, brokenTracker, "utf8");
   const legacyTarget = "reports/current-scope-review/legacy-tracker-rollback.md";
   const legacyResult = run([
+    ...values.reviewArgs,
     "--manifest", manifestPath,
     "--output", legacyTarget,
     "--body", tmpBody,
@@ -2179,6 +2227,7 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
     writeFile(tmpEnvelope, JSON.stringify(conflictingEnvelope, null, 2), "utf8"),
   ]);
   const trackerBefore = await readFile(trackerPath, "utf8");
+  await values.stageReview(conflictingEnvelope.findings);
   const leftoverRelative = "reports/current-scope-review/leftover-on-rollback-fail.md";
   const reportDir = path.join(values.project, "reports", "current-scope-review");
   await mkdir(reportDir, { recursive: true });
@@ -2191,6 +2240,7 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
         manifestPath,
         setupRoot: path.join(root, "skills", "setup-author-toolkit"),
         manifest: values.manifest,
+        ...values.reviewFiles,
         destination: leftoverRelative,
         bodyFile: tmpBody,
         envelopeFile: tmpEnvelope,
@@ -2226,4 +2276,134 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
     readFile(path.join(values.project, values.manifest.paths.backups, ".writes.lock"), "utf8"),
     { code: "ENOENT" },
   );
+});
+
+test("review publication accounts for every original ID before writing, even on a repeated issue", async (t) => {
+  const v = await reuseFixture(t);
+  const tmp = path.dirname(v.envelopePath);
+  const raw = path.join(tmp, "original.json");
+  const rows = path.join(tmp, "rows.json");
+  const draft = {
+    ...v.source,
+    findings: ["Timing remains unclear.", "The second clue still arrives late.", "Unseen ending."].map((issue, index) =>
+      ({ ...v.originals[0], id: `INTENT-01${index}`, issue })),
+  };
+  const dispositions = [
+    { source_id: "INTENT-010", finding_id: "INTENT-001" },
+    { source_id: "INTENT-011", finding_id: "INTENT-001" },
+  ];
+  const final = { ...v.source, findings: [v.repeats[0]] };
+  await writeFile(raw, JSON.stringify(draft));
+  await writeFile(rows, JSON.stringify(dispositions));
+  await writeFile(v.envelopePath, JSON.stringify(final));
+  const base = argumentsFor({ ...v, reviewArgs: [] }, v.output);
+  const args = [...base, "--record-findings", "--reuse-finding-id", "INTENT-001", "--cleanup-inputs"];
+  const review = ["--review-draft", raw, "--review-dispositions", rows];
+  for (const [flags, message] of [
+    [[], /--review-draft/],
+    [["--review-draft", v.envelopePath, "--review-dispositions", rows], /separate files/],
+    [review, /missing review disposition: INTENT-012/],
+  ]) {
+    const result = run([...args, ...flags]);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+    await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+    await assert.rejects(readFile(path.join(v.project, v.manifest.paths.backups, ".writes.lock")), { code: "ENOENT" });
+    for (const [file, expected] of [[raw, draft], [rows, dispositions], [v.envelopePath, final]]) {
+      assert.equal(await readFile(file, "utf8"), JSON.stringify(expected));
+    }
+    assert.equal(await readFile(v.bodyPath, "utf8"), v.body);
+  }
+  dispositions.push({ source_id: "INTENT-012", exclude_reason: "The ending is outside the assigned unit." });
+  await writeFile(rows, JSON.stringify(dispositions));
+  const result = run([...args, ...review]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).cleaned_inputs.length, 4);
+  const report = await readFile(path.join(v.project, v.output), "utf8");
+  assert.match(report, /INTENT-010` → `INTENT-001`.*Timing remains unclear/);
+  assert.match(report, /INTENT-011` → `INTENT-001`.*second clue still arrives late/);
+  assert.match(report, /INTENT-012` excluded .*outside the assigned unit.*Unseen ending/);
+  const validation = validateEvidenceReport(report);
+  assert.equal(validation.valid, true);
+  assert.deepEqual(validation.envelope.findings, [{ ...v.originals[0], ...v.repeats[0] }]);
+  assert.match(await readFile(v.tracker, "utf8"), /INTENT-001 .*dismissed .*repeat.md`.*Intentional gap/);
+});
+
+test("final and request reviews require explicit empty inputs even without ingestion", async (t) => {
+  const values = await fixture(t);
+  for (const [stage, mode] of [["final-review", "final"], ["current-scope-review", "request"]]) {
+    const envelope = clone(values.source);
+    envelope.stage = stage;
+    delete envelope.report_id;
+    envelope.engine.notes = envelope.engine.notes.replace("review_mode=current-scope", `review_mode=${mode}`);
+    await writeFile(values.envelopePath, JSON.stringify(envelope));
+    const args = argumentsFor({ ...values, reviewArgs: [] }, `reports/${stage}/clean.md`);
+    const missing = run(args);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /--review-draft/);
+    const result = run([...args, ...values.reviewArgs]);
+    assert.equal(result.status, 0, result.stderr);
+    const report = await readFile(path.join(values.project, JSON.parse(result.stdout).path), "utf8");
+    assert.match(report, /## Review reconciliation\n\nNo reviewer observations\./);
+  }
+});
+
+test("review publication checks declared versions, coverage and identity before ingestion or cleanup", async (t) => {
+  const v = await fixture(t);
+  const tracker = path.join(v.project, v.manifest.paths.audit_tracker);
+  const example = path.join(root, "examples/fiction-revision-en");
+  await cp(path.join(example, "audit-tracker.md"), tracker);
+  await cp(path.join(example, "reports"), path.join(v.project, "reports"), { recursive: true });
+  const prior = await readFile(tracker, "utf8");
+  const tmp = path.join(v.project, ".author-toolkit/.tmp");
+  await mkdir(tmp);
+  const files = ["body.md", "final.json", "draft.json", "rows.json"].map((file) => path.join(tmp, file));
+  const [body, final, draft, rows] = files;
+  const [chapter, other] = v.manifest.current_scope.files;
+  const input = { path: chapter.path, version_type: "sha256", version: chapter.sha256 };
+  const notes = `${v.source.engine.notes} reviewer=standards-1; context_source=isolated`;
+  const envelope = { audit: v.source.audit, skill: { name: "author-review" }, engine: { ...v.source.engine, notes } };
+  const original = { ...envelope, inputs: [input], findings: [] };
+  await writeFile(path.join(v.project, "dependency.md"), "Additional synthesis input.\n");
+  const args = [
+    "--manifest", path.join(v.project, ".author-toolkit/project.json"),
+    "--output-dir", "reports/reviews", "--preset", "current-scope-review", "--scope-id", v.manifest.current_scope.scope_id,
+    "--input", chapter.path, "--dependency", "dependency.md", "--record-findings", "--cleanup-inputs", "--json",
+    "--body", body, "--envelope", final, "--review-draft", draft, "--review-dispositions", rows,
+  ];
+  for (const [patch, message, reportNotes = notes] of [
+    [{ inputs: [{ ...input, version: "a".repeat(64) }] }, /review draft input/],
+    [{ inputs: [{ ...input, version_type: "git" }] }, /review draft input/],
+    [{ inputs: [{ ...input, path: other.path }] }, /review draft input/],
+    [{ inputs: [input, input] }, /duplicate review draft input/],
+    [{ engine: { notes: "operation_coverage=skipped" } }, /operation_coverage/],
+    [{ engine: { notes: "unit=chapter-01;operation_coverage=partial" } }, /operation_coverage/],
+    [{ engine: { notes: "Language coverage: partial (en)" } }, /language coverage/],
+    [{ engine: { notes: `${notes};context_source=reader-state:prior:4` } }, /context_source/],
+    [{}, /reviewer/, `${notes}\nreviewer=standards-2`],
+    [{}, /operation_coverage/, `${notes} operation_coverage=partial`],
+    [{}, /ambiguous review report language coverage/, notes.replace("Language coverage: full", "partial language coverage")],
+  ]) {
+    const contents = [v.body, JSON.stringify({ ...envelope, engine: { ...envelope.engine, notes: reportNotes } }),
+      JSON.stringify({ ...original, ...patch }), "[]"];
+    await Promise.all(files.map((file, index) => writeFile(file, contents[index])));
+    const result = run(args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    assert.equal(await readFile(tracker, "utf8"), prior);
+    await assert.rejects(readFile(path.join(v.project, "reports/reviews")), { code: "ENOENT" });
+    assert.deepEqual(await Promise.all(files.map((file) => readFile(file, "utf8"))), contents);
+  }
+  await writeFile(draft, JSON.stringify(original));
+  await writeFile(final, JSON.stringify({ ...envelope, engine: { ...envelope.engine,
+    notes: notes.replace("operation_coverage=full", "operation_coverage=partial") } }));
+  const published = run(args);
+  assert.equal(published.status, 0, published.stderr);
+  const output = JSON.parse(published.stdout);
+  assert.equal(output.cleaned_inputs.length, 4);
+  const report = extractReportEnvelope(await readFile(path.join(v.project, output.path), "utf8"));
+  assert.deepEqual(report.inputs[0], input);
+  assert.equal(report.inputs[1].path, "dependency.md");
+  assert.match(await readFile(tracker, "utf8"), /operation_coverage=partial; findings=0/);
 });

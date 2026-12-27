@@ -1347,6 +1347,10 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   const scaffoldBody = path.join(temporaryRoot, "scaffold-body.md");
   const scaffoldEnvelope = path.join(temporaryRoot, "scaffold-envelope.json");
+  const reviewDraft = path.join(temporaryRoot, "review-draft.json");
+  const reviewDispositions = path.join(temporaryRoot, "review-dispositions.json");
+  await writeFile(reviewDraft, JSON.stringify({ findings: [] }));
+  await writeFile(reviewDispositions, "[]");
   await writeFile(scaffoldBody, "# Report\n\n## Language coverage\n\nfull\n", "utf8");
   await writeFile(scaffoldEnvelope, JSON.stringify({
     report_id: "SCAFFOLD-DEPLOYMENT-001",
@@ -1373,6 +1377,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
       scaffoldBody,
       "--envelope",
       scaffoldEnvelope,
+      "--review-draft", reviewDraft,
+      "--review-dispositions", reviewDispositions,
       "--preset",
       "current-scope-review",
       "--scope-id",
@@ -1388,6 +1394,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   const scaffoldedReport = await readFile(path.join(scaffoldProject, "reports/current-scope-review/scaffold.md"), "utf8");
   assert.match(scaffoldedReport, /"skill": \{\n\s+"name": "author-review",\n\s+"version": "3\.2\.0"\n\s+\}/);
   assert.match(scaffoldedReport, /"findings": \[\]/);
+  assert.match(scaffoldedReport, /## Review reconciliation\n\nNo reviewer observations\./);
   const scaffoldValidation = spawnSync(
     process.execPath,
     [

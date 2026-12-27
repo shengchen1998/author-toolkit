@@ -129,6 +129,8 @@ The CLI includes every tracker row whose status is `resolved` or `dismissed`, pr
 
 Reviewers, including the fresh reader, do not receive this brief. After independent observations return, before `scaffold-report` or ingestion, the caller checks each candidate against the tracker and linked reports: compare file, overlapping location or quotation (allow line shifts), underlying issue and prior decision reason. Location alone never establishes identity. Apply the identity rules above; retain new wording and evidence in the body.
 
+For each review, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings). Keep the original reviewer envelope intact for `--review-draft`. In `--review-dispositions` account for every observation, including partial recurrences. Compare the actual remaining problem with the prior decision. A matching ID suffix or passage cannot justify exclusion. Retain a still-supported repeat with current evidence, or give a distinct remaining issue a new ID linked to the earlier decision. An exclusion reason records editorial judgment only.
+
 Keep a `resolved` or `dismissed` status and its original reason on repeats. Preserve deferrals. Note reuse without asking again. Request reconsideration only for a material change that requires a creative choice; cite the prior decision and concrete change. A new report or paraphrase alone is insufficient. After ingestion, record an explicit reopening on that ID through `decide --status open` only if the author chose it.
 
 ## Living tracker

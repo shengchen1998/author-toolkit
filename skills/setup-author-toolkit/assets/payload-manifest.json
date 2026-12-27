@@ -288,11 +288,15 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "6a6b689ee5826ee943ba4a4041a01ae21648bb0c9cf2101f81587421452237bc"
+      "sha256": "16299a55bd37b498a3e36ffa6d70128fd59902d1679b75e36d4ae9dd8310888f"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
       "sha256": "4a1d2c2878fa5038e17c06e5023fa309bd41139536c0753c3dbb7304750e5234"
+    },
+    {
+      "path": "scripts/lib/review-reconciliation.mjs",
+      "sha256": "df20a9fa8e6cd0e36c7f68be10d8bc25fecff9092ffa44ba74d807b5e36efab5"
     },
     {
       "path": "scripts/lib/review.mjs",
@@ -424,7 +428,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "cfcee00d2722349e64978317a01c8d207ebcdc3f1a509c4cabdd384b912679e2"
+      "sha256": "24c831eb8761649a11d5fcaf51503b2bcea339d7ccc26b91c1d1dd89726c6709"
     },
     {
       "path": "scripts/set-pending.mjs",

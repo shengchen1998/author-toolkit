@@ -92,7 +92,7 @@ Inputs: manuscript and this checklist. For `language=zh*` or an actually Chinese
 
 ## Fresh reader
 
-Inputs: actual manuscript units in reading order, target reader description, these reader-experience questions, and only this reviewer's own reader-state after the first unit. Read without Story Bible, plan, prior reviews, other perspectives, or author explanation.
+Read actual manuscript units in order with the target reader description and these questions. Start in an isolated context. After the first unit add only your own verified reader-state for this job and version. If exposed to a prior version, a suspected issue or fix, Story Bible, plan, prior reviews, other perspectives or author explanations, report the gap and stop independent reading.
 
 ### Comprehension
 

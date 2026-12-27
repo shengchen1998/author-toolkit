@@ -11,7 +11,9 @@
 - Request-review units: request only; exact changed and affected line ranges with necessary local context
 - Review job path:
 - Next unfinished unit or synthesis:
-- Draft body and envelope paths for the caller:
+- Logical reviewer (`reviewer`, use the job ID):
+- Context source (`context_source`, isolated start or verified own reader-state with state ID and next sequence):
+- Distinct draft body and original envelope paths for the caller:
 - Reader-state path: fresh only
 - Draft reader-state update path: fresh only
 - Finding ID prefix:
@@ -31,11 +33,11 @@ Delete the two lines that do not apply. State the fresh target reader inline in 
 
 ## Review task
 
-1. Start or resume a session with no earlier review or self-assessment context. For fresh, restore only the named reader-state so the same logical reviewer continues in strict manuscript order.
-2. Start the `author-review` procedure with the named perspective, review mode, scope ID, and this handoff path.
-3. Read `skills/author-review/references/chunked-review.md`, only the assigned checklist section, the Chinese standards reference when permitted, and the other permitted inputs. Validate the review job, source hashes, next unit, and applicable parent synthesis before reviewing.
+1. Start a new isolated session. If you saw an earlier version, the caller's history or a prompt naming a suspected issue or fix, stop and report the exposure. A focused reread cannot supply independent coverage. For fresh continuation restore only the named reader-state verified for this job, version and next sequence. Begin the first unit without state.
+2. Follow only the assigned reviewer task in `author-review`. Leave caller preparation, project inspection, reconciliation and collection to the caller.
+3. Read `Perspective isolation` in `skills/author-review/references/chunked-review.md`, only the assigned checklist section, the Chinese standards reference when permitted, and the assigned inputs. Check the job, source hashes and next unit against the handoff. The caller verifies synthesis dependencies.
 4. Review actual manuscript text within the context budget. Use finding v2 with a provisional ID from the allocated block, the narrowest truthful location, a recommendation and judgment confidence. Link related cross-file findings without inventing one location. Keep the tracker, review brief and prior reports out of this session.
-5. Stage only draft body and envelope inputs for the assigned chunk or synthesis at the supplied paths. Include human-readable scope, `Language coverage` and `Review coverage`; supply the handoff's report stage, provisional findings (empty for a clean report) and every `partial` or `skipped` unit and check.
+5. Stage only draft body and envelope inputs for the assigned chunk or synthesis at the supplied paths. Include human-readable scope, `Language coverage`, `Review coverage`, the handoff's report stage and every `partial` or `skipped` unit and check. Put every observation in the original `findings` array with a unique provisional ID, including reservations and partially supported issues. Return `findings: []` explicitly if none. Record `reviewer=<job_id>` and `context_source=isolated` or `context_source=reader-state:<state_id>:<next_sequence>` for verified fresh continuation in `engine.notes`.
 6. Use `engine.name: "conversational"` and record separate-session execution, version or `unknown`, and degradation. Include `scope_id=<actual-scope-id>`, `review_mode=<named mode>`, actual `operation_coverage=full|partial|skipped`, the single actual `subchecks=intent|standards|fresh` value, and a language coverage summary with the actual status, for example `Language coverage: full (zh-CN)` or `coverage=full`, in `engine.notes`.
 7. For fresh, stage only your own reader-state update separately. Return draft paths, actual coverage and finding count to the caller and stop. The caller reconciles provisional IDs before publication and ingestion, then updates the review job, reader-state links and next action. Keep manuscript, reports, findings and reader-state content out of the handoff.
 
