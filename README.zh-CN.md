@@ -144,6 +144,12 @@ JSON 默认同样使用按 operation 聚合的批准摘要和有界失败诊断;
 这些仍由当前策略按门禁评估. 复核决定摘要或覆盖索引不存在, 以及所选范围没有复核任务时,
 结果标为非阻塞 `not_applicable`, 不输出阻塞错误. 已存在但无效的产物, 引用所指向的缺失产物,
 以及没有任何不可变证据报告的范围仍然失败. 检查不会为通过校验而生成缺失产物.
+
+`revise-draft` 的[按需阅读路线](docs/architecture.md#evidence-and-navigation-helpers)覆盖人物与连续性审计、修订计划、章节候选、会话恢复及写后复核。
+写入核验通过且范围已确认后，先用执行回执和差异列表定位变更，再用
+`coverage-index.mjs --manifest FILE --inspect OPERATION --audit NAME --json` 核对已登记的覆盖单元。
+即使列表为空，也要复核受影响的正文和依赖。
+
 `node <setup-skill-root>/scripts/check.mjs` 是参数和退出状态相同的稳定本地检查入口,
 直接复用 preflight, 不重复实现 doctor, 项目校验或严格执行门禁.
 setup 在初始化和入口文件修复后通过 `setup-report.mjs` 捕获一次 `check.mjs --project-root <root> --diagnose`,

@@ -4,6 +4,8 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { READING_ROUTES } from "../scripts/lib/markdown-sections.mjs";
+
 const root = path.resolve(import.meta.dirname, "..");
 const expectedSkills = [
   "ask-author",
@@ -1647,11 +1649,12 @@ test("revise-draft literal reading routes and exact-heading pointers execute thr
   const draftSkillRoutes = routeCommands(draft);
   const draftGateRoutes = routeCommands(draftGates);
   assert.equal(setupCommands.length, 1);
-  assert.equal(draftSkillRoutes.length, 7);
-  assert.equal(draftGateRoutes.length, 7);
-  assert.deepEqual([...draftSkillRoutes].sort(), [...draftGateRoutes].sort());
+  const expectedRoutes = Object.keys(READING_ROUTES).map((name) =>
+    `node <setup-skill-root>/scripts/markdown-sections.mjs --route ${name}`).sort();
+  assert.deepEqual(draftSkillRoutes.sort(), expectedRoutes);
+  assert.deepEqual(draftGateRoutes.sort(), expectedRoutes);
 
-  for (const command of [...setupCommands, ...draftSkillRoutes, ...draftGateRoutes]) {
+  for (const command of [...setupCommands, ...draftSkillRoutes]) {
     const tokens = [...command.matchAll(/"([^"]*)"|(\S+)/g)]
       .map((match) => match[1] ?? match[2]);
     assert.equal(tokens.shift(), "node");
@@ -3401,7 +3404,7 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "skills/fiction-workshop/SKILL.md": 19200,
     "skills/narrative-nonfiction/SKILL.md": 17200,
     "skills/prose-mechanics/SKILL.md": 19300,
-    "skills/revise-draft/SKILL.md": 16100,
+    "skills/revise-draft/SKILL.md": 17300,
     "skills/revise-fiction/SKILL.md": 12000,
     "skills/revise-increment/SKILL.md": 13800,
     "skills/revise-request/SKILL.md": 16700,
@@ -3410,7 +3413,7 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "skills/write-fiction/SKILL.md": 10500,
     "skills/setup-author-toolkit/assets/AGENTS.md": 3100,
     "skills/author-project/references/operations.md": 35300,
-    "skills/revise-draft/references/stage-gates.md": 56700,
+    "skills/revise-draft/references/stage-gates.md": 63600,
   };
   for (const skill of expectedSkills.filter((name) => name !== "avoid-ai-writing")) {
     assert.ok(
@@ -3439,7 +3442,13 @@ test("revise-draft reading routes and core skill/instruction files stay within d
     "revise-draft:baseline-pub-new": 43600,
     "revise-draft:diagnostics-cont": 28700,
     "revise-draft:diagnostics-new": 68200,
+    "revise-draft:characters-cont": 7900,
+    "revise-draft:revision-plan-cont": 10200,
+    "revise-draft:chapter-revision-cont": 19700,
+    "revise-draft:chapter-revision-new": 48800,
+    "revise-draft:post-write-cont": 11100,
   };
+  assert.deepEqual(Object.keys(routeBudgets), Object.keys(READING_ROUTES));
   for (const [route, budget] of Object.entries(routeBudgets)) {
     const result = spawnSync(process.execPath, [markdownSections, "--route", route], {
       cwd: root,

@@ -282,6 +282,14 @@ selected review jobs are non-blocking `not_applicable` checks, not blocking
 errors. Present invalid artifacts, missing linked artifacts, and a selected
 scope with no immutable evidence report still fail. The check does not generate
 missing artifacts.
+
+For `revise-draft`, [bounded reading routes](docs/architecture.md#evidence-and-navigation-helpers)
+cover characters, planning, chapter proposals, resume and post-write checks.
+After a verified write and scope confirmation, use the receipt and mismatch
+list to locate changed inputs. Inspect indexed coverage with
+`coverage-index.mjs --manifest FILE --inspect OPERATION --audit NAME --json`.
+Recheck affected text and dependencies even when the list is empty.
+
 Preflight also checks the cache read-only. Legacy or incomplete caches, caches
 generated before the manifest's `created_at` or `updated_at`, caches whose
 scope/pending fields differ from the current manifest, and caches invalidated by

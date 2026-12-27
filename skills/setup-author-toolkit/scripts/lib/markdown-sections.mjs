@@ -1,6 +1,15 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+function selection(path, sections, preamble = false) {
+  return Object.freeze({ path, sections: Object.freeze(sections), preamble });
+}
+
+const draftGates = "revise-draft/references/stage-gates.md";
+const sharedState = "revise-fiction/references/state-and-findings.md";
+const editingSections = ["Editing Workflow", "Role-Specific Guidance"];
+const contextFit = selection("setup-author-toolkit/assets/references/context-fit.md", [], true);
+
 export const READING_ROUTES = Object.freeze({
   "revise-draft:first-scope-before": Object.freeze([
     Object.freeze({
@@ -235,6 +244,45 @@ export const READING_ROUTES = Object.freeze({
       preamble: true,
       sections: Object.freeze(["Diagnostic boundary"]),
     }),
+  ]),
+  "revise-draft:characters-cont": Object.freeze([
+    selection(draftGates, ["4. Characters"]),
+    selection("fiction-workshop/references/character-work.md", [
+      "Voice Consistency", "Motivation Testing", "Relationship Dynamics", "Scene-by-Scene Arc Progress",
+    ], true),
+    selection("fiction-workshop/references/continuity-tracking.md", [
+      "Categories of Continuity", "Tracking Methods", "Audit Process", "Feedback Format",
+    ], true),
+  ]),
+  "revise-draft:revision-plan-cont": Object.freeze([
+    selection(draftGates, ["5. Revision plan"]),
+    selection(sharedState, ["Revision plan transition"]),
+    selection("revise-fiction/assets/revision-plan-template.md", [
+      "Finding actions", "Chapter batches", "Story Bible batches", "Deferred and dismissed findings",
+      "Open questions", "Plan changes",
+    ], true),
+  ]),
+  "revise-draft:chapter-revision-cont": Object.freeze([
+    selection(draftGates, ["6. Chapter revision"]),
+    selection(sharedState, ["Revision write gate"]),
+    selection("fiction-workshop/SKILL.md", editingSections),
+    contextFit,
+  ]),
+  "revise-draft:chapter-revision-new": Object.freeze([
+    selection(draftGates, ["Operation routing", "6. Chapter revision"], true),
+    selection("author-project/references/operations.md", [
+      "Paths and manifest identity", "Shared scope and evidence", "Set pending",
+    ], true),
+    selection(sharedState, [
+      "Task-based reading", "Author decision loop", "Revision plan transition", "Revision write gate",
+      "Scope and input currency", "Stale propagation", "Pending actions and session writes",
+    ], true),
+    selection("fiction-workshop/SKILL.md", ["Editorial Personas", ...editingSections], true),
+    contextFit,
+  ]),
+  "revise-draft:post-write-cont": Object.freeze([
+    selection(draftGates, ["Post-write checks", "Revision loop"]),
+    selection("author-project/references/read-operations.md", ["Revision evidence"]),
   ]),
 });
 

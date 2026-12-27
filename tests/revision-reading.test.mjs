@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -36,6 +36,49 @@ test("both diagnostics routes reuse only complete terminology and retain full ch
   }
 });
 
+test("revision continuations reuse earlier selections and load the write procedures only on demand", async () => {
+  const route = (name) => readMarkdownRoute({ route: `revise-draft:${name}`, setupRoot });
+  const [characters, plan, chapter, resume] = await Promise.all([
+    "characters-cont", "revision-plan-cont", "chapter-revision-cont", "chapter-revision-new",
+  ].map(route));
+  const prerequisites = await readMarkdownSections({ filePath: gates, sections: ["Continuation prerequisites"] });
+  assert.match(prerequisites, /after restart or context loss, run startup first.*missing selections only/);
+  assert.match(prerequisites, /Author decision loop.*Stale propagation.*Pending actions and session writes/);
+  assert.match(prerequisites, /Editorial Personas.*Finding Format.*Diagnostic boundary/);
+  assert.match(characters, /## 4\. Characters[\s\S]*## Motivation Testing[\s\S]*### Scene-by-Scene Arc Progress[\s\S]*## Categories of Continuity/);
+  assert.match(characters, /register coverage, refresh the review brief and verify with `check\.mjs --full` in order/);
+  assert.doesNotMatch(characters, /^## (?:Arc Tracking|Repair Strategies|Report envelope|Editorial Personas|Diagnostic boundary)$/m);
+  assert.match(plan, /## 5\. Revision plan[\s\S]*## Revision plan transition[\s\S]*revision-plan\.mjs verify/);
+  assert.match(plan, /every relevant current in-scope `open` finding/);
+  assert.match(plan, /## Story Bible batches[\s\S]*## Plan changes/);
+  assert.doesNotMatch(`${characters}\n${plan}`, /^## (?:6\. Chapter revision|Revision write gate|Author approvals)$/m);
+  assert.doesNotMatch(`${characters}\n${plan}\n${chapter}`, /^## (?:Author decision loop|Set pending|Task-based reading)$/m);
+  assert.match(resume, /## Author decision loop[\s\S]*### Concrete edit proposals[\s\S]*## Revision plan transition/);
+  assert.match(resume, /## Pending actions and session writes/);
+  assert.match(resume, /## Editorial Personas/);
+  const context = (await readFile(path.join(setupRoot, "assets/references/context-fit.md"), "utf8")).trimEnd();
+  for (const text of [chapter, resume]) {
+    assert.ok(text.includes(context));
+    assert.equal(text.match(/^<!-- source: .*\/context-fit\.md -->$/gm)?.length, 1);
+    assert.match(text, /## 6\. Chapter revision[\s\S]*## Revision write gate[\s\S]*### Editing Workflow[\s\S]*### Role-Specific Guidance/);
+    assert.match(text, /combined context-fit replacement read.*no outstanding pause or requested final check/);
+    assert.match(text, /Accepted edits:.*#author-approvals.*#tracker-and-approvals.*#backup-and-creation-commit.*#complete-write.*#revision-scope-after-edits/);
+    assert.match(text, /Interrupted or uncertain execution:.*#execution-recovery-and-reconciliation.*before any new approval or write/);
+    assert.doesNotMatch(text, /^## (?:Session Continuity|Author approvals|Tracker and approvals|Backup and creation commit|Complete write|Execution recovery and reconciliation)$/m);
+  }
+});
+
+test("post-write continuation locates stale inputs and verifies dependent evidence before advancing", async () => {
+  const text = await readMarkdownRoute({ route: "revise-draft:post-write-cont", setupRoot });
+  assert.match(text, /linked execution receipt.*input\/output hashes.*confirmed scope.*stop dependent work.*#execution-recovery-and-reconciliation/);
+  assert.match(text, /confirmed scope ID change.*#1-intake.*--inspect OPERATION --audit NAME --json.*register the target index.*`prose`.*Stop on corrupt.*`--entry`.*`units: \[\]`.*`null`.*same-ID edits.*\n3\. .*check\.mjs --full --json.*before advancing/);
+  assert.match(text, /check\.mjs --full --json.*same verified state.*Stop on failure.*evidence\.input_mismatches\.operations.*truncated.*dependencies.*zero mismatches/);
+  assert.match(text, /changed text and affected context.*whole-file SHA-256.*fresh acceptance for changed versions/);
+  assert.match(text, /## Revision loop[\s\S]*--inspect OPERATION --audit NAME --json.*`usable`.*`invalid`.*`missing`.*`synthesis_errors`.*Run only missing or invalidated checks/);
+  assert.match(text, /### Revision evidence[\s\S]*omitting `--audit` leaves `missing` empty/);
+  assert.doesNotMatch(text, /^## (?:1\. Intake|2\. Draft baseline|3\. Diagnostics|4\. Characters|Revision write gate|Complete write)$/m);
+});
+
 test("revision evidence distinguishes input differences from requested audit gaps", async (t) => {
   const loop = await readMarkdownSections({ filePath: gates, sections: ["Revision loop"] });
   const evidence = await readMarkdownSections({
@@ -63,6 +106,96 @@ test("revision evidence distinguishes input differences from requested audit gap
   assert.deepEqual(inspect().missing, []);
   assert.deepEqual(inspect("--audit", "diagnostics").missing,
     manifest.current_scope.files.map(({ path }) => ({ audit: "diagnostics", path })));
+});
+
+test("installed post-write checks recompose a prior index after confirmed reordering and preserve source evidence", async (t) => {
+  const output = path.join(root, ".test-output");
+  await mkdir(output, { recursive: true });
+  const project = await mkdtemp(path.join(output, "revision-reorder-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const run = (name, args, status = 0) => {
+    const result = spawnSync(process.execPath, [path.join(setupRoot, `scripts/${name}.mjs`), ...args],
+      { cwd: project, encoding: "utf8" });
+    assert.equal(result.status, status, `${name}: ${result.stderr || result.stdout}`);
+    return result.stdout;
+  };
+  const projectArgs = ["--project-root", project];
+  const manifest = ["--manifest", ".author-toolkit/project.json"];
+  const coverage = (...args) => JSON.parse(run("coverage-index", [...manifest, ...args, "--json"]));
+  const check = (status) => JSON.parse(run("check", [...projectArgs, "--full", "--json"], status));
+  const failures = () => check(1).evidence.checks.filter((item) => !item.valid).map((item) => item.path);
+  const files = ["manuscript/1.md", "manuscript/2.md"];
+  const save = (file, text) => writeFile(path.join(project, file), text);
+  const read = (file) => readFile(path.join(project, file), "utf8");
+  const confirm = (id, paths) => {
+    const args = [...manifest, "--scope-id", id];
+    run("record-scope", [...args, "--description", id, "--status", "proposed", ...paths.flatMap((file) => ["--file", file])]);
+    return JSON.parse(run("record-scope", [...args, "--confirm"])).current_scope;
+  };
+  const publish = async (id, stage, skill, audit, body = `# ${stage}`) => {
+    await save(".author-toolkit/body.md", `${body}\n\n## Language coverage\n\nfull (en)\n`);
+    await save(".author-toolkit/envelope.json", JSON.stringify({ audit, skill: { name: skill }, engine: {
+      name: "conversational", version: "unknown", degraded: false,
+      notes: `operation_coverage=full; coverage=full (en); subchecks=${audit}`,
+    } }));
+    return JSON.parse(run("scaffold-report", [...manifest, "--preset", stage, "--scope-id", id,
+      "--body", ".author-toolkit/body.md", "--envelope", ".author-toolkit/envelope.json",
+      "--output-dir", `reports/${stage}`, "--record-findings", "--json"])).path;
+  };
+  run("scaffold-project", [...projectArgs, "--language", "en", "--manuscript-root", "manuscript"]);
+  run("install-entry-files", projectArgs);
+  for (const file of files) await save(file, "Text.\n");
+  confirm("before", files);
+  const source = await publish("before", "prose", "prose-mechanics", "active-passive");
+  const unit = "reports/coverage/voice.json";
+  coverage("--scaffold-unit", "--source-report", source, "--unit-id", "voice", "--unit-out", unit,
+    "--subcheck", "active-passive", "--register");
+  const original = await Promise.all([read(unit), read(source)]);
+  assert.ok(check().valid);
+
+  const current = confirm("after", files.toReversed());
+  assert.equal(current.status, "confirmed");
+  const template = await readFile(path.join(root, "skills/revise-draft/assets/intake-report-template.md"), "utf8");
+  const rows = current.files.map((file, i) => `| ${i + 1} | ${file.path} | 6 | ${file.sha256} |`);
+  const body = template.split("## Language coverage")[0].trimEnd().replace("- Scope ID:", "- Scope ID: after")
+    .replace(/- Chapter identifiers:.*/, "- Chapter identifiers: 2, 1")
+    .replace(/- Exclusions:.*/, "- Exclusions: None").replace("BCP 47 tag", "en");
+  await publish("after", "intake", "revise-draft", "intake", [body, ...rows].join("\n"));
+  assert.deepEqual(failures(), ["reports/coverage-index.json#scope"]);
+  const inspect = () => coverage("--inspect", "prose", "--audit", "active-passive");
+  const old = inspect();
+  assert.equal(old.scope_id, "after");
+  assert.deepEqual(old.usable.map((item) => item.path), [unit]);
+  assert.deepEqual(old.missing, []);
+  assert.match(old.synthesis_errors.join(" "), /scope_id/);
+
+  const report = await publish("after", "diagnostics", "fiction-workshop", "transition");
+  coverage("--scaffold-unit", "--source-report", report, "--unit-id", "new", "--unit-out", "reports/coverage/new.json",
+    "--subcheck", "transition", "--register");
+  assert.deepEqual(failures(), ["reports/coverage-index.json#prose"]);
+  const recompose = async ({ usable }) => {
+    const entry = ".author-toolkit/prose-entry.json";
+    await save(entry, JSON.stringify({ operation: "prose", units: usable.map(({ unit_id, path }) => ({ unit_id, path })),
+      synthesis_report: null, synthesis_coverage: null }));
+    assert.equal(coverage("--entry", entry).scope_id, "after");
+  };
+  await recompose(old);
+  run("review-brief", projectArgs);
+  assert.ok(check().valid);
+  assert.equal(inspect().synthesis_report, null);
+
+  await save(files[0], "Revised text.\n");
+  confirm("after", files.toReversed());
+  assert.ok(check().evidence.input_mismatches.operations.includes("prose"));
+  const stale = inspect();
+  assert.equal(stale.usable.length, 0);
+  assert.match(stale.invalid[0].reason, /stale or unverifiable input/);
+  await recompose(stale);
+  assert.equal(inspect().missing.length, files.length);
+  assert.ok(check().valid);
+  assert.deepEqual(await Promise.all([read(unit), read(source)]), original);
+  await rm(path.join(project, report));
+  assert.ok(failures().includes(report));
 });
 
 test("prose accumulation checks the remaining gaps after excluding old units", async () => {

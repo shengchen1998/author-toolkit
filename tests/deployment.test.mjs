@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "n
 import path from "node:path";
 import test from "node:test";
 
+import { READING_ROUTES } from "../scripts/lib/markdown-sections.mjs";
 import { createEvidenceFixture } from "./evidence-fixture.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -299,15 +300,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(markdownSectionsHelp.status, 0, markdownSectionsHelp.stderr);
   assert.match(markdownSectionsHelp.stdout, /--route NAME/);
-  for (const route of [
-    "revise-draft:first-scope-before",
-    "revise-draft:first-scope-after-cont",
-    "revise-draft:first-scope-after-new",
-    "revise-draft:baseline-pub-cont",
-    "revise-draft:baseline-pub-new",
-    "revise-draft:diagnostics-cont",
-    "revise-draft:diagnostics-new",
-  ]) {
+  for (const route of Object.keys(READING_ROUTES)) {
     assert.ok(markdownSectionsHelp.stdout.includes(route), `missing route in installed help: ${route}`);
   }
 
@@ -1590,6 +1583,25 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     assert.match(stdout, /set-pending --operation characters --status in_progress --session-note-stdin --digest.*Operation: characters/);
     assert.match(stdout, /execute \[4\. Characters\].*same turn/);
     assert.doesNotMatch(stdout, /first `?open`? finding/i);
+  }
+
+  for (const name of ["characters-cont", "revision-plan-cont", "chapter-revision-cont", "chapter-revision-new", "post-write-cont"]) {
+    const route = `revise-draft:${name}`;
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [...nodeArgs, path.join(installedSetup, "scripts", "markdown-sections.mjs"), "--route", route],
+      { cwd: temporaryRoot, encoding: "utf8" },
+    );
+    assert.equal(status, 0, `${route}: ${stderr}`);
+    assert.deepEqual([...stdout.matchAll(/^<!-- source: (.+) -->$/gm)].map((match) => match[1]),
+      READING_ROUTES[route].map((entry) => path.resolve(temporaryRoot, entry.path)), route);
+    assert.ok(!stdout.includes(path.join(root, "skills")), route);
+    if (name.startsWith("chapter-revision-")) {
+      assert.ok(stdout.includes(`[Revision write gate](${path.resolve(temporaryRoot, "revise-fiction/references/state-and-findings.md")}#revision-write-gate)`));
+      assert.match(stdout, /^## 6\. Chapter revision$/m);
+      assert.match(stdout, /^### Editing Workflow$/m);
+      assert.equal(stdout.match(/^# Context-fit check$/gm)?.length, 1);
+    }
   }
 
   const baselinePubContRoute = spawnSync(
