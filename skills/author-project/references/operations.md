@@ -108,20 +108,20 @@ Output is in deterministic inventory order, not confirmed reading order. When th
 Use [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope) and the CLI for every shared report v2.
 
 ```bash
-node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body <body-file> --envelope <envelope-file> [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-dispositions FILE] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
-Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. The CLI enforces installed `skill.version`. Omit timestamps for current UTC. Use returned `path` and `report_id` for same-second suffixes.
+Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path` and `report_id` including suffixes.
 
-Presets require the current scope ID. In `und` projects `--preset prose` accepts `en` or `zh` tags in `envelope.language`. Repeat `--input` for an ordered subset or omit for all scope files. Repeat `--dependency <path>` to hash regular non-scope project files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs (use `--dependency draft-baseline.md`) or an explicit `--no-baseline-dependency`, never both. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current-hash `sha256` inputs.
+Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` projects `--preset prose` accepts `en` or `zh` tags in `envelope.language`. Repeat `--dependency` to hash non-scope files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs or explicit `--no-baseline-dependency`. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current hashes.
 
-For `revise-draft` `--preset intake`, omit `--input`. The CLI checks scope membership/hashes and the Manuscript inventory table (order, code points, hashes).
+For `revise-draft` intake omit `--input`. The CLI checks current scope and inventory order, code points and hashes.
 
-Pass `--record-findings` to publish and ingest the report into the tracker under one lock (`record_findings` in JSON). Ingestion failure rolls back only the new report and reports any leftover path. For [reconciled repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns), add `--reuse-finding-id <ID>` per ID to `--record-findings` and omit both `technique` and `issue` for the CLI to fill from history.
+For `current-scope-review` and `final-review` require both review files per [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings). Pass the unedited reviewer envelope as `--review-draft` separately from `--envelope`. In `--review-dispositions` map each `source_id` to `finding_id` or `exclude_reason`. For no observations pass `{"findings":[]}` and `[]`.
 
-`--cleanup-inputs` removes regular non-symlink body/envelope files strictly within `<project-root>/.author-toolkit/.tmp/` on success (after ingestion when `--record-findings` is set). See `cleaned_inputs` in JSON. It removes nothing when validation or publication fails.
+Pass `--record-findings` to publish and ingest the report into the tracker under one lock. Ingestion failure rolls back the report or names its leftover path. For [reconciled repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID and omit `technique` and `issue` in the final envelope only.
 
-`findings: []` is a structural default, not proof of a clean review. Non-intake presets copy recorded hashes without proving currency and do not update review jobs, coverage indexes, or syntheses.
+`--cleanup-inputs` removes regular non-symlink body, envelope and review inputs strictly within `<project-root>/.author-toolkit/.tmp/` on success (after ingestion when `--record-findings` is set). See `cleaned_inputs` in JSON. It removes nothing when validation or publication fails.
 
 ## Coverage index
 

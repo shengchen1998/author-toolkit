@@ -45,7 +45,7 @@ For `language=zh*` or an actually Chinese manuscript, the standards reviewer mus
 
 Run the [caller loop](references/chunked-review.md#caller-loop) on entry, resume and after each unit. A null `next_chunk_id` can still leave volume, book and collection work. Dispatch independent perspectives with fresh contexts. `intent` and `standards` chunk work may run in parallel; the `fresh` chain remains strictly sequential with one logical reviewer. Keep perspectives isolated. Automatically advance through authorized units, synthesis and collection in the same turn, recording progress internally. Honor explicit pauses and limits.
 
-For every chunk and synthesis, reviewers return draft body and envelope inputs plus the fresh reader's own state update when applicable. Before publishing any immutable report or ingesting findings, the caller reconciles IDs and decisions under [Review brief and decision reuse](../revise-fiction/references/state-and-findings.md#review-brief-and-decision-reuse), then runs `author-project scaffold-report --record-findings` even for clean reports. Include human-readable scope, `Language coverage`, `Review coverage`, and exactly one report v2 JSON envelope. Mark inapplicable whole-book items `skipped` with reasons in current-scope mode; in request mode, mark checks requiring unread passages `skipped` with `outside request review` and disclose all gaps.
+For every chunk and synthesis, reviewers return a draft body and envelope with every original observation in `findings` (explicit `[]` when clean), plus their own fresh reader-state update when applicable. The caller reconciles IDs and decisions per [Reports and findings](references/chunked-review.md#reports-and-findings), then runs `author-project scaffold-report --record-findings --review-draft FILE --review-dispositions FILE` even for clean reports. Supply the original draft separately from the final envelope. Include scope, `Language coverage`, `Review coverage` and the applicable skipped-item reasons.
 
 For Chinese standards, `Language coverage` must itemize the Chinese subchecks in the loaded reference as actually performed, with `full`, `partial`, or `skipped` status and reasons for gaps. Claim `full` only when every applicable Chinese subcheck covers the requested actual manuscript scope; a sampled, translated, unread, or unexecuted check cannot be folded into `full`. Keep `Review coverage` tied to actual manuscript units and syntheses.
 
@@ -55,13 +55,14 @@ Use `engine.name: "conversational"` and record the actual execution path, versio
 - `review_mode=final|current-scope|request`;
 - actual `operation_coverage=full|partial|skipped`;
 - `subchecks=intent`, `subchecks=standards`, or `subchecks=fresh` for one perspective;
+- `reviewer` and `context_source` per [Perspective isolation](references/chunked-review.md#perspective-isolation) for each chunk and synthesis. Exclude focused rereads from independent coverage.
 - a language coverage summary with the actual status, for example `Language coverage: full (zh-CN)` or `coverage=full`.
 
-For a consolidated report containing all perspectives, use `subchecks=intent,standards,fresh` and the same scope ID. Preserve every finding ID and disagreement. `collect` validates the review job and coverage, including all units and syntheses and the fresh reader-state chain, before reporting consolidated or remaining coverage.
+For consolidation use `subchecks=intent,standards,fresh`, the same scope ID and references to each contributing job's reviewer and context evidence. `collect` validates the review job and coverage, reviewer context and fresh reader-state chain before consolidation.
 
 ## Run without subagents
 
-Create resumable handoffs from [`assets/review-handoff-template.md`](assets/review-handoff-template.md) beneath the registered `<paths.handoffs>/<review-mode-directory>/<review-id>/`. Include permitted inputs, review-job path, next unfinished unit, draft paths, provisional range and resume command. Use paths only for job and state. Only the fresh handoff names its own reader-state path.
+Create resumable handoffs from [`assets/review-handoff-template.md`](assets/review-handoff-template.md) beneath `<paths.handoffs>/<review-mode-directory>/<review-id>/`. Fill only the assigned perspective. Use paths only for job and state. Only the fresh handoff names its reader-state path.
 
 If an independent session is required, give its launch instructions and report the missing unit as a blocker. Resume the caller with the returned drafts; reconcile, publish and ingest each unit before advancing its job and handoff. Continue fresh sessions only through that reviewer's own reader-state. Automatically collect the requested results once available.
 

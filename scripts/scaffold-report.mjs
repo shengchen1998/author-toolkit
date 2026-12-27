@@ -25,6 +25,7 @@ function usage() {
   node scripts/scaffold-report.mjs --manifest FILE
     (--output PATH | --output-dir PATH)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
+    [--review-draft FILE --review-dispositions FILE]
     [--preset STAGE --scope-id ID [--input PATH ...]]
     [--dependency PATH ...] [--no-baseline-dependency]
     [--record-findings [--reuse-finding-id ID ...]] [--cleanup-inputs] [--json]
@@ -74,7 +75,15 @@ With --record-findings, repeat --reuse-finding-id ID for reconciled repeats.
 Omit both technique and issue on each named finding. The CLI fills only those
 fields from matching history. Supply the same stage and finding audit, current
 location and all other required fields. Keep new evidence in the report body.
---cleanup-inputs removes --body and --envelope only after successful report
+For current-scope-review and final-review only, always pass two separate files:
+--review-draft is the reviewer's original JSON envelope with explicit finding v2
+findings. --review-dispositions is a JSON array with one row per original ID:
+{"source_id":"READER-012","finding_id":"READER-003"} or
+{"source_id":"READER-013","exclude_reason":"Outside the assigned passage"}.
+Every final finding needs a source of the same audit. Merges are allowed.
+For no observations pass {"findings":[]} and []. The CLI adds the Review
+reconciliation section to the body. Keep the final --envelope separate.
+--cleanup-inputs removes --body, --envelope and both review inputs only after successful report
 publication (and finding ingestion when --record-findings is given), and only
 when each is a regular non-symlink file inside <project-root>/.author-toolkit/.tmp/.
 It does not infer findings, coverage, parent-child links, or unhashed non-scope
@@ -97,6 +106,8 @@ function options(args) {
     "--output-dir": "outputDir",
     "--body": "body",
     "--envelope": "envelope",
+    "--review-draft": "reviewDraftFile",
+    "--review-dispositions": "reviewDispositionsFile",
     "--created-at": "createdAt",
     "--preset": "preset",
     "--scope-id": "scopeId",
@@ -117,7 +128,10 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
-      if (Array.isArray(result[field])) result[field].push(value);
+      if (field === "reviewDraftFile" || field === "reviewDispositionsFile") {
+        if (result[field]) throw argumentError(`duplicate ${argument}`);
+        result[field] = path.resolve(value);
+      } else if (Array.isArray(result[field])) result[field].push(value);
       else result[field] = value;
     } else {
       throw argumentError(`unknown or incomplete argument: ${argument}`);
@@ -179,6 +193,8 @@ try {
       outputDir: selection.outputDir,
       bodyFile: selection.body,
       envelopeFile: selection.envelope,
+      reviewDraftFile: selection.reviewDraftFile,
+      reviewDispositionsFile: selection.reviewDispositionsFile,
       createdAt: selection.createdAt,
       preset: selection.preset,
       scopeId: selection.scopeId,

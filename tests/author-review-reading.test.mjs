@@ -65,6 +65,11 @@ test("review callers keep inspection, recovery and review contracts in the insta
   assert.match(collect, /Recheck authorization and evidence/);
   assert.match(collect, /A synthesis is full only when all its required children and applicable checklist coverage are complete/);
   assert.match(collect, /without dispatch, publication or job updates.*parent-child links.*unbroken chain of its own reader-state/);
+  assert.match(collect, /new context.*only the inputs permitted.*Never resume a prior-version conversation.*leading questions/);
+  assert.match(collect, /focused reread.*no independent coverage or reader-state/);
+  assert.match(collect, /`reviewer=<job_id>`.*`context_source=isolated`.*`context_source=reader-state:<state_id>:<next_sequence>`/);
+  assert.match(collect, /same job, mode, scope, versions and order.*source ranges and hashes.*new job from the first unit/);
+  assert.match(collect, /Compare `reviewer` and `context_source`.*actual dispatch or handoff records.*Missing, conflicting or contaminated evidence leaves a gap/);
   assert.doesNotMatch(collect, /^## Reports and findings|scaffold-report --record-findings/m);
 
   const all = select(entry, checklists, ...perspectives);

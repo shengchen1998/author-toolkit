@@ -572,7 +572,9 @@ hash 或故事状态.
 故事阶段, 当前范围或全书综合报告必须按当前输入重新评价.
 
 大稿件的 `author-review` 先阅读实际正文 chunks, 再综合卷或故事阶段, 最后综合全书. `intent` 与
-`standards` 可以并行. 新读者按阅读顺序由同一个逻辑 reviewer 推进, 只携带自己的隔离读者状态.
+`standards` 可以并行。新读者按顺序阅读，每个新版本都从独立上下文开始。续读只能恢复同一复核任务、
+同一版本且已核验的读者状态。读过旧版或收到指定问题提示的读者可以做定向复读，结果单独记录，
+不计入独立复核覆盖度。`collect` 会逐一核对每个单元和综合报告的逻辑复核人及上下文来源。
 摘要和提取的故事状态不能替代正文阅读. 请求复核只按顺序读取声明的改动及受影响行段,
 不能据此建立全稿新读者阅读链. `full` 只表示所选复核模式要求的单元均完成, 不表示未读的目标范围文本已覆盖.
 
@@ -704,6 +706,11 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 `location.file` 匹配当前哈希 `sha256` 输入的发现项, CLI 都会按原文或有序省略号片段核对引文
 （提供 `location.line` 时限定在 `location.line` 至可选 `location.end_line` 行区间内）.
 CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设仍使用 scope 中记录的哈希.
+
+新建 `current-scope-review`（含请求复核）和 `final-review` 报告时，用 `--review-draft FILE`
+传入复核人交回的原始信封，另用 `--envelope` 传入最终信封。在 `--review-dispositions FILE` 中，
+为每个临时 ID 指明最终发现项或排除原因。CLI 逐项核对并在报告正文保留去向。若没有原始意见，
+分别传入 `{"findings":[]}` 和 `[]`。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
 调用者核实是同一问题且报告 `stage` 和发现项 `audit` 相同后，可在 `scaffold-report.mjs --record-findings`
 中为每个重复发现项传入一次 `--reuse-finding-id ID`，同时省略 `technique` 和 `issue`。
