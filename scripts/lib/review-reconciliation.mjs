@@ -1,5 +1,59 @@
-import { reportEvidenceValue } from "./markdown.mjs";
+import { languageCoverageFromEngineNotes } from "./markdown.mjs";
 import { validateFindingV2 } from "./schemas.mjs";
+
+function inputsByPath(inputs, source) {
+  if (!Array.isArray(inputs)) throw new Error(`review ${source} inputs must be an array`);
+  const byPath = new Map();
+  for (const input of inputs) {
+    if (typeof input?.path !== "string") throw new Error(`review ${source} input requires a path`);
+    if (byPath.has(input.path)) throw new Error(`duplicate review ${source} input: ${input.path}`);
+    byPath.set(input.path, input);
+  }
+  return byPath;
+}
+
+function reviewNotes(notes = "", source) {
+  if (typeof notes !== "string") throw new Error(`review ${source} engine.notes must be a string`);
+  const fields = new Map();
+  function record(key, value) {
+    if (!value || (fields.has(key) && fields.get(key) !== value)) {
+      throw new Error(`missing or conflicting review ${source} ${key}`);
+    }
+    fields.set(key, value);
+  }
+  const assignment = /(?:^|[;\s])(scope_id|review_mode|subchecks|unit|reviewer|context_source|operation_coverage)=([^;\s]*)/g;
+  for (const [, key, value] of notes.matchAll(assignment)) record(key, value);
+  const coverage = /\bcoverage\s*(?:[:=]|is)\s*(full|partial|skipped)\b|(?:^|[;\s])(full|partial|skipped)\s+(?:language\s+)?coverage\b/gi;
+  for (const [, after, before] of notes.matchAll(coverage)) record("language coverage", (after ?? before).toLowerCase());
+  const summary = languageCoverageFromEngineNotes(notes);
+  if (source === "report" && fields.has("language coverage") && fields.get("language coverage") !== summary) {
+    throw new Error("ambiguous review report language coverage for tracker; use explicit coverage=full, partial or skipped");
+  }
+  if (summary && !fields.has("language coverage")) record("language coverage", summary);
+  return fields;
+}
+
+function verifyDraftEvidence(draft, envelope) {
+  const inputs = inputsByPath(envelope.inputs ?? [], "report");
+  if ("inputs" in draft) {
+    for (const [path, input] of inputsByPath(draft.inputs, "draft")) {
+      const target = inputs.get(path);
+      if (!target || target.version_type !== input.version_type || target.version !== input.version) {
+        throw new Error(`review draft input conflicts with report: ${path}`);
+      }
+    }
+  }
+  const originals = reviewNotes(draft.engine?.notes, "draft");
+  const finals = reviewNotes(envelope.engine?.notes, "report");
+  const levels = ["skipped", "partial", "full"];
+  for (const [key, value] of originals) {
+    const final = finals.get(key);
+    if (key === "operation_coverage" || key === "language coverage") {
+      if (levels.includes(final) && levels.indexOf(final) <= levels.indexOf(value)) continue;
+    } else if (final === value) continue;
+    throw new Error(`review draft ${key} conflicts with report`);
+  }
+}
 
 function inline(value) {
   const text = JSON.stringify(value).replace(/[`<>\u0085\u2028\u2029]/gu, (character) =>
@@ -23,12 +77,7 @@ export function reconcileReview(body, envelope, draft, dispositions) {
   for (const field of ["stage", "audit"]) {
     if (field in draft && draft[field] !== envelope[field]) throw new Error(`review draft ${field} conflicts with report`);
   }
-  for (const key of ["scope_id", "review_mode", "subchecks", "unit", "reviewer", "context_source"]) {
-    const value = reportEvidenceValue(draft.engine?.notes, key);
-    if (value !== undefined && value !== reportEvidenceValue(envelope.engine?.notes, key)) {
-      throw new Error(`review draft ${key} conflicts with report`);
-    }
-  }
+  verifyDraftEvidence(draft, envelope);
 
   const sources = new Map();
   for (const [index, finding] of draft.findings.entries()) {

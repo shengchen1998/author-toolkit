@@ -296,7 +296,7 @@
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",
-      "sha256": "1f61474efa6c6f15c2f10204667d5803b0f02d162e0eee23043a58fc2f6cc4ad"
+      "sha256": "df20a9fa8e6cd0e36c7f68be10d8bc25fecff9092ffa44ba74d807b5e36efab5"
     },
     {
       "path": "scripts/lib/review.mjs",
@@ -428,7 +428,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "f8aaeb0e8830d4224be653c53acd03f0a133a5b1a7d384eee3ddbec5e87a973e"
+      "sha256": "24c831eb8761649a11d5fcaf51503b2bcea339d7ccc26b91c1d1dd89726c6709"
     },
     {
       "path": "scripts/set-pending.mjs",

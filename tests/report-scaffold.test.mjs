@@ -2348,3 +2348,62 @@ test("final and request reviews require explicit empty inputs even without inges
     assert.match(report, /## Review reconciliation\n\nNo reviewer observations\./);
   }
 });
+
+test("review publication checks declared versions, coverage and identity before ingestion or cleanup", async (t) => {
+  const v = await fixture(t);
+  const tracker = path.join(v.project, v.manifest.paths.audit_tracker);
+  const example = path.join(root, "examples/fiction-revision-en");
+  await cp(path.join(example, "audit-tracker.md"), tracker);
+  await cp(path.join(example, "reports"), path.join(v.project, "reports"), { recursive: true });
+  const prior = await readFile(tracker, "utf8");
+  const tmp = path.join(v.project, ".author-toolkit/.tmp");
+  await mkdir(tmp);
+  const files = ["body.md", "final.json", "draft.json", "rows.json"].map((file) => path.join(tmp, file));
+  const [body, final, draft, rows] = files;
+  const [chapter, other] = v.manifest.current_scope.files;
+  const input = { path: chapter.path, version_type: "sha256", version: chapter.sha256 };
+  const notes = `${v.source.engine.notes} reviewer=standards-1; context_source=isolated`;
+  const envelope = { audit: v.source.audit, skill: { name: "author-review" }, engine: { ...v.source.engine, notes } };
+  const original = { ...envelope, inputs: [input], findings: [] };
+  await writeFile(path.join(v.project, "dependency.md"), "Additional synthesis input.\n");
+  const args = [
+    "--manifest", path.join(v.project, ".author-toolkit/project.json"),
+    "--output-dir", "reports/reviews", "--preset", "current-scope-review", "--scope-id", v.manifest.current_scope.scope_id,
+    "--input", chapter.path, "--dependency", "dependency.md", "--record-findings", "--cleanup-inputs", "--json",
+    "--body", body, "--envelope", final, "--review-draft", draft, "--review-dispositions", rows,
+  ];
+  for (const [patch, message, reportNotes = notes] of [
+    [{ inputs: [{ ...input, version: "a".repeat(64) }] }, /review draft input/],
+    [{ inputs: [{ ...input, version_type: "git" }] }, /review draft input/],
+    [{ inputs: [{ ...input, path: other.path }] }, /review draft input/],
+    [{ inputs: [input, input] }, /duplicate review draft input/],
+    [{ engine: { notes: "operation_coverage=skipped" } }, /operation_coverage/],
+    [{ engine: { notes: "unit=chapter-01;operation_coverage=partial" } }, /operation_coverage/],
+    [{ engine: { notes: "Language coverage: partial (en)" } }, /language coverage/],
+    [{ engine: { notes: `${notes};context_source=reader-state:prior:4` } }, /context_source/],
+    [{}, /reviewer/, `${notes}\nreviewer=standards-2`],
+    [{}, /operation_coverage/, `${notes} operation_coverage=partial`],
+    [{}, /ambiguous review report language coverage/, notes.replace("Language coverage: full", "partial language coverage")],
+  ]) {
+    const contents = [v.body, JSON.stringify({ ...envelope, engine: { ...envelope.engine, notes: reportNotes } }),
+      JSON.stringify({ ...original, ...patch }), "[]"];
+    await Promise.all(files.map((file, index) => writeFile(file, contents[index])));
+    const result = run(args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    assert.equal(await readFile(tracker, "utf8"), prior);
+    await assert.rejects(readFile(path.join(v.project, "reports/reviews")), { code: "ENOENT" });
+    assert.deepEqual(await Promise.all(files.map((file) => readFile(file, "utf8"))), contents);
+  }
+  await writeFile(draft, JSON.stringify(original));
+  await writeFile(final, JSON.stringify({ ...envelope, engine: { ...envelope.engine,
+    notes: notes.replace("operation_coverage=full", "operation_coverage=partial") } }));
+  const published = run(args);
+  assert.equal(published.status, 0, published.stderr);
+  const output = JSON.parse(published.stdout);
+  assert.equal(output.cleaned_inputs.length, 4);
+  const report = extractReportEnvelope(await readFile(path.join(v.project, output.path), "utf8"));
+  assert.deepEqual(report.inputs[0], input);
+  assert.equal(report.inputs[1].path, "dependency.md");
+  assert.match(await readFile(tracker, "utf8"), /operation_coverage=partial; findings=0/);
+});

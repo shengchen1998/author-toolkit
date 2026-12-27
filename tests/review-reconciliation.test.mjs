@@ -63,3 +63,28 @@ test("excluded observations remain readable without injecting headings, fences o
   assert.deepEqual(validateEvidenceReport(historical).envelope, result.envelope);
   assert.equal(validateEvidenceReport(historical).valid, true);
 });
+
+test("review draft inputs must have unique matches in explicit final envelopes", () => {
+  const [input] = envelope.inputs;
+  assert.throws(() => prepare(draft, [mapping], { envelope: { ...envelope, inputs: [input, input] } }), /duplicate review report input/);
+  for (const inputs of [null, {}, [null], [{ path: input.path }]]) {
+    assert.throws(() => prepare({ ...draft, inputs }, [mapping]), /review draft input/);
+  }
+});
+
+test("review notes reject conflicting declarations in draft or final evidence", () => {
+  for (const key of ["scope_id", "review_mode", "unit", "reviewer", "context_source", "subchecks", "operation_coverage"]) {
+    for (const separator of [";", "; ", "\n", " "]) {
+      const engine = { ...draft.engine, notes: `${draft.engine.notes}${separator}${key}=other` };
+      assert.throws(() => prepare({ ...draft, engine }, [mapping]), new RegExp(key));
+      assert.throws(() => prepare(draft, [mapping], { envelope: { ...envelope, engine } }), new RegExp(key));
+    }
+  }
+  for (const notes of ["coverage=skipped", "partial language coverage", "Language coverage: full; coverage=partial"]) {
+    assert.throws(() => prepare({ ...draft, engine: { notes } }, [mapping]), /language coverage/);
+  }
+  const downgraded = { ...envelope, engine: { ...envelope.engine, notes: envelope.engine.notes.replace("; coverage=full", "; Language coverage: partial") } };
+  assert.doesNotThrow(() => prepare(draft, [mapping], { envelope: downgraded }));
+  const notes = "scope_id=book;subchecks=fresh\nreviewer=job-1 context_source=reader-state; operation_coverage=full; coverage=full";
+  assert.doesNotThrow(() => prepare({ ...draft, engine: { notes } }, [mapping]));
+});

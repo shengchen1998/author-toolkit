@@ -81,6 +81,9 @@ findings. --review-dispositions is a JSON array with one row per original ID:
 {"source_id":"READER-012","finding_id":"READER-003"} or
 {"source_id":"READER-013","exclude_reason":"Outside the assigned passage"}.
 Every final finding needs a source of the same audit. Merges are allowed.
+Preserve each declared draft input path, version type and version. Additional
+inputs are allowed. Keep identity fields consistent in engine.notes and never
+raise declared operation or language coverage.
 For no observations pass {"findings":[]} and []. The CLI adds the Review
 reconciliation section to the body. Keep the final --envelope separate.
 --cleanup-inputs removes --body, --envelope and both review inputs only after successful report
