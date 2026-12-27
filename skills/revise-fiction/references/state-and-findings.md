@@ -17,78 +17,16 @@ Read the applicable rows and linked sections. Use bounded reads for contiguous r
 
 ## Report envelope
 
-Use `<setup-skill-root>/assets/references/report-schema-v2.json` as the authoritative envelope contract and resolve its reference to `finding-schema-v2.json`. When using `scaffold-report.mjs --preset`, the CLI enforces the full report v2 and finding v2 JSON Schemas before publication, so read the full `report-schema-v2.json` / `finding-schema-v2.json` files only when omitting `--preset` or diagnosing a schema validation error. Do not infer v2 from the legacy `finding-schema.json`.
+Use `author-project scaffold-report` for create-only publication beneath `<paths.reports>/<operation>/` with a unique UTC-stamped filename. Pass `--record-findings` to ingest one report under the same lock. The CLI enforces the v2 schemas in `<setup-skill-root>/assets/references/`. Read the full `report-schema-v2.json` / `finding-schema-v2.json` files only when omitting `--preset` or diagnosing a schema validation error. For sample body, envelope or finding inputs see [Report input examples](report-examples.md).
 
-Write each report beneath the registered shared `reports/` path using an operation directory and a unique UTC-stamped filename. The scaffold accepts separate inputs and produces one immutable Markdown report:
+- The body file supplies human-readable context and its `Language coverage` section without fenced code blocks. Mark each requested rule or category `full`, `partial` or `skipped` with a reason.
+- The envelope file supplies one JSON object with `audit`, executing `skill.name`, `engine`, optional `report_id`, any additional non-scope `inputs` and actual `findings`. The CLI supplies `findings: []` when that field is omitted, fills `skill.version` from the installed `SKILL.md` (rejecting conflicts) and auto-generates `<STAGE_UPPER>-<YYYYMMDDTHHMMSSZ>` for an omitted ID from `stage` and UTC `created_at` (adding `-002`, `-003`, … on collisions). The CLI appends exactly one fenced `json` block to the body.
+- For current-scope manuscript use `--preset <stage> --scope-id <id>`. Repeat `--input <path>` to select files or omit for all. The preset fills `schema_version`, operation `stage`, manifest `language`, recorded scope SHA-256 `inputs` and `scope_id=<id>` in `engine.notes`. Without it supply those fields yourself. Use the evaluated text's BCP 47 tag (an `und` project accepts an explicit English or Chinese tag for `--preset prose`). Split reports if one tag cannot describe coverage. Verify currency and version every manuscript, baseline, plan, prior report and synthesis dependency.
+- Supply `engine.name` (`conversational` or `scriptorium`), `version` (actual or `unknown`), `degraded` (boolean) and `notes` covering execution path, fallback, context profile, mode and degradation. Include `operation_coverage=full|partial|skipped` and a separate language summary such as `coverage=full (zh-CN)`. For `characters`, `diagnostics` and `current-scope-review`, add `subchecks=` with actual checks. New `current-scope-review` reports require `review_mode=current-scope|request` (historical default `current-scope`).
+- Each finding v2 needs `id` (uppercase audit prefix, hyphen and at least three digits), `audit`, `technique`, `severity` (`note`, `suggestion` or `warning`), `location`, `issue`, actionable `recommendation` and `confidence` (`judgment` for interpretation, `deterministic` only for direct code-detected evidence). `exemplar` is optional. Status belongs in the tracker.
+- Give `location.file` and the narrowest truthful `location.scope`. For `file` omit all other location fields. For `chapter` require `chapter` and omit both line fields. For `line` require `line` and omit `end_line`. For `passage` require a verbatim `quote` and include `line` if using `end_line`.
 
-- The body file supplies human-readable context and its `Language coverage` section without fenced code blocks.
-- The envelope file supplies one JSON object and the executing `skill.name`. Without a preset, it supplies the other actual report v2 fields and findings. With `--preset`, it supplies `audit`, actual engine details and coverage notes, optional `report_id`, optional additional non-scope `inputs`, and optional `findings`; the CLI supplies `schema_version`, `stage`, manifest `language` by default (an `und` project accepts an explicit English or Chinese tag for `--preset prose`), recorded current-scope SHA-256 inputs, and `scope_id` in `engine.notes`. When `envelope.report_id` is omitted and a valid `stage` (or `--preset`) is provided, `scaffold-report.mjs` auto-generates `<STAGE_UPPER>-<YYYYMMDDTHHMMSSZ>` from UTC `created_at`, adding `-002`, `-003`, … for same-second collisions. For both forms, the CLI fills `skill.version` from the executing skill's installed `SKILL.md` declaration.
-- The CLI appends exactly one fenced `json` block containing the resolved report v2 object. The published report consists of the human-readable body followed by that block.
-
-For example, a clean current-scope `intake` report with full English coverage can use these inputs:
-
-Body:
-
-  ```md
-  # Intake
-
-  ## Language coverage
-
-  full (en)
-  ```
-
-Envelope:
-
-```json
-{
-  "audit": "intake",
-  "skill": { "name": "revise-fiction" },
-  "engine": {
-    "name": "conversational",
-    "version": "unknown",
-    "degraded": false,
-    "notes": "execution=interactive; fallback=none; context=current-scope; mode=shared; operation_coverage=full; coverage=full (en)"
-  }
-}
-```
-
-When supplying findings in `envelope.findings`, each entry follows finding v2 (`severity`: `note`, `suggestion`, or `warning`; `confidence`: `deterministic` or `judgment`; optional `exemplar`):
-
-```json
-{
-  "id": "DIAG-001",
-  "audit": "diagnostics",
-  "technique": "scene-causality",
-  "severity": "suggestion",
-  "location": {
-    "file": "manuscript/1.md",
-    "scope": "passage",
-    "line": 12,
-    "end_line": 15,
-    "quote": "Exact verbatim manuscript excerpt"
-  },
-  "issue": "Concise explanation of the textual issue.",
-  "recommendation": "Actionable editorial recommendation.",
-  "confidence": "judgment"
-}
-```
-
-`location.scope` constraints: `file` forbids `chapter`/`line`/`end_line`/`quote`; `chapter` requires `chapter` and forbids `line`/`end_line`; `line` requires `line` and forbids `end_line`; `passage` requires `quote` (with optional `line` and `end_line`, where `end_line` requires `line`).
-
-Use `author-project scaffold-report` to assemble and validate the complete report before its create-only publication (pass `--record-findings` to publish and ingest a single report under one write lock). For a report over current-scope manuscript, supply `--preset <stage>` and `--scope-id <id>`; repeat `--input <path>` to select scope files or omit it to select all. The CLI supplies `findings: []` when that field is omitted for a clean report and resolves the declared skill version for every report. Adjust the example's identifiers, execution details, and coverage to the actual run. Do not hand-assemble the final envelope or manually append findings to the immutable result. The scaffold does not establish actual coverage, input currency, or synthesis dependencies.
-
-Populate the actual v2 fields not supplied by the selected preset:
-
-- `skill.name` identifies the executing skill. The CLI copies its declared version from the installed `SKILL.md` into `skill.version` and rejects a conflicting supplied version. Historical reports may retain `unversioned`; new scaffolded reports use the installed declaration.
-- `stage` identifies the operation, not the orchestration skill that invoked it. Valid project operations are `intake`, `story-bible`, `draft-baseline`, `structure`, `characters`, `diagnostics`, `revision-plan`, `chapter-revision`, `prose`, `ai-cleanup`, `current-scope-review`, and `final-review`.
-- `language` is the BCP 47 tag of the evaluated text. Split reports when one tag cannot describe mixed coverage truthfully.
-- `inputs` lists every manuscript, baseline, plan, or prior-report input with its available content hash or other truthful version. Current v3 manuscript scopes require SHA-256 hashes.
-- `engine.name` is exactly `conversational` or `scriptorium`. Record the actual version or `unknown`, a truthful `degraded` boolean, and detailed notes containing the execution path, fallback, context profile, mode, and degradation.
-- `engine.notes` also contains `scope_id=<id>` and `operation_coverage=full|partial|skipped`. For `characters`, `diagnostics`, and `current-scope-review`, add `subchecks=` followed by the actual checks covered. For new `current-scope-review` reports, add `review_mode=current-scope|request`; historical reports without that field retain current-scope semantics. Operation coverage is distinct from language coverage.
-- Under `Language coverage`, mark each requested rule or category `full`, `partial`, or `skipped` with a reason. Repeat the concise language summary in `engine.notes` with the actual status, for example `Language coverage: full (zh-CN)` or `coverage=full`.
-- Every finding has an uppercase audit-specific ID prefix and at least three digits, a nonempty `recommendation`, and the narrowest truthful `location.scope`. Do not invent a line or quotation for a broad issue.
-
-Use `confidence: "judgment"` for editorial interpretation and `deterministic` only for direct code-detected evidence. Finding status is tracker state and is not a finding v2 property.
+For an inferred motive or cause, cite the passage or explicit author decision in the body by finding ID. Preserve the source and uncertainty through synthesis, `issue` and `recommendation`. Separate observable effects from possible explanations. For reused IDs keep the original `issue` and put qualifications and corrections in the body by ID.
 
 The scaffold runs the applicable report and evidence-semantic validation before writing and fails without a destination file. Run `node <setup-skill-root>/scripts/validate.mjs --report <report-path>` when an independent or historical report check is needed and retain the result in the session note. If the payload does not conform, record the operation as `blocked`; never emit a legacy payload as a substitute.
 
@@ -171,16 +109,20 @@ The agent owns analysis and derived artifacts; the author owns creative intent a
 
 On entry, resume, every transition and after each decision:
 
-1. Recheck request, limits, scope, inputs, dependencies, evidence and approvals. Reconcile interruptions and legacy waits; preserve decisions and pauses. Resume the first unfinished authorized step without replaying prompts or republishing current work.
-2. Automatically run, verify and rebuild authorized work from available inputs, including analysis, reports, coverage, synthesis and plan drafts. Pass each evidence gate, [save progress](#pending-actions-and-session-writes) and advance in the same turn. Respect narrower requests and pauses. End analysis-only work with results and gaps. Never start another user entry.
-3. Ask only for a creative choice, concrete manuscript candidate review, scope confirmation or change, or another explicit authorization (including `writing-plan`, staging, Story Bible changes, writes, creation acceptance and restores). Keep nonblocking unknowns labeled as unknown. Choose by dependency and impact; ask one question with relevant evidence and tradeoffs. A coherent scope or single-item proposal is one decision.
-4. Record each explicit decision and scope; discussion alone does not advance the queue or approve work. Return to step 1. The author may switch items or explicitly request batch handling. For batches, mention once before the options that the author can reply by ID with several decisions.
+1. Recheck request, limits, scope, inputs, dependencies, evidence and approvals. Reconcile interruptions and legacy waits. Honor decisions. Resume the first unfinished authorized step without repeating prompts or publication.
+2. Automatically run, verify and rebuild authorized analysis, reports, coverage, synthesis and plans. Pass each evidence gate, [save progress](#pending-actions-and-session-writes) and advance in the same turn. Respect narrower requests and pauses. End analysis-only work with results and gaps. Never start another user entry.
+3. Ask only for a creative choice, concrete manuscript candidate review, scope confirmation or change, or another explicit authorization (including `writing-plan`, staging, Story Bible changes, writes, creation acceptance and restores). Keep nonblocking unknowns labeled as unknown. Prioritize dependencies and impact. Then ask one question with relevant evidence and tradeoffs. A coherent scope or single-item proposal is one decision.
+4. Record each explicit decision and scope; discussion alone does not advance the queue or approve work. Repeat from step 1. Authors may switch items or explicitly request batch handling. For batches, mention once before the options that the author can reply by ID with several decisions.
 
 ### Findings and planning
 
+On resume or before reuse, match the latest explicit author corrections by finding ID and candidate (`session_note.path#C<number>`) across the active plan, session notes and current exchange. Apply corrected intent over earlier interpretations. Check the report body and manuscript for what the text shows.
+
+Record new corrections under `Author decisions`. Replace superseded assumptions in affected actions and batches with the correction and source in a new plan version. Preserve historical reports, IDs and decisions. Correcting an explanation alone leaves an `open` finding open and grants no write authorization.
+
 Before planning, reuse or skips, match tracker IDs to current reports or reusable coverage. For affected `stale` IDs apply [Revalidating stale findings](#revalidating-stale-findings). In every revision strategy, automatically include all relevant current in-scope `open` findings (including `structure`, `diagnostics` and `characters`), accepted work and confirmed requests in `revision-plan`. Any such open finding, missing required evidence or outstanding edit precludes a no-edit skip.
 
-For new or resumed `revision-plan` work, apply [Revision plan transition](#revision-plan-transition) before adoption, reuse or sending a plan for intent and consistency review. Automatically adopt the verified revision plan, including batch order and file selection within the confirmed scope and authorized work. Record it under `Work performed` without requesting plan or file approval or creating a `plan` approval row. Adoption neither accepts findings nor authorizes edits. Planning leaves `open` findings unchanged without `decide`.
+For new or resumed `revision-plan` work, follow [Revision plan transition](#revision-plan-transition). Automatically adopt the verified revision plan, batch order and file selection within the confirmed scope and authorized work. Log under `Work performed` without requesting plan or file approval or creating a `plan` approval row. Adoption neither accepts findings nor authorizes edits. Leave `open` findings unchanged without `decide`.
 
 Apply the table only to explicit author decisions; an accepted fix stays `open` until applied and verified. Open findings block current-draft revision convergence.
 
@@ -198,7 +140,7 @@ For manuscript revision, apply `<setup-skill-root>/assets/references/context-fit
 For a single candidate and each item in an author-requested batch, including on resume and after feedback, present in order:
 
 1. **Short title:** Locate the change; include candidate, finding or batch IDs when helpful.
-2. **Issue first:** Read each linked finding's `issue` by ID from the tracker's `Current report` after verifying it is current evidence. Explain the specific problem and its effect in the author's language; preserve cause and effect even when paraphrasing. An ID, edit action or benefit cannot replace this. Omit a separate recommendation when the fix is obvious; retain `recommendation` in the report.
+2. **Issue first:** Read each linked finding's `issue` by ID from the tracker's `Current report` after verifying it is current evidence. Apply the body's qualifications and latest author corrections. Explain the specific problem and its effect in the author's language. Preserve supported cause and effect when paraphrasing and label uncertain interpretations. An ID, edit action or benefit cannot replace this. Omit a separate recommendation when the fix is obvious and retain `recommendation` in the report.
 3. **Compare** the verbatim original text and exact candidate. Give a concrete result of reading it in context (repetition, continuity or flow into the next paragraph), then the tradeoff: what improves and what might be lost.
 4. **End with three choices:** Accept C1 — write this exact change directly if the combined checks pass / Revise with feedback / Reject or defer. Use the actual candidate and author's language. This accept option is the conditional write notice before the decision.
 
@@ -207,7 +149,8 @@ After feedback repeat the context-fit check and re-present. Rejecting wording al
 ## Revision plan transition
 
 - Use the [plan template](../assets/revision-plan-template.md). Check which baselines the strategy and evidence require, including the Story Bible for `revise-fiction` and `draft-baseline.md` for `revise-draft`. An empty Story Bible template supplies no intent. Verify baseline currency, other dependencies, finding mappings, split boundaries and whether each intended change still describes the actual target. Match decisions to session items and approvals.
-- For row changes use `node <setup-skill-root>/scripts/revision-plan.mjs patch --project-root <project-root> --plan <relative-path> --plan-id <new-id> --revised-at <UTC> --section 'Finding actions' --id STRUCT-001 --set 'Author decision=…'`. Use exact headings, IDs and columns. Record only actual decisions and write IDs. Save stdout as a new `<new-id>.md`. After input changes, recheck affected evidence and batches before entering new versions. `patch` preserves input versions.
+- Apply [Findings and planning](#findings-and-planning) before drafting or reusing rows. Preserve the source and uncertainty of inferred motives and causes in `Planned action` and `Intended changes`. Separate author corrections from finding decisions.
+- Use `node <setup-skill-root>/scripts/revision-plan.mjs patch --project-root <project-root> --plan <relative-path> --plan-id <new-id> --revised-at <UTC>`. For one row add `--section 'Finding actions' --id STRUCT-001 --set 'Planned action=…'`. For linked feedback use repeated `--row` JSON objects (`section`, `id`, `set`, optional `expect` for original cells) instead, one per affected row, with `--append-change` for the decision source. See `patch --help`. Record only actual decisions and write IDs. Save successful stdout as a new `<new-id>.md`. `patch` preserves input versions. After input changes, recheck affected evidence and batches before entering new versions.
 - Before adoption, reuse or handoff for intent and consistency review, require `valid: true` from `node <setup-skill-root>/scripts/revision-plan.mjs verify --project-root <project-root> --plan <relative-path>` on the final file. Reconcile errors against current inputs, tracker, backups and execution receipts and recheck. For historical or custom formats, preserve the original. Only the [Revision write gate](#revision-write-gate) governs manuscript writes.
 - For older template tables, `verify --historical` checks records for the stated scope only. `records_valid` cannot establish current identity or inputs. For reuse, rebuild from verified evidence in a new template file and pass default `verify`.
 - On resume, treat a legacy `revision-plan` wait for plan, batch or file approval as history. Honor explicit limits, pauses and decisions. Recheck scope, input versions, dependencies and finding mappings; reuse a current plan or rebuild affected batches automatically. Resume at the first unfinished authorized item. Preserve historical approvals.
@@ -217,10 +160,18 @@ After feedback repeat the context-fit check and re-present. Rejecting wording al
 
 Only for `chapter-revision`, `prose` and `ai-cleanup` in `revise-fiction`, `revise-draft`, `revise-increment` and `revise-request`, including direct entries and narrowed requested passes:
 
-- **Label each new proposal.** Check the latest session and approvals for the book's highest assigned `C` number. If missing, recover it from prior sessions and decisions. Use the next number for each new item, including author insertions, rewrites and merged alternatives. Link replaced items and preserve their decisions. Never reuse rejected, deferred or superseded numbers. Carry the highest number forward in `Work performed` on every later session note. Combining unchanged accepted items for publication preserves each label.
-- **Identify each version.** Before asking, save the verbatim original and proposed text per labeled item with the binding below in a create-only session note. Use the returned `session_note.path` plus `#C<number>` for that item, e.g. `sessions/2026-01-18T090000Z-002_prose.md#C5`. Cite it in `Author decisions` when answered. Carry outstanding proposal and decision note paths via `--artifact` until resolved.
-- **Literal manuscript `modify` items.** Under the single `Work performed` field, indent each `- Candidate C5 {"scope_id":"…","files":[…]}` line with exactly two spaces outside code fences. Use `node <setup-skill-root>/scripts/prepare-edit-batch.mjs --help`. Before presentation run `--preview [--context N]` for that reference alone. Read the exact replacement in the scene and check dependencies even when the excerpt looks sufficient. Read beyond any truncation.
-- **On resume**, read those notes and approval history. Reuse a reference only for the unchanged item and input version. Reconcile legacy labels by exact text, scope, versions and decision evidence. If a reused label remains ambiguous, present the affected change under a fresh label for explicit acceptance before writing.
+- **Before drafting or resuming**, apply [Findings and planning](#findings-and-planning) to author corrections and other items relying on the same explanation.
+- **Labels.** Find the book's highest `C` number in the latest session and approvals or recover it from earlier decisions and notes. Use the next number for new items including author insertions, rewrites and merged alternatives. Link replaced items and decisions. Never reuse rejected, deferred or superseded numbers. Carry the highest number in `Work performed` on every subsequent note. Keep unchanged labels when combining accepted edits.
+- **Versions.** Save each item's verbatim original and proposed text with the binding below in a create-only session note. Cite the returned `session_note.path` plus `#C<number>` in `Author decisions` when answered. Carry pending proposal and decision notes via `--artifact`.
+- **Literal `modify` items.** Under the single `Work performed` field, indent each `- Candidate C5 {"scope_id":"…","files":[…]}` line by exactly two spaces outside fences. See `node <setup-skill-root>/scripts/prepare-edit-batch.mjs --help`. Run `--preview [--context N]` per item before presentation. Read the full scene and dependencies beyond any truncation.
+- **On resume**, check notes and approvals. Reuse a reference only for the unchanged item and input version. Match legacy labels by exact text, scope, versions and decisions. If ambiguous, present a fresh label for explicit acceptance.
+
+**Before presentation**, extend the context-fit check with a read-only check only when a candidate introduces or relies on a new inferred motive, changes an action that drives the next event, or touches a motive or cause the author corrected. Include rewrites and resumed items. Routine wording changes need only the usual context-fit check.
+
+- Use an independent reader in a fresh context when available. Supply only the original scene, relevant setup and consequences, exact candidate and applicable explicit author decisions. Withhold the drafting rationale, report diagnoses and plan recommendations.
+- Without a fresh context, reconstruct the sequence from the original first, then compare the replacement before revisiting your rationale.
+- In either case, identify the character's immediate goal from the original or explicit author decisions. Preserve ambiguity if unclear. Compare the trigger, what the character knows then and the next response in both versions. Would the action help achieve that goal from the character's perspective? If it works against the goal, what evidence explains the turn? Cite the strongest counterevidence, if any.
+- Revise or drop an unexplained reversal, unsupported causal link, invented motive or conflict with author intent. Repeat the check before showing a rewrite. This check grants no approval.
 
 1. **Before the decision**, follow [Concrete edit proposals](#concrete-edit-proposals). Make each exact change and its scope recognizable by passage, chapter or file. Identify affected paths and actions when needed to distinguish targets or explain risk. Put conditional write authorization in the accept option itself (e.g. “接受 C1，检查通过后直接写入 / 按反馈修改 / 拒绝或推迟”), without a separate preamble. Adapt it for a requested final check or pause: writing must wait. Internally bind each candidate to its operation, confirmed scope, exact paths, actions and input versions before asking. Save the binding, notice, candidate ID, exact version shown, limits, pauses and requested checks in the session note; link each explicit decision to that record. Keep the exact candidate or a durable, versioned reference while pending.
 2. **Before approval**, assemble only explicitly accepted edits against the same inputs. For literal edits run `prepare-edit-batch.mjs --output` with the operation and accepted `candidates` references. For legacy text only, reconcile each item first, then supply `files` grouped by path with each accepted `input_sha256` and compare the generated `content` against the accepted text. Reuse its returned `path` as `--batch` for backup and publication only after approval. Perform the combined context-fit replacement read even for a single item or split sub-batch. Require an exact match to the accepted changes, current versions and dependencies, no conflict or unresolved intent, no expansion of the authorized scope, work set or review boundary, and no outstanding pause or requested final check. Never add bridging text silently.
@@ -301,13 +252,11 @@ In bounded projects, retain the latest validated summary per operation and all p
 
 At each transition or stop, update each tracker table for which the operation supplies an applicable record, then run `author-project` `set-pending --session-note-stdin --digest` with [`author-project`'s `assets/session-note-template.md`](../../author-project/assets/session-note-template.md) or `set-pending --session-note-file <file> [--cleanup-inputs] --digest` to create the timestamped session note (`sessions/<UTC>_<operation>.md`), register it in `pending_action` and refresh `PROJECT_STATE.md` together. A proposed scope or pending author decision alone does not create a tracker row; leave the tracker unchanged when the operation supplies no other applicable record.
 
-For successive `set-pending` notes and `scaffold-report --output-dir` reports, omit explicit timestamps and report IDs. Use the returned paths and IDs immediately. Automatic same-second names add `-002`, `-003`, … after `Z` without sleeps.
+For `set-pending` and `scaffold-report --output-dir`, use automatic timestamps and report IDs. Use returned paths and IDs immediately, including same-second suffixes (`-002`, `-003`, … after `Z`). Supply applicable scope ID, reason and persistent artifacts. Match `Operation` to `--operation` and log results under `Work performed`. Recover an existing transition note via `--artifact` with `--digest`.
 
-Supply scope ID when applicable, reason and persistent artifacts. Match `Operation` to `--operation`; put results under `Work performed`. On recovery, reuse an existing note for that transition via `--artifact` with `--digest`.
-
-- `in_progress`: name the next authorized operation and first unfinished step, including after decisions. Continue immediately after successful persistence.
-- `awaiting_author`: name the operation needing an actual decision and the exact choice. At the end of authorized work or an explicit pause, v3.1 also uses this status on the current operation; record the end or limit in `reason` and `Next action` without inventing a question or task.
-- `blocked`: identify the actual validation, dependency or execution failure and recovery step. If persistence fails, report the failure and reconcile before advancing.
+- `in_progress` names the next authorized operation and first unfinished step. Continue immediately after saving.
+- `awaiting_author` names the operation and exact choice, or the current operation at a pause or agreed end. Record that limit in `reason` and `Next action` without inventing a question.
+- `blocked` identifies the validation, dependency or execution failure and recovery step. Report and reconcile failed saves before advancing.
 
 The manifest stores the current scope and pending action, and the session note records the stopping point or transition. Recheck on resume; neither grants write permission. Preserve unrelated pending decisions during read-only work.
 
