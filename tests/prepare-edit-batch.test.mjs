@@ -72,6 +72,19 @@ test("installed preview locates edits in the original and shows adjacent changes
   assert.deepEqual((await prepareEditBatch(project, scopeId, output, input)).files, [hashes]);
 });
 
+test("direct preview accepts only the matching scoped candidate and keeps output strict", async (t) => {
+  const { project, scopeId, file } = await fixture(t);
+  const item = { scope_id: scopeId, files: [file] };
+  const args = ["--project-root", project, "--scope-id", scopeId, "--preview"];
+  assert.deepEqual(installed("prepare-edit-batch.mjs", args, JSON.stringify(item)),
+    await previewEditBatch(project, scopeId, { files: [file] }));
+  for (const scope_id of ["other", null, 1]) {
+    await assert.rejects(previewEditBatch(project, scopeId, { ...item, scope_id }), /scope mismatch/);
+  }
+  await assert.rejects(previewEditBatch(project, scopeId, { ...item, extra: true }), /exactly/);
+  await assert.rejects(prepareEditBatch(project, scopeId, output, item), /exactly/);
+});
+
 test("preview bounds context and marks long changes without splitting Unicode code points", async (t) => {
   const { project, file, scopeId } = await fixture(t, "😀".repeat(300) + "甲" + "乙".repeat(300));
   file.edits = [{ before: "甲", after: "😀".repeat(2001) }];

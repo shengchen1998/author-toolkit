@@ -55,6 +55,11 @@ test("full check surfaces downstream input changes after a same-scope manuscript
 
   await writeFile(file(chapter), "A revised chapter.\n");
   assert.equal(JSON.parse(run("scripts/check.mjs", [...args, "--json"], 1)).evidence, null);
+  const failed = JSON.parse(run("scripts/check.mjs", [...args, "--json", "--summary"], 1));
+  assert.equal(failed.valid, false);
+  assert.ok(failed.validation.checks.some((check) => !check.valid));
+  run("scripts/check.mjs", [...args, "--summary"], 2);
+  run("scripts/check.mjs", [...args, "--json", "--summary", "--details"], 2);
   const scopeArgs = ["--manifest", manifestPath, "--scope-id", evidenceScopeId];
   run("scripts/record-scope.mjs", [...scopeArgs, "--status", "proposed", "--description", "Updated text",
     ...manifest.current_scope.files.flatMap(({ path }) => ["--file", path])]);
@@ -64,6 +69,12 @@ test("full check surfaces downstream input changes after a same-scope manuscript
   assert.ok(result.valid && result.evidence.valid && result.execution_gate.valid);
   const summary = result.evidence.input_mismatches;
   assert.deepEqual(summary.operations, ["ai-cleanup", "current-scope-review", "prose"]);
+  const compact = JSON.parse(run("scripts/check.mjs", [...args, "--json", "--summary"]));
+  assert.deepEqual(compact.evidence.input_mismatches, summary);
+  assert.deepEqual(compact.status, result.status);
+  assert.deepEqual(compact.execution_gate, result.execution_gate);
+  assert.ok(compact.evidence.omitted_passed_checks > 0);
+  assert.deepEqual(compact.evidence.checks, result.evidence.checks.filter((check) => check.status));
   assert.equal(summary.count, 8);
   assert.equal(summary.omitted_count, 0);
   assert.ok(summary.items.every((item) => item.reason === "current_scope_sha256_mismatch" && item.input_path === chapter));

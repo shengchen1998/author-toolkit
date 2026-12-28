@@ -161,6 +161,12 @@ async function readCandidates(root, sessions, note, operation) {
   return items;
 }
 
+function candidateFiles(item, scopeId, ref) {
+  requireFields(item, ["scope_id", "files"]);
+  if (item.scope_id !== scopeId) throw new Error(`candidate scope mismatch: ${ref}`);
+  return validateFiles({ files: item.files });
+}
+
 async function resolveFiles(root, sessions, scopeId, input) {
   if (!input || !Object.hasOwn(input, "candidates")) return validateFiles(input);
   requireFields(input, ["operation", "candidates"]);
@@ -180,10 +186,7 @@ async function resolveFiles(root, sessions, scopeId, input) {
     if (!notes.has(note)) notes.set(note, await readCandidates(root, sessions, note, operation));
     const raw = notes.get(note).get(id);
     if (raw === undefined) throw new Error(`missing literal candidate: ${ref}`);
-    const item = JSON.parse(raw);
-    requireFields(item, ["scope_id", "files"]);
-    if (item.scope_id !== scopeId) throw new Error(`candidate scope mismatch: ${ref}`);
-    for (const file of validateFiles({ files: item.files })) {
+    for (const file of candidateFiles(JSON.parse(raw), scopeId, ref)) {
       const prior = files.get(file.path);
       if (!prior) files.set(file.path, file);
       else if (prior.input_sha256 !== file.input_sha256) throw new Error(`conflicting input versions: ${file.path}`);
@@ -204,7 +207,9 @@ async function assembleEdits(projectRoot, scopeId, input, context) {
   if (!validateManifest(manifest).valid) throw new Error("expected a valid v3.1 project manifest");
   const manuscriptRoot = path.resolve(root, manifest.manuscript_root);
   if (await realpath(manuscriptRoot) !== manuscriptRoot) throw new Error("manuscript root must not traverse symlinks");
-  const sources = await resolveFiles(root, manifest.paths.sessions, scopeId, input);
+  const sources = context !== undefined && input && Object.hasOwn(input, "scope_id")
+    ? candidateFiles(input, scopeId, "--preview")
+    : await resolveFiles(root, manifest.paths.sessions, scopeId, input);
   await revisionScope(manifestPath, manifest, {
     scopeId, files: sources, recordedAt: manifest.updated_at,
   }, "preflight");

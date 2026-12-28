@@ -101,6 +101,17 @@ test("review brief CLI regenerates every decision and accepts the requested opti
   assert.match(markdown, /第 26 项决定的完整原因，不缩写。/);
   assert.match(markdown, /作者批准并验证了精确替换；输出哈希 `f359eb87`。/);
 
+  const refresh = (...args) => JSON.parse(run(project, ["--json", ...args]).stdout);
+  assert.equal(refresh().reused, true);
+  assert.equal(refresh().updated_at, timestamp);
+  await writeFile(trackerPath, tracker(rows).replace("第 26 项", "重审第 26 项"));
+  const changed = refresh();
+  assert.equal(changed.reused, false);
+  assert.equal(changed.resolved, summary.resolved);
+  assert.match(await readFile(path.join(project, summary.path), "utf8"), /重审第 26 项/);
+  await writeFile(trackerPath, tracker(rows));
+  assert.equal(refresh("--updated-at", timestamp).reused, false);
+
   const custom = run(project, ["--tracker", "audit-tracker.md", "--out", "reports/custom-brief.md", "--updated-at", timestamp]);
   assert.equal(custom.status, 0, custom.stderr);
   assert.match(custom.stdout, /resolved: 26\ndismissed: 2/);

@@ -79,6 +79,7 @@ test("planning and both chapter routes carry author corrections into conditional
     assert.match(beforeDecision, /In either case.*immediate goal from the original or explicit author decisions.*Preserve ambiguity if unclear/);
     assert.match(beforeDecision, /trigger.*character knows then.*next response.*action help achieve that goal from the character's perspective/);
     assert.match(beforeDecision, /works against the goal.*evidence explains the turn.*Cite the strongest counterevidence/);
+    assert.match(beforeDecision, /Resolve objections before presentation.*plausible but unsupported.*overlooked cue.*remove the inference/);
     assert.match(beforeDecision, /Revise or drop.*unexplained reversal.*unsupported causal link.*Repeat the check.*before showing.*grants no approval/);
   }
 });
@@ -87,6 +88,7 @@ test("character work and edit proposals check the scene before attributing inten
   const character = await read("skills/fiction-workshop/references/character-work.md");
   assert.match(character, /immediate intent.*lasting belief.*text supports the link/i);
   const reference = await read("references/context-fit.md");
+  assert.match(reference, /compare the last candidate with the original.*removing the added action/i);
   assert.match(reference, /what is being compared.*basis of comparison/i);
   assert.match(reference, /state of mind.*counterevidence.*revise or drop.*unsupported immediate intention/i);
   assert.match(reference, /preceding action or perception.*opening reaction.*ending.*next action.*deletion.*newly adjacent/i);

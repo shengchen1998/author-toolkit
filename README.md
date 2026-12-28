@@ -432,6 +432,8 @@ A quick run looks like this:
    character and object familiarity, repeated wording and actions, voice and
    collocation, request intent and setup/reveal dependencies, and the exact
    replacement in context. This editorial judgment cannot expand the edit or review scope.
+   If a proposed motive is merely plausible, the agent preserves the original
+   uncertainty unless the text or your decisions support that motive.
 
 ### From findings to a revision plan
 
@@ -495,7 +497,7 @@ version in a session note and cites each accepted item in the approval. If an
 old number is ambiguous, it checks the wording with you before writing.
 
 For literal replacements, `prepare-edit-batch.mjs --preview` checks file versions
-and shows each change in context without writing files. After your decision,
+and shows each change in context without writing files. A preview accepts the saved candidate JSON when its `scope_id` matches `--scope-id`. After your decision,
 `--output` uses the session note paths and candidate numbers to assemble just
 the accepted text in a temporary file for review.
 
@@ -1167,7 +1169,11 @@ keep new evidence in the body by ID.
 
 `review-brief.mjs --help` describes the deterministic review brief generator.
 It copies every resolved and dismissed tracker location, decision reason, and
-report path, validates the complete result, and atomically replaces the brief.
+report path, validates the complete result, and atomically replaces the brief when needed.
+Without an explicit timestamp, an unchanged generated brief keeps its original timestamp.
+
+For repeated checks, `check.mjs --full --json --summary` omits routine passing evidence rows while retaining mismatches and blockers.
+For Chinese frequency audits, repeat `--literal TERM` in the prose skill’s `chinese-sentences.mjs` to count exact matches by line in the current file.
 
 `coverage-index.mjs --manifest FILE --inspect prose` checks the 18 standard audits
 by source identity and manuscript path. Repeat `--audit NAME` and `--path PATH`

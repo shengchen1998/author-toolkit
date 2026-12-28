@@ -80,6 +80,8 @@ Flesch-Kincaid 及其他英文年级公式标记为 `skipped: inapplicable to Ch
 
 按章或指定范围建立词语/短语频率概况，优先记录作者词表、角色名、术语和高频实词。真实分词器可给精确计数；会话判断只能给近似频率和代表性位置，并明确 `approximate_counts=true`。
 
+本项和第 7 项报告整份文件的字面次数时，用 `node "<prose-mechanics-root>/scripts/chinese-sentences.mjs" --file "<相对路径>" --literal "词一" --literal "词二"`。核对报告输入与 `sha256`，按本次输出重列统计，勿替换旧报告中的数字。保留历史判断时标明旧版本并另写本次复核结果。`code_points` 含换行和标点，去掉文件开头的 BOM，`han` 计统一汉字和〇。`literals` 逐词逐行精确匹配，同一词的命中互不重叠。`total` 是总次数，`lines` 每次命中列一次行号。用同一词表及 `--offset <next_offset>` 翻页，核对版本。字面次数不能代替分词或语境判断。
+
 报告频率时使用每千字或每千字符等中文单位，并同时给原始覆盖量。题材必需词、人物名和有意 motif 不因高频自动成为问题。本审计仍是按章执行，跨章聚合只作为明确请求的综合，不伪装成局部检测。
 
 ## 7. Crutch Words

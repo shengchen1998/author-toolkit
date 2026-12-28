@@ -28,7 +28,7 @@
     },
     {
       "path": "assets/references/context-fit.md",
-      "sha256": "bdea8daebafafff3724b230afa26e156ba3baee86b191ad59fd0d9db2d849287"
+      "sha256": "d759761e8b24d279c071416e043f32e9a246de8b7872e3016d4bf75d5ae6575d"
     },
     {
       "path": "assets/references/coverage-index-schema.json",
@@ -184,7 +184,7 @@
     },
     {
       "path": "scripts/lib/edit-batch.mjs",
-      "sha256": "79919421b4c5aa92a7ab2f9ffeb8520e89076a06c3a0465cc4d3e45ed00ab6c0"
+      "sha256": "4c1e1a7b721d85ddd0d3071169d3c7b2689ce6f596ca2e1cb62366b1c7814a8b"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
@@ -392,11 +392,11 @@
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "ac1331dbd9111d04e76ab1a5dcd2d89112c40dbc38f66e60e477dbd9bca81de9"
+      "sha256": "2f7d1495b44743875941e20220d5c402b76fa0139360c21fec92ca831ba4e2da"
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
-      "sha256": "40b8ecb0834c571813c6f510bba8fbd0862903a13be3535ed9441bd3a273913e"
+      "sha256": "09b37df81dbe6f1e861a476d15857fa70a4e2265ec485f0af61d506eea6853d2"
     },
     {
       "path": "scripts/project-digest.mjs",
@@ -416,7 +416,7 @@
     },
     {
       "path": "scripts/review-brief.mjs",
-      "sha256": "730b7a979d622fc0efd684939b20238fd1344644fb76f0026ae3cf096fd920dd"
+      "sha256": "421c156eabd592c693851820daf29457381d6aaf8d5e1bb8bdfe483eb4f081c1"
     },
     {
       "path": "scripts/revision-plan.mjs",

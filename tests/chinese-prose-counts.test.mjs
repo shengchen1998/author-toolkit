@@ -125,3 +125,22 @@ test("rejects invalid ranges, tolerances, arguments, paths and malformed UTF-8",
   await writeFile(path.join(cwd, "合成 稿.md"), Buffer.from([0xff]));
   assert.equal(run(cwd, "--file", "合成 稿.md").status, 1);
 });
+
+test("literal profiles count exact whole-file matches and page repeated lines on one version", async (t) => {
+  const text = "甲甲甲。𠀀〇😀\r\n甲甲。.*\n" + "乙".repeat(41);
+  const cwd = await fixture(t, "\uFEFF" + text);
+  const args = ["甲甲", ".*", "甲。𠀀", "〇😀甲", "乙"].flatMap((term) => ["--literal", term]);
+  const result = measure(cwd, ...args);
+  assert.equal(result.code_points, [...text].length);
+  assert.equal(result.han, 48);
+  assert.deepEqual(result.literals.map((item) => item.total), [2, 1, 1, 0, 41]);
+  assert.deepEqual(result.literals[0].lines, [1, 2]);
+  assert.deepEqual(result.literals.at(-1).lines, Array(40).fill(3));
+  const next = measure(cwd, ...args, "--offset", String(result.next_offset));
+  assert.equal(next.sha256, measure(cwd).sha256);
+  assert.deepEqual(next.literals.at(-1).lines, [3]);
+  assert.equal(next.next_offset, null);
+  for (const extra of [["--literal", ""], ["--literal", "乙"], ["--lines", "1-2"], ["--tolerance", "0"]]) {
+    assert.equal(run(cwd, "--file", "合成 稿.md", ...args, ...extra).status, 2);
+  }
+});

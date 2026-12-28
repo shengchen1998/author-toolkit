@@ -14,6 +14,7 @@ Read strict UTF-8 JSON from stdin:
   {"files":[{"path":"manuscript/1.md","input_sha256":"<64 lowercase hex digits>",
     "edits":[{"before":"unique literal","after":"exact replacement"}]}]}
 
+For --preview only, the direct object may include scope_id matching --scope-id.
 Group edits by path in the confirmed current scope. Each nonempty before must
 match exactly once in the original with no overlaps. Use an empty after for removal.
 

@@ -32,7 +32,7 @@ function usage() {
   console.log(`Usage:
   node scripts/${path.basename(process.argv[1])} --project-root DIR [--scope-id ID]
                              [--require-sibling NAME]... [--require-execution]
-                             [--full] [--digest] [--diagnose] [--json] [--details]
+                             [--full] [--digest] [--diagnose] [--json] [--details | --summary]
 
 Check the installed payload, project entry files, registered paths, current
 manuscript hashes, tracker, execution receipts, and recorded blockers. Without
@@ -64,6 +64,8 @@ combined with --digest.
 The cache check recognizes the current format, compares manifest timestamps
 and scope/pending fields, and marks stale or failed-state caches without
 displaying their recorded next action or changing files.
+With --full --json, --summary omits routine passing evidence checks on success.
+Failures retain the usual diagnostics. Incompatible with --details.
 The text output is a bounded summary. --json also groups unverified approvals
 by operation and bounds failed-check diagnostics. --details restores complete
 failed checks and every unverified approval in JSON without changing text output.
@@ -97,6 +99,8 @@ function options(args) {
       result.diagnose = true;
     } else if (args[index] === "--json") {
       result.json = true;
+    } else if (args[index] === "--summary") {
+      result.summary = true;
     } else if (args[index] === "--details") {
       result.details = true;
     } else {
@@ -106,6 +110,9 @@ function options(args) {
   if (!result.projectRoot) throw argumentError("--project-root DIR is required");
   if (result.requireExecution && !result.scopeId && !result.full) {
     throw argumentError("--require-execution requires --scope-id ID");
+  }
+  if (result.summary && (!result.full || !result.json || result.details)) {
+    throw argumentError("--summary requires --full --json and excludes --details");
   }
   if (result.full && result.digest) {
     throw argumentError("--full cannot be combined with --digest");
@@ -513,7 +520,12 @@ try {
   } else {
     const selection = options(args);
     const result = await preflight(selection);
-    if (selection.json) console.log(JSON.stringify(result, null, 2));
+    if (selection.summary && result.valid) {
+      const { checks } = result.evidence;
+      result.evidence.checks = checks.filter((check) => !check.valid || check.status || check.errors?.length);
+      result.evidence.omitted_passed_checks = checks.length - result.evidence.checks.length;
+    }
+    if (selection.json) console.log(JSON.stringify(result, null, selection.summary ? 0 : 2));
     else outputText(result, selection);
     if (!result.valid) process.exitCode = 1;
   }

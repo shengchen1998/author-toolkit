@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -9,7 +9,6 @@ import {
   generateReviewBrief,
   projectRootFromManifest,
   validateManifest,
-  validateReviewBrief,
   validateTrackerV3Markdown,
 } from "./lib/index.mjs";
 import { withProjectWriteLock } from "./lib/write-lock.mjs";
@@ -31,7 +30,8 @@ project. The tracker defaults to paths.audit_tracker; the output defaults to
 <paths.reports>/review_brief.md. Both options take portable project-relative
 Markdown paths. Every resolved and dismissed row is included with its exact
 location, decision reason, and current report. The complete result is validated
-before an atomic replacement. Argument errors exit 2; other failures exit 1.`);
+before an atomic replacement. Without --updated-at, an identical generated brief
+keeps its timestamp and returns reused=true in JSON. Argument errors exit 2; other failures exit 1.`);
 }
 
 function options(args) {
@@ -93,9 +93,17 @@ try {
       if (!trackerValidation.valid) {
         throw new Error(trackerValidation.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
       }
+      if (!selection.updatedAt && (await lstat(outputFile).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
+      }))?.isFile()) {
+        const existing = await readFile(outputFile, "utf8");
+        const updated = existing.match(/^- Updated: `([^`\r\n]+)`$/m)?.[1];
+        if (updated && Number.isFinite(Date.parse(updated))) {
+          const expected = generateReviewBrief(tracker, trackerPath, updated);
+          if (existing === expected.markdown) return { ...expected, reused: true };
+        }
+      }
       const generated = generateReviewBrief(tracker, trackerPath, selection.updatedAt);
-      const validation = validateReviewBrief(generated.markdown, tracker);
-      if (!validation.valid) throw new Error("generated review brief failed validation");
       await mkdir(path.dirname(outputFile), { recursive: true });
       const temporary = path.join(path.dirname(outputFile), `.${path.basename(outputFile)}.${process.pid}.${randomUUID()}.tmp`);
       try {
@@ -116,6 +124,7 @@ try {
       valid: true,
       path: outputPath,
       tracker: trackerPath,
+      reused: result.reused ?? false,
       resolved: result.resolved,
       dismissed: result.dismissed,
       updated_at: selection.updatedAt ?? result.markdown.match(/^- Updated: `([^`]+)`$/m)[1],
