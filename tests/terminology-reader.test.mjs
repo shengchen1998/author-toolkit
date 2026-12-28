@@ -54,7 +54,8 @@ test("prints only setup-relevant rows with the setup preset", () => {
   const core = result.stdout.split("## Core terms\n")[1].split("\n## Contract values")[0];
   const contracts = result.stdout.split("## Contract values\n")[1];
   assert.equal(core.split("\n").filter((line) => line.startsWith("| `")).length, 27);
-  assert.equal(contracts.split("\n").filter((line) => line.startsWith("| ")).length - 2, 6);
+  assert.match(contracts, /Setup `start_here\.status`/);
+  assert.equal(contracts.split("\n").filter((line) => line.startsWith("| ")).length - 2, 7);
 });
 
 test("prints only reporting and routing rows with the setup-report preset", () => {
@@ -76,7 +77,8 @@ test("prints only reporting and routing rows with the setup-report preset", () =
   const core = result.stdout.split("## Core terms\n")[1].split("\n## Contract values")[0];
   const contracts = result.stdout.split("## Contract values\n")[1];
   assert.equal(core.split("\n").filter((line) => line.startsWith("| `")).length, 12);
-  assert.equal(contracts.split("\n").filter((line) => line.startsWith("| ")).length - 2, 6);
+  assert.match(contracts, /Setup `start_here\.status`.*`replaced`.*`preserved`/);
+  assert.equal(contracts.split("\n").filter((line) => line.startsWith("| ")).length - 2, 7);
 });
 
 test("reporting preset keeps complete writing rules and only report rows in document order", () => {

@@ -1844,7 +1844,7 @@ test("every installed shared reference named by a skill exists in the setup payl
   assert.deepEqual([...missing].sort(), []);
 });
 
-test("setup repairs agent entries and only creates missing navigation", async () => {
+test("setup repairs agent entries, updates known navigation templates and reports preserved paths", async () => {
   const [setup, existingSetup] = await Promise.all([
     readFile(path.join(root, "skills", "setup-author-toolkit", "SKILL.md"), "utf8"),
     readFile(path.join(root, "skills", "setup-author-toolkit", "assets", "setup", "existing-project.md"), "utf8"),
@@ -1866,11 +1866,15 @@ test("setup repairs agent entries and only creates missing navigation", async ()
   assert.match(existingSetup, /perform step 3's entry-file replacement even if later project-state validation fails/);
   assert.match(existingSetup, /Report a validation failure as a project-state blocker and a requested execution-gate failure as a blocker for evidence-dependent operations/);
   assert.match(existingSetup, /without repeating backup index inspection, repairing history, or inferring a migration/);
-  assert.match(setup, /except for the two project-root agent entry files described above/);
-  assert.match(setup, /creates `<project-root>\/START_HERE\.md` from `assets\/START_HERE\.md` only when that path is absent/);
-  assert.match(setup, /preserving every existing file, symlink, or directory with that name/);
+  assert.match(setup, /except for the two project-root agent entries and eligible older `START_HERE\.md` templates/);
+  assert.match(setup, /`<project-root>\/START_HERE\.md` from `assets\/START_HERE\.md`/);
+  assert.match(setup, /`created` means the path was absent/);
+  assert.match(setup, /`unchanged` means the file already matched the installed template/);
+  assert.match(setup, /`replaced`.*atomically updated a regular file with a single hard link.*raw SHA-256 match to a known older template/);
+  assert.match(setup, /`preserved` covers custom or unrecognized content, symlinks, files with multiple hard links, directories/);
+  assert.match(setup, /When `start_here\.status` is `preserved`.*kept the existing `START_HERE\.md`.*`AGENTS\.md#routing`.*default reply/);
   assert.match(setup, /these results do not require `START_HERE\.md` to exist or match the installed template/);
-  assert.match(setup, /`START_HERE\.md` is create-only and never replaces existing content/);
+  assert.doesNotMatch(setup, /`START_HERE\.md` is create-only/);
   const navigation = await readFile(path.join(root, "skills", "setup-author-toolkit", "assets", "START_HERE.md"), "utf8");
   assert.match(navigation, /`PROJECT_STATE\.md`/);
   assert.match(navigation, /`\.author-toolkit\/project\.json`/);

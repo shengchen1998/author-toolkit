@@ -217,14 +217,24 @@ Run `node <setup-skill-root>/scripts/install-entry-files.mjs --project-root <roo
 to repair the two project agent entry files after a successful payload check. It
 checks both targets before writing, preserves correct entries, and atomically
 replaces other regular files or symlinks. Directories and special files at those
-targets are rejected without writing. The same invocation creates a short
-`START_HERE.md` pointing to the manifest, optional `PROJECT_STATE.md` cache, and
-status check only when that path is absent. Any existing file, symlink, or
-directory with that name is preserved. Repeat setup is idempotent; setup's
-following `check --diagnose` verifies the installed payload and both agent
-entries without a second doctor call, but does not require `START_HERE.md`.
-For older navigation files, change just the status link in `START_HERE.md` from
-`AGENTS.md#run-creation-or-revision-from-shared-state` to `AGENTS.md#routing` after updating the project entries.
+targets are rejected without writing.
+
+The same command maintains `START_HERE.md`. Its `start_here.status` result
+explains what happened on this run.
+
+| Status | Result |
+| --- | --- |
+| `created` | The path was missing. Setup installed the navigation template. |
+| `unchanged` | The file already matched the installed template. Setup left it in place. |
+| `replaced` | Setup atomically updated a regular file with a single hard link. The SHA-256 of its raw bytes matched a known older template. |
+| `preserved` | Setup kept custom or unrecognized content, symlinks, files with multiple hard links, directories and other paths intact. |
+
+For `preserved`, setup points you to `AGENTS.md#routing` for current guidance.
+If your customized file still links to `AGENTS.md#run-creation-or-revision-from-shared-state`,
+you can update just that link to `AGENTS.md#routing`.
+The following `check --diagnose` verifies the installed payload and both agent
+entries without a second doctor call. It does not require `START_HERE.md` to
+exist or match the template.
 
 Run `node <setup-skill-root>/scripts/initialize.mjs --project-root <root> --json`
 as setup's sole existing-project initialization implementation. It restores
@@ -394,13 +404,14 @@ A quick run looks like this:
    manifest-schema check accepts v3.1 even if later project-state validation
    fails; setup then reports the project-state blocker without repairing
    manuscript or history.
-   Custom content in these two files is not preserved. Setup creates
-   `START_HERE.md` only when absent as a fixed navigation pointer; existing
-   navigation content is never replaced. For a new project, the scaffold CLI's
+   Custom content in these two files is not preserved. Setup creates a missing
+   `START_HERE.md` and updates recognized, unmodified older templates. It keeps
+   custom navigation intact. For a new project, the scaffold CLI's
    built-in validation gates the new state before entry-file installation; the final diagnostic check
    then revalidates project state together with installation and status results.
    Do not pass a workflow name or operation argument. After a toolkit update, existing v3.1
    projects use the updated installed contracts without another deployment.
+   Run `setup-author-toolkit` again to refresh the project-root files.
    Initial `author-project` read, validation, and status calls report missing
    installed contracts or scripts as an incomplete toolkit installation rather
    than relying on project-local reference copies. Existing projects use the
@@ -760,8 +771,9 @@ rejected and are not converted automatically.
 `author-project read` uses `read.mjs` for a bounded validated projection with
 resolved paths, complete current-scope hashes, and pending-artifact counts. Its
 failure output is bounded by default; `--details` returns complete failed checks.
-Read `START_HERE.md` for the fixed root navigation pointer, then
-`PROJECT_STATE.md` when present; use `validate` for registered files
+Use `START_HERE.md` for project navigation. Read `PROJECT_STATE.md` only after
+a successful `--digest` refresh or when a later check reports a reusable snapshot.
+Use `validate` for registered files
 and current hashes, `status` for current scope, pending action, recorded blockers,
 and execution receipts, and `status --digest` for navigation counts, latest
 pointers, and next action. `--scope-id` filters unverified approvals and a blocked
@@ -809,9 +821,9 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
 - `project.json` records project registration, artifact locations, and optional
   `current_scope` and `pending_action`. It has no `workflow.name`,
   `current_stage`, or `stages` state.
-- `START_HERE.md` is a create-only setup navigation file pointing to the
-  manifest, optional navigation cache, and status command. Existing content is
-  preserved, and neither preflight nor validation requires it.
+- `START_HERE.md` points to the manifest, optional navigation cache and status
+  check. Setup refreshes known older templates and preserves custom navigation.
+  Neither preflight nor validation requires this file.
 - New pending actions retain at most eight inline artifacts. Longer complete
   lists live in `.author-toolkit/pending-artifacts.json`, linked by
   `pending_action.artifact_index`; `set-pending.mjs` validates and writes the

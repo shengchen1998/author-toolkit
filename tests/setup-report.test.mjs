@@ -137,6 +137,7 @@ test("setup report captures and renders a new project without resubmitting JSON"
   );
   assert.match(report, /Installation: passed\n- Project state: passed\n- Strategy gate: not requested/);
   assert.match(report, /Setup readiness: ready/);
+  assert.match(report, /- START_HERE\.md: created/);
   assert.match(report, /Language: zh-CN/);
   assert.match(report, /Current scope: none recorded/);
   assert.match(report, /Current scope hashes: not applicable/);
@@ -148,6 +149,7 @@ test("setup report captures and renders a new project without resubmitting JSON"
 
 test("setup report renders an existing scope and omits a reusable cache detail", async (t) => {
   const { projectRoot } = await fixture(t, { existing: true });
+  await cp(path.join(root, "tests", "fixtures", "start-here-6b6c00d.md"), path.join(projectRoot, "START_HERE.md"));
   const reportStore = begin(projectRoot);
   captureDoctor(reportStore);
   const initialized = capture(reportStore, "initialize", ["--project-root", projectRoot]);
@@ -171,6 +173,7 @@ test("setup report renders an existing scope and omits a reusable cache detail",
   assert.equal(check.navigation_cache.reusable, true);
 
   const report = render(reportStore);
+  assert.match(report, /- START_HERE\.md: replaced/);
   assert.match(report, new RegExp(`Current scope: ${scopeId} \\(confirmed\\)`));
   assert.match(report, /Current scope hashes: recorded; validation: passed/);
   assert.match(report, /manuscript\/chapter-01\.md: [a-f\d]{64}/);

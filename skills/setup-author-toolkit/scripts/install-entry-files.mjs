@@ -21,12 +21,13 @@ Install AGENTS.md from the verified setup payload and link CLAUDE.md to the
 relative target AGENTS.md. Both targets are checked before writing. Correct
 entries remain unchanged; other regular files and symlinks are atomically
 replaced. Directories and special files are rejected without writing.
-START_HERE.md is created only when absent; every existing path with that name
-is preserved without inspection or replacement. Project manifests, manuscript,
-history, and Git state are not inspected or changed. During setup,
-check.mjs --project-root DIR --diagnose verifies the payload, both agent entry
-files, and project state afterward without another doctor call; it does not
-require START_HERE.md. Argument errors exit 2; other failures exit 1.`);
+START_HERE.md is created when absent. An exact copy of a known older template
+in a regular file with one link is atomically replaced. The current template
+stays unchanged. Custom files, symlinks, hard links and directories are
+preserved. Project manifests, manuscript, history, and Git state are left alone.
+During setup, check.mjs --project-root DIR --diagnose verifies the payload,
+both agent entry files and project state without another doctor call. It does
+not require START_HERE.md. Argument errors exit 2. Other failures exit 1.`);
 }
 
 function options(args) {
@@ -58,8 +59,9 @@ try {
       console.log(`AGENTS.md: ${result.agents.status}`);
       console.log(`CLAUDE.md -> AGENTS.md: ${result.claude.status}`);
       console.log(`START_HERE.md: ${result.start_here.status}`);
-      const statuses = [result.agents.status, result.claude.status];
-      console.log(`Entry files: ${statuses.every((status) => status === "unchanged") ? "unchanged" : "updated"}`);
+      const updated = [result.agents, result.claude, result.start_here]
+        .some(({ status }) => status === "created" || status === "replaced");
+      console.log(`Entry files: ${updated ? "updated" : "unchanged"}`);
     }
   }
 } catch (error) {

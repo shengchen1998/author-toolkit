@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "04b830b93acdf8ad391a3f9078bfc2fb49086a01602df424813f56818ce52d6c"
+      "sha256": "619df8f6c062573ccf0ca6292a80e8560591ed19ed37544e01b6d228ba5cd3f3"
     },
     {
       "path": "assets/AGENTS.md",
@@ -92,7 +92,7 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "68386e2027d5d59a6bedf90ba42d033e36e5dcbac0108edc351b01b00ca3740b"
+      "sha256": "dd158da29ea4421b65555cacb18652b64b67761ded39188265f405942f95ca8a"
     },
     {
       "path": "assets/references/workflow-reporting.md",
@@ -136,7 +136,7 @@
     },
     {
       "path": "scripts/install-entry-files.mjs",
-      "sha256": "ca698b990e4f9faf889de0384dadd166ea947994f3c0feffe31bcce7e60c401c"
+      "sha256": "a503a1a3483eb645fac26db0fec0047a551782e2dd716243ac1788220825c507"
     },
     {
       "path": "scripts/intake-inventory.mjs",
@@ -316,7 +316,7 @@
     },
     {
       "path": "scripts/lib/setup-entry-files.mjs",
-      "sha256": "7d346a063909bd7364228d8876aee0a0623bc0b4927056854eafd3ba481025f5"
+      "sha256": "87533466d746f9101e186e52e405f2e8cad78cff2695f2d4e41dce6decc657dc"
     },
     {
       "path": "scripts/lib/setup-payload.mjs",
@@ -336,7 +336,7 @@
     },
     {
       "path": "scripts/lib/terminology.mjs",
-      "sha256": "09f755efe591e878e5b417c43c8853b0adb3d981b005af5e9179de0e64b4a1ce"
+      "sha256": "95f18b29c6b52d092563e6593f18eeb930888f40240e6ddf9b78ef2b3dca153f"
     },
     {
       "path": "scripts/lib/test-hooks.mjs",

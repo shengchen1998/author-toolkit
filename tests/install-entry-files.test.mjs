@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, lstat, mkdir, mkdtemp, readFile, readlink, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, link, lstat, mkdir, mkdtemp, readFile, readlink, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -8,6 +8,7 @@ import { root } from "./helpers.mjs";
 
 const tool = path.join(root, "scripts", "install-entry-files.mjs");
 const installedSource = path.join(root, "skills", "setup-author-toolkit");
+const oldNavigation = path.join(root, "tests", "fixtures", "start-here-6b6c00d.md");
 
 function run(args, options = {}) {
   return spawnSync(process.execPath, [options.tool ?? tool, ...args], {
@@ -56,15 +57,92 @@ test("install-entry-files creates both agent entries and navigation from an unre
   await validEntries(setupRoot, projectRoot);
   const agentsStats = await lstat(path.join(projectRoot, "AGENTS.md"));
   const claudeStats = await lstat(path.join(projectRoot, "CLAUDE.md"));
+  const navigationStats = await lstat(path.join(projectRoot, "START_HERE.md"));
 
   const unchanged = run(["--project-root", projectRoot], { cwd: setupRoot });
   assert.equal(unchanged.status, 0, unchanged.stderr);
   assert.equal(
     unchanged.stdout,
-    "AGENTS.md: unchanged\nCLAUDE.md -> AGENTS.md: unchanged\nSTART_HERE.md: preserved\nEntry files: unchanged\n",
+    "AGENTS.md: unchanged\nCLAUDE.md -> AGENTS.md: unchanged\nSTART_HERE.md: unchanged\nEntry files: unchanged\n",
+    "Register each new START_HERE.md template in startHereTemplates so the next release can upgrade it",
   );
   assert.equal((await lstat(path.join(projectRoot, "AGENTS.md"))).ino, agentsStats.ino);
   assert.equal((await lstat(path.join(projectRoot, "CLAUDE.md"))).ino, claudeStats.ino);
+  assert.equal((await lstat(path.join(projectRoot, "START_HERE.md"))).ino, navigationStats.ino);
+});
+
+test("installed CLI upgrades an old navigation template even when both agent entries are current", async (t) => {
+  const { setupRoot, projectRoot } = await fixture(t);
+  const installed = { tool: path.join(setupRoot, "scripts", "install-entry-files.mjs") };
+  const startHere = path.join(projectRoot, "START_HERE.md");
+  const initial = run(["--project-root", projectRoot], installed);
+  assert.equal(initial.status, 0, initial.stderr);
+  await writeFile(startHere, await readFile(oldNavigation));
+  await chmod(startHere, 0o664);
+  const old = await lstat(startHere);
+
+  const upgraded = run(["--project-root", projectRoot], installed);
+  assert.equal(upgraded.status, 0, upgraded.stderr);
+  assert.equal(
+    upgraded.stdout,
+    "AGENTS.md: unchanged\nCLAUDE.md -> AGENTS.md: unchanged\nSTART_HERE.md: replaced\nEntry files: updated\n",
+  );
+  await validEntries(setupRoot, projectRoot);
+  const current = await lstat(startHere);
+  assert.notEqual(current.ino, old.ino);
+  assert.equal(current.mode & 0o777, old.mode & 0o777);
+  const repeated = run(["--project-root", projectRoot, "--json"], installed);
+  assert.equal(repeated.status, 0, repeated.stderr);
+  assert.equal(JSON.parse(repeated.stdout).start_here.status, "unchanged");
+  assert.equal((await lstat(startHere)).ino, current.ino);
+});
+
+test("install-entry-files preserves edits and links even if they resemble an old template", async (t) => {
+  const { projectRoot } = await fixture(t);
+  const startHere = path.join(projectRoot, "START_HERE.md");
+  const source = path.join(projectRoot, "original.md");
+  const original = await readFile(oldNavigation, "utf8");
+  const edited = original.replace("# Start here", "# Start Here");
+  assert.notEqual(edited, original);
+  assert.equal(Buffer.byteLength(edited), Buffer.byteLength(original));
+
+  async function verifyPreserved() {
+    const before = await lstat(startHere);
+    const result = run(["--project-root", projectRoot, "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).start_here.status, "preserved");
+    assert.equal((await lstat(startHere)).ino, before.ino);
+  }
+  await writeFile(startHere, edited);
+  await verifyPreserved();
+  assert.equal(await readFile(startHere, "utf8"), edited);
+  await rm(startHere);
+  await writeFile(source, original);
+  await link(source, startHere);
+  await verifyPreserved();
+  await rm(startHere);
+  await symlink("original.md", startHere);
+  await verifyPreserved();
+  assert.equal(await readlink(startHere), "original.md");
+  assert.equal(await readFile(source, "utf8"), original);
+  await rm(source);
+  await verifyPreserved();
+  assert.equal(await readlink(startHere), "original.md");
+});
+
+test("repairing a hard-linked agent entry cannot make navigation eligible for replacement", async (t) => {
+  const { projectRoot } = await fixture(t);
+  const startHere = path.join(projectRoot, "START_HERE.md");
+  const agents = path.join(projectRoot, "AGENTS.md");
+  await cp(oldNavigation, startHere);
+  await link(startHere, agents);
+  const result = run(["--project-root", projectRoot, "--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  const entries = JSON.parse(result.stdout);
+  assert.equal(entries.agents.status, "replaced");
+  assert.equal(entries.start_here.status, "preserved");
+  assert.deepEqual(await readFile(startHere), await readFile(oldNavigation));
+  assert.deepEqual(await readFile(agents), await readFile(path.join(installedSource, "assets", "AGENTS.md")));
 });
 
 test("install-entry-files preserves existing navigation files and directories", async (t) => {
@@ -98,6 +176,7 @@ test("install-entry-files preserves existing navigation files and directories", 
   const recreated = run(["--project-root", projectRoot]);
   assert.equal(recreated.status, 0, recreated.stderr);
   assert.match(recreated.stdout, /START_HERE\.md: created/);
+  assert.match(recreated.stdout, /Entry files: updated/);
   await validEntries(setupRoot, projectRoot);
 });
 
@@ -162,7 +241,7 @@ test("install-entry-files verifies the installed copy and reports argument error
   const help = run(["--help"], { tool: installedTool });
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /check\.mjs --project-root DIR --diagnose/);
-  assert.match(help.stdout, /START_HERE\.md is created only when absent/);
+  assert.match(help.stdout, /START_HERE\.md is created when absent.*known older template/);
   assert.doesNotMatch(help.stdout, /Run doctor\.mjs/);
   for (const args of [[], ["--project-root"], ["--unknown"], ["--project-root", projectRoot, "extra"]]) {
     const invalid = run(args);
@@ -172,10 +251,12 @@ test("install-entry-files verifies the installed copy and reports argument error
 
   await writeFile(path.join(setupRoot, "assets", "references", "terminology.md"), "drift\n");
   await writeFile(path.join(projectRoot, "AGENTS.md"), "preserve\n");
+  await writeFile(path.join(projectRoot, "START_HERE.md"), await readFile(oldNavigation));
   const payloadFailure = run(["--project-root", projectRoot], { tool: installedTool });
   assert.equal(payloadFailure.status, 1);
   assert.match(payloadFailure.stderr, /payload is incomplete/);
   assert.equal(await readFile(path.join(projectRoot, "AGENTS.md"), "utf8"), "preserve\n");
+  assert.deepEqual(await readFile(path.join(projectRoot, "START_HERE.md")), await readFile(oldNavigation));
 
   const missingRoot = run(["--project-root", path.join(projectRoot, "missing")]);
   assert.equal(missingRoot.status, 1);

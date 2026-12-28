@@ -6,6 +6,7 @@ const setupContractValues = [
   "Setup `setup.installation`",
   "Setup `setup.project_state`",
   "Setup `setup.strategy_gate`",
+  "Setup `start_here.status`",
   "Scope `status`",
   "Pending action `status`",
   "Approval `Status`",
