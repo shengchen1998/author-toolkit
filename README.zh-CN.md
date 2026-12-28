@@ -105,6 +105,7 @@ doctor 的 JSON 以 `version` 返回工具包发布版本, 以 `payload_digest` 
 重复 setup 幂等执行.
 随后由 setup 的 `check --diagnose` 核对安装载荷和两个代理入口文件, 无需再次运行 doctor;
 该检查不要求 `START_HERE.md` 存在或与模板一致.
+旧项目更新入口文件后，若 `START_HERE.md` 仍指向 `AGENTS.md#run-creation-or-revision-from-shared-state`，只需把该链接目标改为 `AGENTS.md#routing`，保留其余自定义内容。
 
 运行 `node <setup-skill-root>/scripts/initialize.mjs --project-root <root> --json` 执行现有项目唯一的初始化实现.
 它会重建缺失的注册目录, 仅在缺失时创建备份索引, 并返回有界投影、注册路径、当前范围、待处理操作、备份索引状态和校验结果.
@@ -228,6 +229,7 @@ npx skills update
    展示每条具体修改提案及按意见重写后的候选文本前, 先逐项完成上下文适配检查: 阅读完整局部场景及必要历史,
    核对指代和连续性, 人物与物品的熟悉程度和既往接触, 词语与动作重复, 语体与搭配, 请求意图及伏笔/揭示依赖,
    并将准确候选文本放回连续正文复读. 这项编辑判断不会扩大修改或复核范围.
+   即使只为消除重复，也会检查改句是否改变了人物欲望的性质或强度，把意愿写成决定，或把主动选择写成被动反应。
    如果新增的动机只是说得通，原文和你的决定都没有给出依据，agent 会保留原有的含糊之处。
 
 ### 从发现项到修订计划
@@ -451,6 +453,7 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
 当前策略必须请作者选择继续寻找证据, 或结束恢复并明确该范围未达到当前草稿修订收敛; 不能把重跑修订、新范围或新基线当作执行证据的替代品.
 独立 `read.mjs`、`validate.mjs` 和 `status.mjs` 保留用于定向投影、独立产物校验、严格执行门禁和详细诊断;
 组合启动成功后不再重复调用它们.
+[`read.mjs` 等默认返回 JSON 的命令](docs/architecture.md#cli-guide) 也接受 `--json`，输出结构不变。`validate.mjs` 默认输出文本，程序读取校验结果时加 `--json`。中文计量结果直接读取 `literals` 数组，分页列表分别读取 `sentences.items` 和 `triples.items`。
 
 - `project.json`: 项目登记, 产物路径, 以及可选的 `current_scope` 和 `pending_action`.
 - `START_HERE.md`: setup 仅在缺失时创建的导航文件, 指向 manifest、可选导航缓存和状态命令.
@@ -515,7 +518,8 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `(path, sha256)` 与 `source_report.inputs`（`version_type: "sha256"`）的一致性及当前范围
   （`check --full` 共享同一依赖校验）, 保留其他操作并在共享写入锁下原子更新覆盖索引.
   用 `coverage-index.mjs --manifest FILE --inspect prose` 按正文路径和审计名核对标准 18 项, 可重复 `--audit NAME` 和 `--path PATH` 收窄范围.
-  从 `first_needed` 续做, 用 `--scaffold-unit --accumulate prose` 在锁内保留可复用单元并列出排除项, 完成所选项后单独登记综合报告.
+  从 `first_needed` 续做。每个完整局部覆盖单元用 [`scaffold-report.mjs --preset prose --record-findings --accumulate prose`](skills/author-project/references/operations.md#scaffold-report) 一次核对子检查、发布报告、登记发现项并更新覆盖索引，`coverage.registration.first_needed` 返回本次所选路径上的首个缺口。
+  综合报告用同一命令，设 `audit: "prose"`，由 CLI 根据核验过的单元生成来源链接和子检查集合。默认要求当前范围全部 18 项，用 `--audit NAME` 和 `--input PATH` 明确收窄。报告声明与所选范围冲突时，发布前就会停止。
   登记和 `check --full` 按中文规则核对子检查, 逐对验证所选路径和审计. 输入变化仍作为非阻断差异报告, 失效证据不能复用.
   语义覆盖, 证据复用和综合判断仍由当前写作技能负责.
 - `sessions/`: 已完成工作, 待决事项, 备份路径和停止位置.
@@ -579,6 +583,8 @@ hash 或故事状态.
 原范围保持与来源报告绑定, 组合后的覆盖索引和新综合报告使用目标范围. `partial`, `skipped`,
 `stale` 的覆盖单元和综合报告单元都不能复用. 无关修改可保留未受影响的局部覆盖单元, 但受影响的卷,
 故事阶段, 当前范围或全书综合报告必须按当前输入重新评价.
+
+在授权范围内，[`author-review`](skills/author-review/SKILL.md#run-layered-reviews) 会直接分派可执行的复核任务。隔离上下文数量有限时依次执行。只有你指定交接、宿主无法隔离或实际分派失败且无法恢复时，才转为独立会话交接并记录原因。
 
 大稿件的 `author-review` 先阅读实际正文 chunks, 再综合卷或故事阶段, 最后综合全书. `intent` 与
 `standards` 可以并行。新读者按顺序阅读，每个新版本都从独立上下文开始。续读只能恢复同一复核任务、
@@ -690,6 +696,7 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 ```
 
 `validate.mjs --review-job FILE` 逐项显示通过校验的复核任务所声明的进度和下一步。
+分派前加 `--project-root DIR` 校验已确认范围、文件顺序、哈希和新读者任务关联的读者状态。新建任务时先准备独立的零进度读者状态文件。
 调用者核实证据后，在授权范围内同轮推进到分卷和全书综合报告及结果汇总。
 单独指定 `collect` 时，仅评估已有证据并列出缺口。
 

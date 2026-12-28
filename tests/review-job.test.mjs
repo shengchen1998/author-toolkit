@@ -7,6 +7,7 @@ import {
   validateReaderStateForJob,
   validateReaderStateMarkdown,
   validateReviewJob,
+  validateReviewJobWithProject,
 } from "../scripts/lib/index.mjs";
 
 const timestamp = "2026-11-04T00:00:00Z";
@@ -116,6 +117,31 @@ test("review progress respects the resume pointer and identifies missing synthes
   assert.equal(validateReviewJob(job).next, "chunk:chunk-001");
   job.next_chunk_id = "chunk-002";
   assert.equal(validateReviewJob(job).next, "chunk:chunk-002");
+});
+
+test("project review jobs require current ordered inputs, with ordered subsets in request mode", async () => {
+  const job = { ...reviewJob(), perspective: "intent" };
+  const scope = {
+    scope_id: job.scope_id,
+    status: "confirmed",
+    files: [
+      { path: "manuscript/prologue.md", sha256: "b".repeat(64) },
+      ...job.files,
+    ],
+  };
+  const validate = () => validateReviewJobWithProject(job, ".", scope);
+  assert.equal((await validate()).valid, false);
+  job.mode = "request";
+  assert.equal((await validate()).valid, true);
+  job.files = [job.files[0], { ...scope.files[0], line_count: 1 }];
+  assert.equal((await validate()).valid, false);
+  job.files.reverse();
+  assert.equal((await validate()).valid, true);
+  scope.files[1] = { ...scope.files[1], sha256: "c".repeat(64) };
+  assert.equal((await validate()).valid, false);
+  scope.files[1] = job.files[1];
+  scope.status = "proposed";
+  assert.equal((await validate()).valid, false);
 });
 
 test("fresh review sequence numbers are continuous for resumable state", () => {
@@ -254,6 +280,23 @@ test("reader state validates as JSON or Markdown and preserves continuous fresh 
   assert.ok(result.errors.some((error) => error.keyword === "reader-sequence"));
 
   assert.equal(validateReaderStateMarkdown("# Missing state").valid, false);
+});
+
+test("fresh reader state must cover the completed prefix and cannot finish before the last chunk", () => {
+  const job = reviewJob();
+  const state = readerState();
+  assert.equal(validateReaderStateForJob(state, job).valid, false);
+  const gap = structuredClone(job);
+  gap.chunks[0].status = "pending";
+  assert.ok(validateReaderStateForJob(state, gap).errors.some((error) => error.keyword === "reader-job-chain"));
+  Object.assign(job, { status: "in_progress", coverage: "partial", next_chunk_id: "chunk-002" });
+  for (const unit of [job.chunks[1], job.volumes[0], job.book]) {
+    Object.assign(unit, { status: "pending", report: null });
+  }
+  assert.equal(validateReviewJob(job).valid, true);
+  assert.equal(validateReaderStateForJob(state, job).valid, true);
+  assert.equal(validateReaderStateForJob({ ...state, status: "complete" }, job).valid, false);
+  assert.equal(validateReaderStateForJob({ ...state, chunks: [], next_sequence: 1 }, job).valid, false);
 });
 
 test("fresh reader state matches its job identity, chunks, sources, reports, and file order", () => {

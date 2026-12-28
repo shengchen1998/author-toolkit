@@ -21,6 +21,8 @@ function usage() {
   node scripts/intake-inventory.mjs --project-root DIR
   node scripts/intake-inventory.mjs --manifest FILE
 
+JSON is the default output. The optional --json flag preserves it.
+
 Return every current manuscript path, Unicode code-point count, SHA-256 hash,
 structure metrics (lines, paragraphs, and quartiles { p25_line, p50_line,
 p75_line }), and non-manuscript inventory exclusion as JSON. Hashes cover the
@@ -39,6 +41,7 @@ exit 1.`);
 function options(args) {
   const result = {};
   for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--json") continue;
     if (["--project-root", "--manifest"].includes(args[index]) && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = args[index] === "--project-root" ? "projectRoot" : "manifest";
       result[field] = path.resolve(args[++index]);

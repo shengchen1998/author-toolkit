@@ -1814,6 +1814,21 @@ test("project-aware draft baseline validation warns on verbatim ASCII and Chines
   );
   assert.match(cliProject.stdout, /0 failures/);
 
+  const json = runValidator(["--project-root", enProject, "--draft-baseline", warnedFile, "--json"], enDir);
+  assert.equal(json.status, 0, json.stderr);
+  const check = JSON.parse(json.stdout).checks.at(-1);
+  assert.equal(check.summary.observed, 1);
+  assert.equal(check.warnings[0].keyword, "draft-baseline-warning");
+  assert.match(check.warnings[0].message, /verbatim/);
+  assert.doesNotMatch(json.stdout, /At 23:10/);
+
+  const mismatch = path.join(enProject, "mismatch.md");
+  await writeFile(mismatch, revisionFixture("Original wording. (`manuscript/1.md:5`)", "Replacement wording."));
+  const failed = runValidator(["--draft-baseline", mismatch, "--json"], enDir);
+  assert.equal(failed.status, 1);
+  assert.match(JSON.parse(failed.stdout).checks[0].errors[0].message, /resulting statement/);
+  assert.doesNotMatch(failed.stdout, /Original wording|Replacement wording/);
+
   const cliStandalone = runValidator(["--draft-baseline", warnedFile], enDir);
   assert.equal(cliStandalone.status, 0, cliStandalone.stderr);
   assert.doesNotMatch(cliStandalone.stdout, /  warning:/);

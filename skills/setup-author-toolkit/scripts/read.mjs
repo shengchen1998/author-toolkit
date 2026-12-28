@@ -8,10 +8,11 @@ import { concise, failedCheck, manifestProjection } from "./lib/read-projection.
 
 function usage() {
   console.log(`Usage:
-  node scripts/read.mjs --project-root DIR
-  node scripts/read.mjs --manifest FILE
-    [--details]
+  node scripts/read.mjs --project-root DIR [--details] [--json]
+  node scripts/read.mjs --manifest FILE [--details] [--json]
 
+JSON is the default. Optional --json keeps the same output and exit status.
+Read stdout on success and stderr on validation failure.
 Return validated project registration, resolved paths, current scope, and a
 bounded pending-action projection. Artifact counts include the pending artifact
 index without returning its complete list. Failed validation returns only failed
@@ -23,9 +24,11 @@ command writes nothing.`);
 function options(args) {
   const result = {};
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--project-root" && args[index + 1]) {
+    if (args[index] === "--json") continue;
+    const hasValue = args[index + 1] && !args[index + 1].startsWith("--");
+    if (args[index] === "--project-root" && hasValue) {
       result.projectRoot = path.resolve(args[++index]);
-    } else if (args[index] === "--manifest" && args[index + 1]) {
+    } else if (args[index] === "--manifest" && hasValue) {
       result.manifest = path.resolve(args[++index]);
     } else if (args[index] === "--details") {
       result.details = true;
@@ -64,6 +67,6 @@ try {
   }
 } catch (error) {
   console.error(JSON.stringify({ valid: false, error: concise(error.message, 500) }));
-  if (error.code === "ERR_ARGUMENT") usage();
+  if (error.code === "ERR_ARGUMENT" && !process.argv.slice(2).includes("--json")) usage();
   process.exitCode = error.code === "ERR_ARGUMENT" ? 2 : 1;
 }

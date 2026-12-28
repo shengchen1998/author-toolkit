@@ -1,5 +1,9 @@
+import { lstat, readFile, realpath } from "node:fs/promises";
+import path from "node:path";
+
 import { validateMarkdownEnvelope } from "./markdown.mjs";
-import { validateReaderStateSchema, validateReviewJobSchema } from "./schemas.mjs";
+import { validateReaderStateSchema, validateRelativePath, validateReviewJobSchema } from "./schemas.mjs";
+import { isInsideRoot } from "./tmp-cleanup.mjs";
 
 function reviewError(instancePath, keyword, message) {
   return { instancePath, keyword, message, params: {} };
@@ -348,6 +352,51 @@ export function validateReviewJob(value) {
   return { ...result, valid, errors, coverage, ...(valid ? { next: nextReviewStep(value, coverage) } : {}) };
 }
 
+export async function validateReviewJobWithProject(job, projectRoot, scope) {
+  const result = validateReviewJob(job);
+  if (!result.valid) return result;
+  const errors = [];
+  if (scope?.status !== "confirmed" || job.scope_id !== scope.scope_id) {
+    errors.push(reviewError("/scope_id", "review-scope", "review job requires the confirmed current scope"));
+  } else {
+    const paths = new Set(job.files.map((file) => file.path));
+    const expected = job.mode === "request" ? scope.files.filter((file) => paths.has(file.path)) : scope.files;
+    if (job.files.length !== expected.length ||
+        job.files.some((file, index) => file.path !== expected[index].path || file.sha256 !== expected[index].sha256)) {
+      errors.push(reviewError("/files", "review-scope", "review files must match the confirmed scope in reading order and SHA-256"));
+    }
+  }
+  if (job.perspective === "fresh") {
+    const state = await inspectReviewReaderState(projectRoot, job);
+    for (const error of state.errors) {
+      errors.push({ ...error, message: `${job.reviewer_state_path}: ${error.message}` });
+    }
+  }
+  return errors.length ? { valid: false, errors } : result;
+}
+
+export async function inspectReviewReaderState(projectRoot, job) {
+  try {
+    if (!validateRelativePath(job.reviewer_state_path).valid) {
+      throw new Error("reader-state path must be project-relative");
+    }
+    const target = path.resolve(projectRoot, job.reviewer_state_path);
+    if (!(await lstat(target)).isFile() || !isInsideRoot(await realpath(projectRoot), await realpath(target))) {
+      throw new Error("reader-state must be a regular file inside the project root");
+    }
+    const text = await readFile(target, "utf8");
+    let state;
+    try {
+      state = JSON.parse(text);
+    } catch {
+      return validateMarkdownEnvelope(text, (value) => validateReaderStateForJob(value, job));
+    }
+    return validateReaderStateForJob(state, job);
+  } catch (error) {
+    return { valid: false, errors: [reviewError("/reviewer_state_path", "reader-state", error.message)] };
+  }
+}
+
 export function validateReaderState(value) {
   const result = validateReaderStateSchema(value);
   const errors = [...result.errors];
@@ -417,6 +466,15 @@ export function validateReaderStateForJob(value, job) {
 
   const chunks = objectArray(value?.chunks);
   const jobChunks = objectArray(job?.chunks);
+  if (job?.perspective === "fresh") {
+    const completed = jobChunks.filter((chunk) => chunk.status === "complete");
+    if (chunks.length !== completed.length) {
+      errors.push(reviewError("/chunks", "reader-job-chain", "fresh reader state must match all completed review chunks"));
+    }
+    if (value?.status === "complete" && completed.length !== jobChunks.length) {
+      errors.push(reviewError("/status", "reader-job-chain", "fresh reading cannot finish with unread chunks"));
+    }
+  }
   const jobChunksById = new Map(jobChunks.map((chunk) => [chunk.chunk_id, chunk]));
   const fileIndexes = new Map(objectArray(job?.files).map((file, index) => [file.path, index]));
   let previousFileIndex = -1;
@@ -476,7 +534,7 @@ export function validateReaderStateForJob(value, job) {
     if (job?.perspective === "fresh") {
       const expectedChunk = jobChunks[chunkIndex];
       if (
-        !expectedChunk ||
+        expectedChunk?.status !== "complete" ||
         expectedChunk.chunk_id !== chunk.chunk_id ||
         expectedChunk.sequence !== chunk.sequence
       ) {
@@ -484,7 +542,7 @@ export function validateReaderStateForJob(value, job) {
           reviewError(
             `/chunks/${chunkIndex}/chunk_id`,
             "reader-job-chain",
-            "fresh reader chunks must form a continuous prefix of the review job chunks",
+            "fresh reader chunks must form a continuous prefix of completed review job chunks",
           ),
         );
       }

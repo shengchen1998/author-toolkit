@@ -7,9 +7,10 @@ import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { prepareEditBatch, previewEditBatch } from "./lib/index.mjs";
 
 const usage = `Usage:
-  node scripts/prepare-edit-batch.mjs --project-root DIR --scope-id ID
+  node scripts/prepare-edit-batch.mjs --project-root DIR --scope-id ID [--json]
     (--preview [--context N] | --output .author-toolkit/.tmp/NAME.json) < edits.json
 
+Both modes return JSON by default. --json is optional.
 Read strict UTF-8 JSON from stdin:
   {"files":[{"path":"manuscript/1.md","input_sha256":"<64 lowercase hex digits>",
     "edits":[{"before":"unique literal","after":"exact replacement"}]}]}
@@ -46,6 +47,7 @@ if (hasHelpFlag(process.argv.slice(2))) {
     const { values } = parseArgs({ options: {
       "project-root": { type: "string" },
       "scope-id": { type: "string" },
+      json: { type: "boolean" },
       preview: { type: "boolean" },
       context: { type: "string" },
       output: { type: "string" },

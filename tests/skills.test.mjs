@@ -1891,11 +1891,12 @@ test("shared and standalone prose advance verified audits with findings and stop
   assert.match(continuation, /`engine\.degraded=false`/);
   assert.match(continuation, /language-inapplicable subchecks/);
   assert.match(continuation, /Advance with or without findings when `operation_coverage=full`.*language coverage is full.*`engine.degraded=false`/);
-  assert.match(continuation, /scaffold-report\.mjs --record-findings --cleanup-inputs --json[\s\S]*returned immutable report `path`, never the cleaned body or envelope[\s\S]*--scaffold-unit --source-report <path>/);
-  assert.match(continuation, /index the run in the tracker before continuing/);
+  assert.match(continuation, /--body FILE.*--envelope FILE.*Never interpolate report text into shell commands/);
+  assert.match(continuation, /--preset prose --record-findings --accumulate prose --cleanup-inputs --json.*--audit NAME.*report `path` and `coverage\.path`/);
   assert.match(continuation, /--inspect prose.*--audit NAME.*first_needed/);
-  assert.match(continuation, /--accumulate prose.*registration\.excluded/);
-  assert.match(continuation, /requested_audits=.*--synthesis-coverage full/);
+  assert.match(continuation, /coverage\.registration\.excluded.*coverage\.registration\.first_needed/);
+  assert.match(continuation, /audit: "prose".*derives `requested_audits=`.*`subchecks=`.*verified units/);
+  assert.doesNotMatch(continuation, /--scaffold-unit|--subcheck /);
   assert.match(continuation, /Stop on failed writes.*partial, skipped, degraded or failed applicable coverage/);
   assert.match(continuation, /fixes are in scope and a concrete candidate is ready, stop for review/);
   assert.match(continuation, /Before drafting the next audit.*structural stability or override.*set-pending --operation prose --status in_progress.*--session-note-stdin --digest.*same turn/);

@@ -73,6 +73,8 @@ When reviewing for voice:
 
 Start with what triggered the action and what the character wants to achieve now. Trace that immediate intent back to a lasting belief or wound only as far as the text supports the link. If several motives fit, flag a gap only when the reader needs the missing link to follow the choice.
 
+When comparing rewrites, apply **Character and object history** in the [context-fit check](context-fit.md) to the original and each version.
+
 ### Consistency vs. Surprise
 
 Characters should be:

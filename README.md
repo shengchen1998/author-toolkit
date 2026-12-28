@@ -223,6 +223,8 @@ status check only when that path is absent. Any existing file, symlink, or
 directory with that name is preserved. Repeat setup is idempotent; setup's
 following `check --diagnose` verifies the installed payload and both agent
 entries without a second doctor call, but does not require `START_HERE.md`.
+For older navigation files, change just the status link in `START_HERE.md` from
+`AGENTS.md#run-creation-or-revision-from-shared-state` to `AGENTS.md#routing` after updating the project entries.
 
 Run `node <setup-skill-root>/scripts/initialize.mjs --project-root <root> --json`
 as setup's sole existing-project initialization implementation. It restores
@@ -432,6 +434,8 @@ A quick run looks like this:
    character and object familiarity, repeated wording and actions, voice and
    collocation, request intent and setup/reveal dependencies, and the exact
    replacement in context. This editorial judgment cannot expand the edit or review scope.
+   Even when cutting repetition, the agent checks whether the edit changes the
+   nature or strength of a desire, turns willingness into a decision or alters who acts by choice.
    If a proposed motive is merely plausible, the agent preserves the original
    uncertainty unless the text or your decisions support that motive.
 
@@ -669,7 +673,7 @@ to have an author decision and none to remain `open`.
 
 Within shared `prose`, selected audits 1–18 run one at a time on stable text.
 With or without findings, the agent publishes and indexes each fully covered
-report, builds full local coverage units from its returned path and saves
+report and its full local coverage unit together, then saves
 progress before the next selected audit or authorized operation. It rechecks
 changed inputs, addresses incomplete or degraded coverage and applies the
 same [candidate review and write rules](#what-accepting-an-edit-means).
@@ -793,6 +797,9 @@ when the scope check passes, and index differences without repeating the other
 inspection commands or printing the complete manifest.
 Its execution recovery audit is read-only and never establishes current-draft
 revision convergence by itself.
+[`read.mjs` and other commands that return JSON by default](docs/architecture.md#cli-guide)
+accept an explicit `--json` with the same result. For machine-readable
+artifact checks use `validate.mjs --json`. Its default output is text.
 Use standalone `read.mjs`, `validate.mjs`, and `status.mjs` for targeted
 projections, independent artifact validation, strict execution gates, and
 detailed diagnostics rather than repeating them after a successful combined
@@ -995,6 +1002,10 @@ synthesis units cannot be reused. Unchanged local units can survive unrelated
 edits, but every affected volume, phase, current-scope, or whole-book synthesis
 must be reevaluated for current inputs.
 
+For authorized reviews, [`author-review`](skills/author-review/SKILL.md#run-layered-reviews)
+dispatches ready work directly in isolated contexts, serially if capacity is limited.
+It records the reason for a separate-session handoff when you request one,
+isolation is unavailable or an actual dispatch failure cannot be recovered.
 For large manuscripts, `author-review` reads actual manuscript chunks, then
 synthesizes volume or story-phase results, and finally the book. Intent and
 standards reviewers may run in parallel. Fresh-reader review proceeds in reading
@@ -1112,7 +1123,10 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 ```
 
 `validate.mjs --review-job FILE` shows each valid job's declared progress and
-next structural step. The caller checks evidence and continues authorized work
+next structural step. Before dispatch, add `--project-root DIR` to verify the
+confirmed scope, file order, hashes and each fresh job's linked reader-state.
+A new fresh job needs a separate state file with zero completed chunks.
+The caller checks evidence and continues authorized work
 through volume and book synthesis and collection in the same turn. `collect`
 alone evaluates existing evidence and returns gaps.
 
@@ -1174,12 +1188,18 @@ Without an explicit timestamp, an unchanged generated brief keeps its original t
 
 For repeated checks, `check.mjs --full --json --summary` omits routine passing evidence rows while retaining mismatches and blockers.
 For Chinese frequency audits, repeat `--literal TERM` in the prose skill’s `chinese-sentences.mjs` to count exact matches by line in the current file.
+Read the `literals` array directly. The separate paged lists use `sentences.items` and `triples.items`.
 
 `coverage-index.mjs --manifest FILE --inspect prose` checks the 18 standard audits
 by source identity and manuscript path. Repeat `--audit NAME` and `--path PATH`
-for a narrower request. Resume at `first_needed`. `--scaffold-unit --accumulate prose`
-keeps matching units under the write lock and reports excluded units. Register the
-synthesis explicitly after completing the selection. Registration and `check --full`
+for a narrower request. Resume at `first_needed`. For each full local coverage unit,
+use [`scaffold-report.mjs --preset prose --record-findings --accumulate prose`](skills/author-project/references/operations.md#scaffold-report).
+It checks the declared subchecks, records the report and findings and returns
+`coverage.registration.first_needed` for the selected inputs. Use the same command
+for the final synthesis with `audit: "prose"`. It derives source links and subchecks
+from verified units. The expected selection defaults to all 18 audits on the
+current scope. Repeat `--audit NAME` and `--input PATH` for a narrower selection.
+A conflicting declaration fails before publication. Registration and `check --full`
 verify the Chinese subchecks against the numbered rules and check each required
 path and audit together. Input changes still surface as non-blocking mismatches
 in `check --full` and prevent reuse.

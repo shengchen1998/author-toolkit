@@ -43,6 +43,10 @@ test("read returns a bounded validated projection and leaves legacy artifacts un
 
   const result = run("read.mjs", ["--manifest", manifestPath]);
   assert.equal(result.status, 0, result.stderr);
+  const explicit = run("read.mjs", ["--manifest", manifestPath, "--json"]);
+  assert.equal(explicit.status, result.status, explicit.stderr);
+  assert.equal(explicit.stdout, result.stdout);
+  assert.equal(explicit.stderr, "");
   const projected = JSON.parse(result.stdout);
   assert.deepEqual(projected.pending_action.artifacts, manifest.pending_action.artifacts.slice(0, 2));
   assert.deepEqual(projected.current_scope.excluded_files, manifest.current_scope.excluded_files);
@@ -114,8 +118,9 @@ test("read bounds failed diagnostics by default and preserves complete details o
   ]);
   assert.doesNotMatch(result.stderr, /"paths": \[/);
 
-  const detailed = run("read.mjs", ["--project-root", projectRoot, "--details"]);
+  const detailed = run("read.mjs", ["--json", "--project-root", projectRoot, "--details"]);
   assert.equal(detailed.status, 1);
+  assert.equal(detailed.stdout, "");
   const complete = JSON.parse(detailed.stderr);
   assert.equal(complete.checks.length, 1);
   assert.equal(complete.checks[0].errors.length, 28);
@@ -224,6 +229,12 @@ test("read and set-pending expose bounded help and argument errors", async (t) =
     assert.equal(run(script, []).status, 2);
   }
   assert.match(run("set-pending.mjs", ["--help"]).stdout, /--digest/);
+  assert.match(run("read.mjs", ["--help"]).stdout, /--json/);
+  const missing = run("read.mjs", ["--project-root", "--json"]);
+  assert.equal(missing.status, 2);
+  assert.equal(missing.stdout, "");
+  assert.equal(JSON.parse(missing.stderr).valid, false);
+  assert.equal(run("read.mjs", ["--project-root", projectRoot, "--json", "--unknown"]).status, 2);
   assert.equal(run("read.mjs", ["--project-root", projectRoot, "--manifest", path.join(projectRoot, ".author-toolkit/project.json")]).status, 2);
 });
 

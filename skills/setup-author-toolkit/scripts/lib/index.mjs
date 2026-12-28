@@ -76,6 +76,7 @@ export {
   validateReaderStateForJob,
   validateReaderStateMarkdown,
   validateReviewJob,
+  validateReviewJobWithProject,
 } from "./review.mjs";
 export { generateReviewBrief, validateReviewBrief } from "./review-brief.mjs";
 export {

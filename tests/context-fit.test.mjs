@@ -87,10 +87,14 @@ test("planning and both chapter routes carry author corrections into conditional
 test("character work and edit proposals check the scene before attributing intent", async () => {
   const character = await read("skills/fiction-workshop/references/character-work.md");
   assert.match(character, /immediate intent.*lasting belief.*text supports the link/i);
+  assert.match(character, /comparing rewrites.*Character and object history.*\(context-fit\.md\).*original and each version/);
   const reference = await read("references/context-fit.md");
   assert.match(reference, /compare the last candidate with the original.*removing the added action/i);
   assert.match(reference, /what is being compared.*basis of comparison/i);
   assert.match(reference, /state of mind.*counterevidence.*revise or drop.*unsupported immediate intention/i);
+  const history = reference.split("**Character and object history:**")[1]?.split("3. **Repetition:**")[0];
+  assert.match(history, /trimming repetition.*wants or feels and how strongly.*established preference.*passing curiosity/);
+  assert.match(history, /hesitation.*willingness or a decision.*deliberate choice.*involuntary reaction.*unintended shifts before presentation/);
   assert.match(reference, /preceding action or perception.*opening reaction.*ending.*next action.*deletion.*newly adjacent/i);
 });
 

@@ -252,7 +252,7 @@ test("prose accumulation checks the remaining gaps after excluding old units", a
     filePath: path.join(root, "skills/prose-mechanics/SKILL.md"),
     sections: ["Shared audit continuation"],
   });
-  assert.match(text, /--accumulate prose --json.*Successful registration.*prior units.*`registration.excluded`.*each reason.*`--inspect prose`.*remaining required gaps/);
+  assert.match(text, /--accumulate prose.*each reason.*`coverage.registration.excluded`.*split inputs, exclusions or recovery.*`--inspect prose`.*remaining required gaps/);
 });
 
 test("the character check grounds new reactions in the scene and keeps findings open for the author", async () => {

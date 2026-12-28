@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
+import { accumulateProseReport, prepareProsePublication } from "./coverage-index.mjs";
 import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
 import { EVIDENCE_REPORT_STAGES, reportFindingIdentities, reuseFindingIdentities } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
@@ -561,6 +562,15 @@ async function rollbackCreatedReport(target, resolvedDestination, originalError,
   }
 }
 
+function withProseSources(body, destination, sources) {
+  const links = sources.map(({ audit, path: source }) => {
+    const relative = path.posix.relative(path.posix.dirname(destination), source);
+    const href = relative.split("/").map(encodeURIComponent).join("/");
+    return `- [${audit}](<${href}>)`;
+  });
+  return `${body.trimEnd()}\n\n## Source reports\n\n${[...new Set(links)].join("\n")}`;
+}
+
 export async function writeScaffoldedReport({
   projectRoot,
   manifestPath,
@@ -579,10 +589,15 @@ export async function writeScaffoldedReport({
   dependencyPaths = [],
   noBaselineDependency = false,
   recordFindings = false,
+  accumulate,
+  audits = [],
   reuseFindingIds = [],
   cleanupInputs = false,
   removeFile = rm,
 }) {
+  if ((accumulate && (accumulate !== "prose" || !recordFindings)) || ((accumulate || audits.length) && preset !== "prose")) {
+    throw reportError("--accumulate prose requires --record-findings; --accumulate and --audit require --preset prose");
+  }
   if (reuseFindingIds.length && !recordFindings) {
     throw reportError("--reuse-finding-id requires --record-findings");
   }
@@ -662,6 +677,8 @@ export async function writeScaffoldedReport({
   let result = reuseFindingIds.length ? null : await prepareReport(resolvedEnvelope);
   const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
   const autoId = envelope.report_id === undefined;
+  let publication;
+  let coverage;
 
   const writeAndVerifyReport = async (history = []) => {
     const stamp = compactUtcTimestamp(result.envelope.created_at, "created_at");
@@ -682,6 +699,16 @@ export async function writeScaffoldedReport({
       const filename = `${stamp}${autoFilename ? suffix : ""}_${result.envelope.stage}.md`;
       resolvedDestination = path.posix.join(normalizedOutputDir, filename);
       ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, resolvedDestination));
+    }
+    publication = await prepareProsePublication({
+      projectRoot, manifest, report: result.envelope, accumulate, audits, inputPaths,
+    });
+    if (accumulate && publication.sources) {
+      const { engine } = result.envelope;
+      result = scaffoldReport({
+        body: withProseSources(body, resolvedDestination, publication.sources),
+        envelope: { ...result.envelope, engine: { ...engine, notes: publication.notes } },
+      });
     }
     await assertAbsent(target);
     await mkdir(path.dirname(target), { recursive: true });
@@ -717,7 +744,7 @@ export async function writeScaffoldedReport({
   };
 
   let recordFindingsResult = null;
-  if (recordFindings || autoId || autoFilename) {
+  if (recordFindings || autoId || autoFilename || resolvedEnvelope.stage === "prose") {
     const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
     recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
       if (recordFindings) {
@@ -740,13 +767,26 @@ export async function writeScaffoldedReport({
       }
       await writeAndVerifyReport(lockedHistory);
       if (!recordFindings) return null;
-      try {
-        return await recordReportFindings(
-          { manifest: resolvedManifestPath, reports: [target] },
-          manifest,
-          { locked: true, lockedHistory },
+      let recorded;
+      const ingest = async () => {
+        recorded = await recordReportFindings(
+          { manifest: resolvedManifestPath, reports: [target] }, manifest, { locked: true, lockedHistory },
         );
+      };
+      try {
+        if (accumulate) {
+          coverage = await accumulateProseReport({
+            projectRoot, manifest, report: result.envelope, reportPath: resolvedDestination, publication, beforeRename: ingest,
+          });
+          if (coverage.registration.evidence_retention?.valid === false) throw reportError("evidence retention failed");
+        } else {
+          await ingest();
+        }
+        return recorded;
       } catch (error) {
+        if (recorded) {
+          throw reportError(`report recorded at ${resolvedDestination}; inspect coverage before resuming: ${error.message}`);
+        }
         await rollbackCreatedReport(target, resolvedDestination, error, removeFile);
         throw error;
       }
@@ -767,6 +807,7 @@ export async function writeScaffoldedReport({
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,
     cleaned_inputs: cleanedInputs,
+    ...(coverage ? { coverage } : {}),
     ...(recordFindingsResult ? { record_findings: recordFindingsResult } : {}),
   };
 }

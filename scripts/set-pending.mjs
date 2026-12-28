@@ -23,6 +23,8 @@ function usage() {
     [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
     [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin] [--digest]
 
+JSON is the default output. The optional --json flag preserves it.
+
 At transitions, use the next authorized --operation with --status in_progress.
 Use awaiting_author for a required author decision and blocked for a blocker.
 pending_action has no completed status: at an explicit pause or the end of
@@ -72,6 +74,8 @@ function options(args) {
     "--updated-at": "updatedAt",
   };
   for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--json") continue;
+    const hasValue = args[index + 1] && args[index + 1] !== "--json";
     const argument = args[index];
     if (argument === "--digest") {
       result.digest = true;
@@ -86,9 +90,9 @@ function options(args) {
       }
       result.sessionNoteFile = value;
       index += 1;
-    } else if (argument === "--artifact" && args[index + 1]) {
+    } else if (argument === "--artifact" && hasValue) {
       result.artifacts.push(args[++index]);
-    } else if (valueFlags[argument] && args[index + 1]) {
+    } else if (valueFlags[argument] && hasValue) {
       result[valueFlags[argument]] = args[++index];
     } else {
       throw argumentError(`Unknown or incomplete argument: ${argument}`);

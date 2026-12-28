@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -163,6 +163,41 @@ async function writeJson(directory, name, value) {
   return file;
 }
 
+test("validator JSON uses the default selection and returns only diagnostics and targeted summaries", async (t) => {
+  const result = runValidator(["--json"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  const { valid, checks, failures } = JSON.parse(result.stdout);
+  assert.equal(valid, true);
+  assert.equal(failures, 0);
+  assert.equal(checks.length, 13);
+  assert.equal(checks[0].path, "JSON Schema definitions");
+  for (const row of checks) assert.deepEqual(row, { path: row.path, valid: true, errors: [] });
+
+  const directory = await temporaryDirectory(t);
+  const jobFile = await writeJson(directory, "job.json", artifacts().job);
+  const invalid = path.join(directory, "invalid.json");
+  await writeFile(invalid, "PRIVATE_SOURCE");
+  const mixed = runValidator(["--review-job", jobFile, "--reader-state", invalid, "--json"]);
+  assert.equal(mixed.status, 1, mixed.stderr);
+  assert.equal(mixed.stderr, "");
+  const batch = JSON.parse(mixed.stdout);
+  assert.equal(batch.valid, false);
+  assert.equal(batch.failures, 1);
+  assert.equal(batch.checks[0].next, "chunk:chunk-001");
+  assert.deepEqual(batch.checks[0].progress.chunks, { complete: 0, total: 1 });
+  assert.equal(batch.checks[1].valid, false);
+  assert.match(batch.checks[1].errors[0].message, /JSON/);
+  assert.doesNotMatch(mixed.stdout, /PRIVATE_SOURCE|context_budget|reader_state_path|sha256/);
+  for (const args of [["--report", "--json"], ["--bad", "--json"], ["--json", "--review-brief", invalid]]) {
+    const usage = runValidator(args);
+    assert.equal(usage.status, 2);
+    assert.equal(usage.stdout, "");
+    assert.equal(JSON.parse(usage.stderr).valid, false);
+    assert.ok(JSON.parse(usage.stderr).error);
+  }
+});
+
 test("the public CLI accepts repeated options for every new artifact", async (t) => {
   const directory = await temporaryDirectory(t);
   const values = artifacts();
@@ -235,6 +270,57 @@ test("review jobs show one structural next step per valid job through collection
   const invalid = runValidator(["--review-job", await writeJson(directory, "invalid.json", job)]);
   assert.equal(invalid.status, 1);
   assert.doesNotMatch(invalid.stdout, /next=/);
+});
+
+test("project review validation checks the selected fresh job and its reader-state before dispatch", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const project = path.join(directory, "project");
+  await cp(exampleRoot(), project, { recursive: true });
+  const { current_scope: scope } = await readManifest();
+  const { job, reader } = artifacts();
+  Object.assign(job, {
+    perspective: "fresh",
+    scope_id: scope.scope_id,
+    files: await Promise.all(scope.files.map(async (file) => {
+      const text = await readFile(path.join(project, file.path), "utf8");
+      return { ...file, line_count: text.replace(/\n$/, "").split("\n").length };
+    })),
+    reviewer_state_path: "sessions/reader.json",
+  });
+  job.chunks[0].sources = job.files.map(({ line_count, ...file }) => ({ ...file, line_start: 1, line_end: line_count }));
+  Object.assign(reader, { perspective: "fresh", scope_id: scope.scope_id });
+  const file = await writeJson(project, "sessions/job.json", job);
+  const options = ["--review-job", "sessions/job.json", "--project-root", project];
+  const missing = runValidator(options);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /sessions\/reader\.json/);
+  assert.doesNotMatch(missing.stdout, /next=/);
+  const missingJson = runValidator([...options, "--json"]);
+  assert.equal(missingJson.status, 1);
+  const rejected = JSON.parse(missingJson.stdout).checks.at(-1);
+  assert.equal(rejected.errors[0].instancePath, "/reviewer_state_path");
+  assert.equal(rejected.errors[0].keyword, "reader-state");
+  assert.match(rejected.errors[0].message, /sessions\/reader\.json/);
+  assert.equal(rejected.next, undefined);
+  assert.equal(runValidator(["--review-job", file]).status, 0);
+  assert.equal(runValidator(["--manifest", path.join(project, ".author-toolkit/project.json"), "--review-job", file]).status, 0);
+
+  await writeJson(project, job.reviewer_state_path, { ...reader, job_id: "other-job" });
+  const mismatch = runValidator(options);
+  assert.equal(mismatch.status, 1);
+  assert.match(mismatch.stderr, /job_id must match/);
+  assert.doesNotMatch(mismatch.stdout, /next=/);
+
+  await writeJson(project, job.reviewer_state_path, reader);
+  const ready = runValidator(options);
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.match(ready.stdout, /perspective=fresh .*chunks=0\/1 .*next=chunk:chunk-001/);
+  const external = await writeJson(directory, "external.json", reader);
+  await symlink(external, path.join(project, "sessions/escape.json"));
+  await writeJson(project, "sessions/job.json", { ...job, reviewer_state_path: "sessions/escape.json" });
+  const escaped = runValidator(options);
+  assert.equal(escaped.status, 1);
+  assert.match(escaped.stderr, /regular file inside the project root/);
 });
 
 test("validator resolves project artifacts from an outside cwd and preserves standalone cwd inputs", async (t) => {

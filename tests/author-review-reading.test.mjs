@@ -61,7 +61,8 @@ test("review callers keep inspection, recovery and review contracts in the insta
   const collect = select(prepare, protocol);
   assert.match(collect, /three perspectives remain isolated/);
   assert.match(collect, /On resume, apply the validation checks/);
-  assert.match(collect, /validate\.mjs --review-job/);
+  assert.match(collect, /validate\.mjs --review-job <job-path> --project-root <project-root>/);
+  assert.match(collect, /new `fresh` job.*unused `reviewer_state_path`.*`next_sequence: 1`.*Withhold it from the first assignment/);
   assert.match(collect, /Recheck authorization and evidence/);
   assert.match(collect, /A synthesis is full only when all its required children and applicable checklist coverage are complete/);
   assert.match(collect, /without dispatch, publication or job updates.*parent-child links.*unbroken chain of its own reader-state/);
@@ -78,6 +79,18 @@ test("review callers keep inspection, recovery and review contracts in the insta
   const after = operations.length + reporting.length + all.length + layers.length;
   assert.ok(after < before * 0.85, `all perspectives: ${after} of ${before} characters`);
   assert.ok(collect.length < layers.length);
+});
+
+test("both revision gates delegate dispatch and fallback to the isolated review procedure", async () => {
+  const dispatch = run("markdown-sections.mjs", "--file", "SKILL.md", "--section", "Run layered reviews");
+  assert.match(dispatch, /isolated contexts.*dispatch each ready assignment directly.*without inherited history/);
+  assert.match(dispatch, /in parallel when possible.*serially if capacity is limited.*`fresh` strictly sequential/);
+  assert.match(dispatch, /only when the author requests one, isolation is unavailable or dispatch actually fails.*Record the specific reason and affected unit/);
+  for (const strategy of ["revise-draft", "revise-fiction"]) {
+    const gates = await readFile(path.join(review, "..", strategy, "references", "stage-gates.md"), "utf8");
+    assert.match(gates, /author-review\/SKILL\.md#run-layered-reviews\) for dispatch and handoffs/);
+    assert.doesNotMatch(gates, /separate-session handoffs/i);
+  }
 });
 
 test("checklist selection keeps caller-only checks separate from each isolated perspective", async () => {

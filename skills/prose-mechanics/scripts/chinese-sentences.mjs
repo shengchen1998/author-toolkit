@@ -7,19 +7,23 @@ import { parseArgs } from "node:util";
 
 const pageSize = 40;
 const help = `Usage:
-  node chinese-sentences.mjs --file FILE [--lines FIRST-LAST] [--tolerance R] [--offset N]
+  node chinese-sentences.mjs --file FILE [--lines FIRST-LAST] [--tolerance R] [--offset N] [--json]
 
-  node chinese-sentences.mjs --file FILE --literal TERM [--literal TERM ...] [--offset N]
+  node chinese-sentences.mjs --file FILE --literal TERM [--literal TERM ...] [--offset N] [--json]
+
+Both modes return JSON by default. --json is optional.
 
 Literal mode measures the whole decoded file (including line endings, excluding
 the initial BOM). Count non-overlapping exact matches per term within each line.
-Each term returns total occurrences and paged line numbers, repeated per hit.
+The literals array contains { term, total, lines } in argument order. Each
+term's lines array gives paged line numbers, repeated per hit.
 
 Read one UTF-8 file relative to the working directory. JSON includes raw-byte
 SHA-256 and sentence lengths (Han characters + Latin runs + decimal digit runs).
 Use 1-based inclusive start lines. Only --tolerance (decimal 0 to 1) enables
 overlapping triples. Both adjacent pairs must satisfy abs(x-y)/max(x,y) <= R.
-The second and third sentences may start beyond LAST. Each list reports its full
+The second and third sentences may start beyond LAST. Sentence mode pages
+sentences.items and, with --tolerance, triples.items. Each list reports its full
 total and at most ${pageSize} items. Pass next_offset to continue on the same input.`;
 
 function options(args) {
@@ -28,6 +32,7 @@ function options(args) {
     tokens: true,
     options: {
       file: { type: "string" },
+      json: { type: "boolean" },
       literal: { type: "string", multiple: true },
       lines: { type: "string" },
       tolerance: { type: "string" },

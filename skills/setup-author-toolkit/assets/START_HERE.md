@@ -2,7 +2,7 @@
 
 This is an Author Toolkit writing project. The manifest, tracker, and current evidence are authoritative; reports and sessions are historical records.
 
-- Status check: Follow [`AGENTS.md`](AGENTS.md#run-creation-or-revision-from-shared-state) for the shared-state check and failure handling.
+- Status check: See [Routing](AGENTS.md#routing) in `AGENTS.md` for the active strategy's startup check and when to stop.
 - Current navigation: A successful `--digest` refresh creates or replaces the optional `PROJECT_STATE.md` cache. Read it only after that refresh or when a later check reports `Navigation cache: reusable snapshot only` (JSON `navigation_cache.reusable` is `true`). When the cache is absent, stale, or unchecked, use the bounded command results instead. The cache is a disposable generation-time snapshot.
 - Project registration: [`.author-toolkit/project.json`](.author-toolkit/project.json), including the registered manuscript and operational paths.
 

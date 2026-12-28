@@ -85,6 +85,11 @@ test("inspectProjectStateDrift flags pending_action drift only when latest activ
   assert.equal(validated.status, 0, validated.stderr);
   assert.match(validated.stdout, /5 checks, 0 failures/);
   assert.match(validated.stdout, /  warning: \/pending_action latest active-scope audit run for "diagnostics"/);
+  const json = runValidator(["--project-root", projectRoot, "--json"]);
+  assert.equal(json.status, 0, json.stderr);
+  const result = JSON.parse(json.stdout);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.checks.find((row) => row.path === manifestPath).warnings, drifted.warnings);
 
   const sameStage = structuredClone(manifest);
   sameStage.pending_action.operation = "diagnostics";

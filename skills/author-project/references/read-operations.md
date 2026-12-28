@@ -76,7 +76,7 @@ Preflight checks the installed payload once, includes project entry files, and s
 
 For an unverified-approval or failed strict-execution diagnosis, run the same command with `--diagnose` even when project validation succeeds. Its read-only `execution_recovery` audit scans project-local JSON files, excluding `.git` and `node_modules`, and validates schema-conforming evidence for selected-scope unverified approvals by running reconciliation in preview mode. It reports total unverified, reconcilable, and unsupported counts plus bounded candidate paths and rejection reasons. Reconcilable means only that the current preserved evidence can create a valid missing receipt; the audit does not claim current-draft revision convergence. Zero reconcilable approvals is a terminal result for the current evidence set: the active strategy must ask the author to locate new evidence or end recovery without establishing current-draft revision convergence rather than repeating reconciliation or recommending a new revision pass as a repair. The audit never appends receipts, changes approvals, opens the backup gate, or writes files. If project validation fails because receipt or backup identities are malformed, recovery is `unavailable`; resolve those diagnostics first. Restore approvals have no edit-evidence reconciliation path and remain unsupported.
 
-For every `read`, run:
+For every `read`, use the following command. With or without `--json`, read JSON from stdout on success (exit 0) or stderr on failure (exit 1 for validation, 2 for arguments).
 
 ```bash
 node <setup-skill-root>/scripts/read.mjs --project-root <project-root>
@@ -84,13 +84,16 @@ node <setup-skill-root>/scripts/read.mjs --project-root <project-root>
 
 The command validates the complete manifest and any pending artifact index before returning the bounded projection: registration, resolved paths, current scope and manuscript hashes, and pending action with a truncated reason, at most two artifact pointers, an accurate artifact count, and an optional index pointer. The projection excludes no current-scope hashes; scope file descriptions and displayed artifact paths are capped at 240 characters without changing authoritative on-disk values. Validation failure returns only failed checks, at most 12 errors per check, the omitted-error count, and unverified-approval counts with first and last IDs grouped by operation. Add `--details` for complete failed checks and every unverified approval. A failed check never returns a scope projection. Never dump the complete manifest, backup index, or `payload-manifest.json` for routine navigation.
 
-Run the self-contained installed validator:
+`validate.mjs` defaults to text. Add `--json` for one stdout object with `valid`, `checks` and the number of `failures` (exit 0 for success, 1 for failed checks). Each check has `path`, `valid`, `errors` and applicable `warnings`, including drift on the manifest row. Baselines include a disposition `summary`. Passing review jobs include `progress` and `next`. Usage errors return `{valid: false, error}` on stderr (exit 2).
 
 ```bash
 node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>
 node <setup-skill-root>/scripts/validate.mjs --manifest <manifest-path>
 node <setup-skill-root>/scripts/validate.mjs --draft-baseline <proposal-path>
+node <setup-skill-root>/scripts/validate.mjs --review-job <job-path> --project-root <project-root>
 ```
+
+For review dispatch or collection, pass `--project-root` once and repeat `--review-job` as needed. The validator checks the confirmed scope, ordered paths and hashes (an ordered subset is allowed for request review), and each fresh job's linked reader-state. Without `--project-root`, job validation checks structure only. Follow the [Caller loop](../../author-review/references/chunked-review.md#caller-loop) for evidence and authorization checks.
 
 Return the command, exit status and diagnostics to the caller. The bundled CLI requires Node.js 22 or newer and needs no repository checkout or project `npm install`. It checks registered paths and current manuscript hashes. Treat a `scope-currency` diagnostic as changed input: mark dependent evidence stale and reconcile the scope with the author before relying on it or writing; preserve the recorded scope rather than silently refreshing its hashes. The `#executions` check validates receipt structure and identity; a missing receipt alone is reported by `status`, not rejected as malformed state. Report validation failures, changed inputs, and missing registered paths without repairing them implicitly. Inspection operations leave project state unchanged. The `--draft-baseline` option validates required Observed subsections, final assertion-ID coverage, review rows, dispositions, and recorded destinations in a Markdown proposal, derived baseline, or legacy confirmed baseline (adding current-scope citation checks when paired with one `--project-root`); passing checks also print an indented deterministic disposition summary line (`summary: observed=..., review_rows=... (keep=..., revise=..., move_inferred=..., move_unknown=...)`). It does not establish atomic assertions, semantic support from free-form citations, successful publication, or operation completion.
 

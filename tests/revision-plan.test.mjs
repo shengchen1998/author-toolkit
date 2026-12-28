@@ -63,6 +63,8 @@ test("installed patch changes a finding decision without putting it into B4's ap
   await writeFile(path.join(project, "new.md"), stdout);
   const verified = run(cli, ["verify", "--project-root", project, "--plan", "new.md"]);
   assert.deepEqual(JSON.parse(verified.stdout), { valid: true, batches: 3, findings: 1 });
+  assert.equal(run(cli, ["verify", "--project-root", project, "--plan", "new.md", "--json"]).stdout, verified.stdout);
+  assert.equal(run(cli, ["patch", ...args, "--plan-id", "new", "--json"], 2).stdout, "");
   await writeFile(input, source.replaceAll("B3 | — |", "B3 | 接受 C15 |"));
   assert.match(run(cli, ["verify", ...args], 1).stderr, /Chapter batches line \d+ \(B4\).*Edit approval ID/);
   assert.equal(run(cli, ["patch", ...args, "--id", "B3", "--id", "B4", "--section", "Chapter batches", "--set", "Files=x"], 2).stdout, "");

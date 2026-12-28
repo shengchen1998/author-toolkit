@@ -12,6 +12,7 @@ import {
   validateManifest,
 } from "./lib/index.mjs";
 import { writeScaffoldedReport } from "./lib/report-scaffold.mjs";
+import { proseAudits } from "./lib/prose-coverage.mjs";
 import { resolveSetupRoot } from "./lib/setup-payload.mjs";
 
 function argumentError(message) {
@@ -27,6 +28,7 @@ function usage() {
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--review-draft FILE --review-dispositions FILE]
     [--preset STAGE --scope-id ID [--input PATH ...]]
+    [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
     [--record-findings [--reuse-finding-id ID ...]] [--cleanup-inputs] [--json]
 
@@ -71,6 +73,16 @@ refuses to overwrite any existing destination. --record-findings ingests the
 newly created report into the audit tracker under the shared write lock
 (returning record_findings in JSON output); if ingestion fails, only the newly
 created report file is removed and the tracker is left unchanged.
+For --preset prose, repeat --audit NAME in requested order for a narrower
+selection (default all 18). A full standard synthesis must match that selection
+and the verified units on the selected inputs. Full standard sources must
+declare the exact subchecks in engine.notes. With --record-findings, add
+--accumulate prose to register a full source as one unit (ID = report_id,
+path = <reports>/coverage/<report_id>.json), or publish the final synthesis
+(audit = prose) with derived requested_audits, subchecks and source links.
+Conflicting declarations fail. JSON coverage.registration.first_needed
+is the first remaining gap for these audits and inputs. Standard audits:
+${[...proseAudits.keys()].join(", ")}
 With --record-findings, repeat --reuse-finding-id ID for reconciled repeats.
 Omit both technique and issue on each named finding. The CLI fills only those
 fields from matching history. Supply the same stage and finding audit, current
@@ -100,6 +112,7 @@ function options(args) {
     noBaselineDependency: false,
     recordFindings: false,
     reuseFindingIds: [],
+    audits: [],
     inputPaths: [],
     dependencyPaths: [],
   };
@@ -113,6 +126,8 @@ function options(args) {
     "--review-dispositions": "reviewDispositionsFile",
     "--created-at": "createdAt",
     "--preset": "preset",
+    "--accumulate": "accumulate",
+    "--audit": "audits",
     "--scope-id": "scopeId",
     "--input": "inputPaths",
     "--dependency": "dependencyPaths",
@@ -131,6 +146,7 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
+      if (field === "accumulate" && result[field]) throw argumentError(`duplicate ${argument}`);
       if (field === "reviewDraftFile" || field === "reviewDispositionsFile") {
         if (result[field]) throw argumentError(`duplicate ${argument}`);
         result[field] = path.resolve(value);
@@ -163,6 +179,13 @@ function options(args) {
   }
   if (result.noBaselineDependency && !["diagnostics", "characters"].includes(result.preset)) {
     throw argumentError("--no-baseline-dependency requires --preset diagnostics or --preset characters");
+  }
+  if (result.accumulate && (result.accumulate !== "prose" || !result.recordFindings || result.preset !== "prose")) {
+    throw argumentError("--accumulate prose requires --preset prose --record-findings");
+  }
+  if (result.audits.length && (result.preset !== "prose" || new Set(result.audits).size !== result.audits.length ||
+      result.audits.some((name) => !proseAudits.has(name)))) {
+    throw argumentError("--audit requires --preset prose and unique standard audit names");
   }
   if (result.reuseFindingIds.length && !result.recordFindings) {
     throw argumentError("--reuse-finding-id requires --record-findings");
@@ -205,6 +228,8 @@ try {
       dependencyPaths: selection.dependencyPaths,
       noBaselineDependency: selection.noBaselineDependency,
       recordFindings: selection.recordFindings,
+      accumulate: selection.accumulate,
+      audits: selection.audits,
       reuseFindingIds: selection.reuseFindingIds,
       cleanupInputs: selection.cleanupInputs,
     });
@@ -215,6 +240,11 @@ try {
       console.log(`ok - ${result.path}`);
       for (const warning of warnings) console.log(`warning: ${warning.message}`);
       console.log(`findings: ${result.finding_count}`);
+      if (result.coverage) {
+        const { registration } = result.coverage;
+        console.log(`coverage: ${result.coverage.path ?? registration.synthesis_report}`);
+        console.log(`first_needed: ${JSON.stringify(registration.first_needed)}`);
+      }
       if (result.record_findings) {
         const auditRunCount =
           result.record_findings.audit_runs.inserted.length +

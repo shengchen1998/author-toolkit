@@ -131,10 +131,11 @@ test("literal profiles count exact whole-file matches and page repeated lines on
   const cwd = await fixture(t, "\uFEFF" + text);
   const args = ["甲甲", ".*", "甲。𠀀", "〇😀甲", "乙"].flatMap((term) => ["--literal", term]);
   const result = measure(cwd, ...args);
+  assert.deepEqual(measure(cwd, ...args, "--json"), result);
   assert.equal(result.code_points, [...text].length);
   assert.equal(result.han, 48);
   assert.deepEqual(result.literals.map((item) => item.total), [2, 1, 1, 0, 41]);
-  assert.deepEqual(result.literals[0].lines, [1, 2]);
+  assert.deepEqual(result.literals[0], { term: "甲甲", total: 2, lines: [1, 2] });
   assert.deepEqual(result.literals.at(-1).lines, Array(40).fill(3));
   const next = measure(cwd, ...args, "--offset", String(result.next_offset));
   assert.equal(next.sha256, measure(cwd).sha256);

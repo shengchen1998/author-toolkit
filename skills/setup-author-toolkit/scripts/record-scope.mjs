@@ -20,6 +20,8 @@ function usage() {
   node scripts/record-scope.mjs --manifest FILE --scope-id ID --confirm
     [--updated-at TIMESTAMP]
 
+JSON is the default output. The optional --json flag preserves it.
+
 Record a proposed current scope with ordered project-relative manuscript paths
 and current SHA-256 hashes. Exclusions name current non-manuscript inventory
 entries. After the author confirms that exact record, --confirm changes only its
@@ -41,9 +43,10 @@ function options(args) {
     "--updated-at": "updatedAt",
   };
   for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--json") continue;
     const argument = args[index];
     if (argument === "--confirm") result.confirm = true;
-    else if (["--file", "--exclude"].includes(argument) && args[index + 1]) {
+    else if (["--file", "--exclude"].includes(argument) && args[index + 1] && args[index + 1] !== "--json") {
       const value = args[++index];
       result[argument === "--file" ? "files" : "excludedFiles"].push(value);
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {

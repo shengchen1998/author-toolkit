@@ -4,7 +4,9 @@ import path from "node:path";
 import { writeJsonAtomic } from "./atomic-json.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
 import { languageCoverageFromEngineNotes, reportEvidenceValue, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
-import { proseAudits, proseUnitIdentity, validateProseComposition } from "./prose-coverage.mjs";
+import {
+  composeProseNotes, proseAudits, prosePublicationIdentity, proseUnitIdentity, validateProseComposition,
+} from "./prose-coverage.mjs";
 import { sha256 } from "./state-files.mjs";
 import { collectManuscriptInventory } from "./manuscript.mjs";
 import { EVIDENCE_REPORT_STAGES } from "./findings.mjs";
@@ -303,7 +305,7 @@ async function validateComposition(projectRoot, manifest, entry, records, verify
   return errors;
 }
 
-export async function validateCoverageRegistration(projectRoot, manifest, index, operation, verify) {
+export async function validateCoverageRegistration(projectRoot, manifest, index, operation, verify, request) {
   const validation = validateCoverageIndex(index);
   if (!validation.valid) return validation;
   if (index.scope_id !== manifest.current_scope?.scope_id) {
@@ -312,8 +314,10 @@ export async function validateCoverageRegistration(projectRoot, manifest, index,
   const entry = index.entries.find((entry) => entry.operation === operation);
   if (!entry) return result([failure("/entries", `missing operation: ${operation}`)]);
   const records = await readUnits(projectRoot, manifest, index, operation, verify);
-  return result([...records.flatMap((record) => record.errors),
-    ...await validateComposition(projectRoot, manifest, entry, records, verify)]);
+  const checked = result([...records.flatMap((record) => record.errors),
+    ...await validateComposition(projectRoot, manifest, entry, records, verify, request)]);
+  if (checked.valid && request) checked.first_needed = missingCoverage(records, request)[0] ?? null;
+  return checked;
 }
 
 async function reusableUnits(projectRoot, manifest, index, operation, verify) {
@@ -325,7 +329,7 @@ async function reusableUnits(projectRoot, manifest, index, operation, verify) {
   return { usable, invalid };
 }
 
-export async function inspectCoverage({ projectRoot, manifest, operation, audits = [], inputPaths = [] }) {
+function coverageSelection(manifest, operation, audits, inputPaths) {
   const scope = manifest.current_scope;
   if (!REPORT_STAGES.includes(operation)) throw new Error(`unknown coverage operation: ${operation}`);
   if (scope?.status !== "confirmed") throw new Error("coverage inspection requires a confirmed current scope");
@@ -334,17 +338,29 @@ export async function inspectCoverage({ projectRoot, manifest, operation, audits
   if (new Set(audits).size !== audits.length || audits.some((audit) => !audit.trim() ||
       (operation === "prose" && !proseAudits.has(audit)))) throw new Error("select unique, known audits");
   const selected = audits.length ? audits : operation === "prose" ? [...proseAudits.keys()] : [];
+  return { audits: selected, paths };
+}
+
+function missingCoverage(usable, { audits, paths }) {
+  const missing = [];
+  for (const audit of audits) {
+    const covered = new Set(usable.filter((record) => record.audit === audit).flatMap(({ unit }) => unit.paths.map((file) => file.path)));
+    for (const path of paths) if (!covered.has(path)) missing.push({ audit, path });
+  }
+  return missing;
+}
+
+export async function inspectCoverage({ projectRoot, manifest, operation, audits = [], inputPaths = [] }) {
+  const scope = manifest.current_scope;
+  const request = coverageSelection(manifest, operation, audits, inputPaths);
+  const { audits: selected, paths } = request;
   const index = await readIndex(projectRoot, manifest);
   const entry = index?.entries.find((entry) => entry.operation === operation);
   const verify = currentInputs(projectRoot, manifest);
   const { usable, invalid } = await reusableUnits(projectRoot, manifest, index, operation, verify);
-  const missing = [];
-  for (const audit of selected) {
-    const covered = new Set(usable.filter((record) => record.audit === audit).flatMap(({ unit }) => unit.paths.map((file) => file.path)));
-    for (const path of paths) if (!covered.has(path)) missing.push({ audit, path });
-  }
+  const missing = missingCoverage(usable, request);
   const synthesisErrors = entry
-    ? await validateComposition(projectRoot, manifest, entry, usable, verify, { audits: selected, paths }) : [];
+    ? await validateComposition(projectRoot, manifest, entry, usable, verify, request) : [];
   return {
     operation,
     scope_id: scope.scope_id,
@@ -363,6 +379,51 @@ export function composeCoverageIndex(index, entry, scopeId, updatedAt) {
   const entries = (index?.entries ?? []).filter((candidate) => candidate.operation !== entry.operation);
   entries.push(entry);
   return { schema_version: "1.0.0", scope_id: scopeId, entries, updated_at: updatedAt };
+}
+
+// Run before creating the immutable report. The requested pass comes from the
+// caller, independently of the report's own description of what it covered.
+export async function prepareProsePublication({
+  projectRoot, manifest, report, accumulate, audits = [], inputPaths = [],
+}) {
+  if (report.stage !== "prose") return null;
+  const notes = report.engine.notes;
+  const synthesis = report.audit === "prose";
+  const derive = synthesis && accumulate;
+  const explicit = Boolean(accumulate || audits.length);
+  let identity;
+  if (!derive) {
+    identity = prosePublicationIdentity(report, manifest, accumulate);
+    if (!identity) return null;
+    if (identity.errors.length) throw new Error(formatErrors(identity.errors));
+    if (!identity.audits.length) {
+      if (!explicit) return null;
+      throw new Error("expected a standard prose audit or synthesis");
+    }
+  }
+  if (!synthesis && !explicit) return null;
+  const request = coverageSelection(manifest, "prose", audits, inputPaths);
+  if (!synthesis) {
+    if (!request.audits.includes(report.audit)) throw new Error(`prose audit outside the requested selection: ${report.audit}`);
+    const targets = report.inputs.filter((input) => manifest.current_scope.files.some((file) => file.path === input.path));
+    if (targets.length !== request.paths.length || targets.some((input) => !request.paths.includes(input.path))) {
+      throw new Error("select prose manuscript inputs only with --input");
+    }
+    return { request, subchecks: identity.checks };
+  }
+
+  const verify = currentInputs(projectRoot, manifest);
+  await verify(report);
+  const index = await readIndex(projectRoot, manifest);
+  const { usable } = await reusableUnits(projectRoot, manifest, index, "prose", verify);
+  const selected = usable.filter(({ identity, audit, unit }) => identity?.audits.length &&
+    request.audits.includes(audit) && unit.paths.some(({ path }) => request.paths.includes(path)));
+  const resolved = derive ? composeProseNotes(notes, selected, request) : notes;
+  const candidate = { ...report, engine: { ...report.engine, notes: resolved } };
+  const errors = validateProseComposition(usable, candidate, manifest, "/engine/notes", request);
+  if (errors.length) throw new Error(formatErrors(errors));
+  const sources = selected.map(({ audit, unit }) => ({ audit, path: unit.source_report }));
+  return { request, notes: resolved, sources };
 }
 
 export async function updateCoverageIndex({
@@ -403,7 +464,7 @@ async function checkManifest(manifestPath, manifest) {
   }
 }
 
-async function registerEntry({ projectRoot, manifest, previous, entry, updatedAt, accumulate, onWritten }) {
+async function registerEntry({ projectRoot, manifest, previous, entry, updatedAt, accumulate, onWritten, beforeRename, request }) {
   const scopeId = manifest.current_scope.scope_id;
   const verify = accumulate ? currentInputs(projectRoot, manifest) : undefined;
   let excluded;
@@ -415,11 +476,11 @@ async function registerEntry({ projectRoot, manifest, previous, entry, updatedAt
     excluded = invalid;
   }
   const index = composeCoverageIndex(previous, entry, scopeId, updatedAt);
-  const validation = await validateCoverageRegistration(projectRoot, manifest, index, entry.operation, verify);
+  const validation = await validateCoverageRegistration(projectRoot, manifest, index, entry.operation, verify, request);
   if (!validation.valid) throw new Error(formatErrors(validation.errors));
   const destination = path.resolve(projectRoot, indexPath(manifest));
   await mkdir(path.dirname(destination), { recursive: true });
-  await writeJsonAtomic(destination, index);
+  await writeJsonAtomic(destination, index, { beforeRename });
   onWritten?.();
   const retention = manifest.evidence_retention?.mode === "bounded"
     ? await applyEvidenceRetention({ projectRoot, operation: entry.operation, locked: true, pendingEntry: entry, pendingUpdatedAt: updatedAt })
@@ -434,6 +495,7 @@ async function registerEntry({ projectRoot, manifest, previous, entry, updatedAt
     operation_count: index.entries.length,
     updated_at: updatedAt,
     ...(accumulate ? { excluded } : {}),
+    ...(request ? { first_needed: validation.first_needed } : {}),
     evidence_retention: retention ? {
       deleted_count: retention.deleted_count,
       failed_count: retention.failures.length,
@@ -688,6 +750,25 @@ async function buildScaffoldedCoverageUnit({
   return { unit, unitTarget };
 }
 
+// The report publisher already owns the write lock. Validate and stage the
+// entire index before recording findings, then publish the index by rename.
+export async function accumulateProseReport({ projectRoot, manifest, report, reportPath, publication, beforeRename }) {
+  const { request, subchecks } = publication;
+  const options = { projectRoot, manifest, accumulate: "prose", updatedAt: new Date().toISOString() };
+  if (subchecks) {
+    return scaffoldCoverageUnit({
+      ...options,
+      sourceReportPath: reportPath,
+      unitId: report.report_id,
+      unitOutPath: path.posix.join(manifest.paths.reports, "coverage", report.report_id + ".json"),
+      subchecks,
+    }, { locked: true, beforeRename, request });
+  }
+  const previous = await readIndex(projectRoot, manifest);
+  const entry = { operation: "prose", units: [], synthesis_report: reportPath, synthesis_coverage: "full" };
+  return { registration: await registerEntry({ ...options, previous, entry, request, beforeRename }) };
+}
+
 export async function scaffoldCoverageUnit({
   projectRoot,
   manifestPath,
@@ -704,7 +785,7 @@ export async function scaffoldCoverageUnit({
   synthesisReport,
   synthesisCoverage,
   updatedAt = new Date().toISOString(),
-}) {
+}, { locked = false, beforeRename, request } = {}) {
   if (!manifest?.current_scope || manifest.current_scope.status !== "confirmed") {
     throw new Error("coverage unit scaffolding requires a confirmed current scope");
   }
@@ -728,8 +809,8 @@ export async function scaffoldCoverageUnit({
     created_at: unit.created_at,
   });
 
-  return withProjectWriteLock(manifestPath, manifest, async () => {
-    await checkManifest(manifestPath, manifest);
+  const execute = async () => {
+    if (!locked) await checkManifest(manifestPath, manifest);
     const { unit, unitTarget } = await buildScaffoldedCoverageUnit({
       projectRoot,
       manifest,
@@ -771,7 +852,7 @@ export async function scaffoldCoverageUnit({
     let indexWritten = false;
     try {
       const registration = await registerEntry({
-        projectRoot, manifest, previous, entry, updatedAt, accumulate,
+        projectRoot, manifest, previous, entry, updatedAt, accumulate, beforeRename, request,
         onWritten: () => { indexWritten = true; },
       });
       return { ...baseOutput(unit), registration };
@@ -782,5 +863,6 @@ export async function scaffoldCoverageUnit({
       }
       throw error;
     }
-  });
+  };
+  return locked ? execute() : withProjectWriteLock(manifestPath, manifest, execute);
 }

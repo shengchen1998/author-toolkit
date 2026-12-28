@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
   validateCoverageIndex,
   validateCoverageUnit,
@@ -13,11 +14,11 @@ import {
   validateDraftBaselineWithProject,
   validateEvidenceReport,
   inspectProjectManifest,
-  validateManifest,
   validateMarkdownReport,
   validateReaderState,
   validateReaderStateMarkdown,
   validateReviewJob,
+  validateReviewJobWithProject,
   validateReviewBrief,
   validateSchemaDefinitions,
   reportFindingIdentities,
@@ -26,10 +27,11 @@ import {
   validateStoryStateMarkdown,
   projectRootFromManifest,
   resolveProjectInput,
-  validateTracker,
 } from "./lib/index.mjs";
 import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
 
+const args = process.argv.slice(2);
+const json = args.includes("--json");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const examples = ["fiction-revision-en", "fiction-revision-zh"];
 const artifactTypes = [
@@ -66,14 +68,18 @@ const artifactTypes = [
 
 function usage() {
   console.log(`Usage:
-  node scripts/validate.mjs
+  node scripts/validate.mjs [--json]
   node scripts/validate.mjs [--manifest FILE] [--project-root DIR] [--report FILE] [--tracker FILE]...
   node scripts/validate.mjs [--creation-batch FILE] [--creation-commit FILE]...
   node scripts/validate.mjs [--draft-baseline FILE]...
   node scripts/validate.mjs [--coverage-unit FILE] [--coverage-index FILE]...
   node scripts/validate.mjs [--review-job FILE] [--review-brief FILE --tracker FILE] [--reader-state FILE] [--story-state FILE]...
 
-With no options, all schemas, example manifests, and reports are checked.
+With no inputs, all schemas, example manifests, and reports are checked.
+Add --json to any invocation for { valid, checks, failures } on stdout
+(exit 0 or 1). Usage errors return { valid: false, error } on stderr (exit 2).
+Checks include path, valid, errors and applicable warnings, summary or review
+progress and next. Text is the default.
 With one selected project, relative artifact and tracker paths resolve against
 its root; standalone inputs resolve against the current working directory.
 Manifest and project-root arguments always resolve against the current directory.
@@ -81,6 +87,8 @@ With exactly one --project-root, draft-baseline Markdown also receives
 current-scope citation checks and derived baselines must match the confirmed
 scope and current manuscript versions; standalone and pure --manifest modes stay structural.
 Each passing --review-job prints declared progress and the next structural step.
+Add --project-root DIR to check ordered versions against the confirmed scope
+and validate each fresh job's linked reader-state. Request jobs may use a subset.
 Check authorization and evidence separately, including before collection.
 Passing draft-baseline checks also print an indented disposition summary line
 and any non-blocking warning lines. Passing project checks also print any
@@ -108,7 +116,6 @@ function parseArguments(args) {
     reports: [],
     trackers: [],
     ...Object.fromEntries(artifactTypes.map(({ key }) => [key, []])),
-    help: false,
   };
   const destinations = {
     "--manifest": "manifests",
@@ -120,12 +127,9 @@ function parseArguments(args) {
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (argument === "--help" || argument === "-h") {
-      selection.help = true;
-      continue;
-    }
+    if (argument === "--json") continue;
     const destination = destinations[argument];
-    if (!destination || !args[index + 1]) {
+    if (!Object.hasOwn(destinations, argument) || !args[index + 1] || args[index + 1].startsWith("--")) {
       throw new Error(`Unknown or incomplete argument: ${argument}`);
     }
     const value = args[index + 1];
@@ -135,12 +139,27 @@ function parseArguments(args) {
   return selection;
 }
 
+function diagnostic({ instancePath, keyword, code, message }) {
+  // Keep locations and remedies without copying source quotations or parser excerpts.
+  const detail = message.includes(" is not valid JSON") ? "Invalid JSON" : message
+    .replace(/; expected=".*$/su, "")
+    .replace(/Observed assertion quotes ".*" verbatim/su, "Observed assertion quotes text verbatim");
+  return { instancePath: instancePath ?? "", keyword, code, message: detail };
+}
+
+function reviewProgress(job, coverage) {
+  const counts = (units, incomplete) => ({ complete: units.length - incomplete.length, total: units.length });
+  return {
+    job_id: job.job_id, mode: job.mode, perspective: job.perspective,
+    status: job.status, coverage: job.coverage,
+    chunks: counts(job.chunks, coverage.incomplete_chunks),
+    volumes: counts(job.volumes, coverage.incomplete_volumes),
+    book: job.book.status,
+  };
+}
+
 async function main() {
-  const selection = parseArguments(process.argv.slice(2));
-  if (selection.help) {
-    usage();
-    return;
-  }
+  const selection = parseArguments(args);
   selection.manifests.push(...selection.projectRoots.map((projectRoot) =>
     path.join(projectRoot, ".author-toolkit", "project.json"),
   ));
@@ -150,6 +169,10 @@ async function main() {
   const draftBaselineProjectRoot = selection.projectRoots.length === 1
     ? selection.projectRoots[0]
     : null;
+  const checkReviewProject = selection.reviewJobs.length > 0 && selection.projectRoots.length > 0;
+  if (checkReviewProject && !selectedProjectRoot) {
+    throw new Error("--review-job with --project-root requires exactly one project");
+  }
   for (const key of ["reports", "trackers", ...artifactTypes.map(({ key }) => key)]) {
     selection[key] = selection[key].map((file) => selectedProjectRoot
       ? resolveProjectInput(selectedProjectRoot, file)
@@ -163,13 +186,12 @@ async function main() {
     throw new Error("--tracker requires --review-brief or --report");
   }
 
-  const useDefaults = Object.entries(selection).every(
-    ([key, files]) => key === "help" || files.length === 0,
-  );
+  const useDefaults = Object.values(selection).every((files) => files.length === 0);
   const displayPath = (file) => useDefaults ? path.relative(root, file) : file;
 
   let checks = 0;
   let failures = 0;
+  const rows = [];
 
   function hasDraftBaselineSummary(summary) {
     return (
@@ -184,8 +206,19 @@ async function main() {
     );
   }
 
-  function check(label, result) {
+  function check(label, result, job) {
     checks += 1;
+    if (!result.valid) failures += 1;
+    const progress = result.valid && job ? reviewProgress(job, result.coverage) : null;
+    if (json) {
+      const row = { path: label, valid: result.valid, errors: result.errors.map(diagnostic) };
+      if (result.unsupported) row.unsupported = true;
+      if (result.warnings?.length) row.warnings = result.warnings.map(diagnostic);
+      if (hasDraftBaselineSummary(result.summary)) row.summary = result.summary;
+      if (progress) Object.assign(row, { progress, next: result.next });
+      rows.push(row);
+      return;
+    }
     if (result.valid) {
       console.log(`ok - ${label}`);
       if (hasDraftBaselineSummary(result.summary)) {
@@ -199,9 +232,16 @@ async function main() {
           }
         }
       }
+      if (progress) {
+        const { job_id, mode, perspective, status, coverage, chunks, volumes, book } = progress;
+        console.log(
+          `  declared: job=${job_id} mode=${mode} perspective=${perspective} ` +
+          `status=${status} coverage=${coverage} chunks=${chunks.complete}/${chunks.total} ` +
+          `volumes=${volumes.complete}/${volumes.total} book=${book} next=${result.next}`,
+        );
+      }
       return;
     }
-    failures += 1;
     console.error(`not ok - ${label}`);
     for (const error of result.errors) {
       console.error(`  ${error.instancePath || "/"} ${error.message}`);
@@ -217,20 +257,24 @@ async function main() {
     }
   }
 
+  let reviewScope;
   for (const file of selection.manifests) {
     const inspection = await inspectProjectManifest(file);
+    const { warnings } = inspection.valid && inspection.manifest
+      ? await inspectProjectStateDrift(inspection.manifest, file)
+      : { warnings: [] };
     for (const result of inspection.checks) {
       const suffix = result.path === "manifest" ? "" : `#${result.path}`;
-      check(`${displayPath(file)}${suffix}`, result);
-      if (result.unsupported) {
+      check(`${displayPath(file)}${suffix}`, result.path === "manifest" ? { ...result, warnings } : result);
+      if (!json && result.unsupported) {
         console.error(
           "  unsupported project detected; only v3.1 fiction manifests are supported",
         );
       }
     }
-    if (inspection.valid && inspection.manifest) {
-      const drift = await inspectProjectStateDrift(inspection.manifest, file);
-      for (const warning of drift.warnings) {
+    if (inspection.valid && checkReviewProject) reviewScope = inspection.manifest.current_scope;
+    if (!json) {
+      for (const warning of warnings) {
         console.log(`  warning: ${warning.instancePath || "/"} ${warning.message}`);
       }
     }
@@ -317,20 +361,11 @@ async function main() {
               );
         } else {
           value = await readJson(file);
-          result = type.validate(value);
+          result = type.key === "reviewJobs" && checkReviewProject
+            ? await validateReviewJobWithProject(value, selectedProjectRoot, reviewScope)
+            : type.validate(value);
         }
-        check(displayPath(file), result);
-        if (type.key === "reviewJobs" && result.valid) {
-          const chunks = value.chunks.length;
-          const volumes = value.volumes.length;
-          console.log(
-            `  declared: job=${value.job_id} mode=${value.mode} perspective=${value.perspective} ` +
-            `status=${value.status} coverage=${value.coverage} ` +
-            `chunks=${chunks - result.coverage.incomplete_chunks.length}/${chunks} ` +
-            `volumes=${volumes - result.coverage.incomplete_volumes.length}/${volumes} ` +
-            `book=${value.book.status} next=${result.next}`,
-          );
-        }
+        check(displayPath(file), result, type.key === "reviewJobs" ? value : null);
       } catch (error) {
         check(displayPath(file), {
           valid: false,
@@ -340,14 +375,19 @@ async function main() {
     }
   }
 
-  console.log(`${checks} checks, ${failures} failures`);
+  if (json) console.log(JSON.stringify({ valid: failures === 0, checks: rows, failures }));
+  else console.log(`${checks} checks, ${failures} failures`);
   if (failures > 0) process.exitCode = 1;
 }
 
 try {
-  await main();
+  if (hasHelpFlag(args)) usage();
+  else await main();
 } catch (error) {
-  console.error(error.message);
-  usage();
+  if (json) console.error(JSON.stringify({ valid: false, error: error.message }));
+  else {
+    console.error(error.message);
+    usage();
+  }
   process.exitCode = 2;
 }

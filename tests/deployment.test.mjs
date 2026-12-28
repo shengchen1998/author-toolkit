@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "n
 import path from "node:path";
 import test from "node:test";
 
-import { READING_ROUTES } from "../scripts/lib/markdown-sections.mjs";
+import { READING_ROUTES, readMarkdownSections } from "../scripts/lib/markdown-sections.mjs";
 import { createEvidenceFixture } from "./evidence-fixture.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -609,6 +609,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     [
       ...nodeArgs,
       path.join(installedSetup, "scripts", "intake-inventory.mjs"),
+      "--json",
       "--project-root",
       path.join(root, "examples", "fiction-revision-zh"),
     ],
@@ -786,6 +787,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     [
       ...nodeArgs,
       path.join(installedSetup, "scripts", "record-scope.mjs"),
+      "--json",
       "--manifest",
       newProjectManifest,
       "--scope-id",
@@ -833,6 +835,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     [
       ...nodeArgs,
       path.join(installedSetup, "scripts", "set-pending.mjs"),
+      "--json",
       "--project-root",
       newProject,
       "--operation",
@@ -1634,6 +1637,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
       path.join(installedSetup, "scripts", "findings.mjs"),
       "next-finding-id",
       "STRUCT",
+      "--json",
       "--manifest",
       path.join(project, ".author-toolkit", "project.json"),
       "--count",
@@ -1870,7 +1874,15 @@ test("setup repairs agent entries and only creates missing navigation", async ()
   const navigation = await readFile(path.join(root, "skills", "setup-author-toolkit", "assets", "START_HERE.md"), "utf8");
   assert.match(navigation, /`PROJECT_STATE\.md`/);
   assert.match(navigation, /`\.author-toolkit\/project\.json`/);
-  assert.match(navigation, /\[`AGENTS\.md`\]\(AGENTS\.md#run-creation-or-revision-from-shared-state\)/);
+  const agentLinks = [...navigation.matchAll(/\[([^\]]+)\]\(AGENTS\.md#([^)]+)\)/g)];
+  assert.ok(agentLinks.length > 0, "START_HERE.md must link to the project instructions");
+  for (const [link, heading, anchor] of agentLinks) {
+    assert.equal(anchor, heading.toLowerCase().replaceAll(" ", "-"), link);
+    await readMarkdownSections({
+      filePath: path.join(root, "skills", "setup-author-toolkit", "assets", "AGENTS.md"),
+      sections: [heading],
+    });
+  }
   assert.doesNotMatch(navigation, /check\.mjs --project-root/);
   assert.ok(navigation.indexOf("- Status check:") < navigation.indexOf("- Current navigation:"));
   assert.match(navigation, /A successful `--digest` refresh creates or replaces the optional `PROJECT_STATE\.md` cache/);

@@ -4,7 +4,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { recordFindings } from "../scripts/lib/finding-recording.mjs";
+import { extractReportEnvelope } from "../scripts/lib/markdown.mjs";
 import { proseAudits, proseUnitIdentity } from "../scripts/lib/prose-coverage.mjs";
+import { applyReportPreset, scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
 import { sha256 } from "../scripts/lib/state-files.mjs";
 import { createEvidenceFixture, evidenceScopeId } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
@@ -41,25 +44,39 @@ async function fixture(t) {
   const report = async (id, audit, subchecks, {
     inputs = paths, requested, dependency, skill = "prose-mechanics", installed = false,
     language, tag = language ?? manifest.language, declarations, preset = "prose", status = 0,
+    historical = false, selection = [], accumulate = false, extra = [], findings = [],
   } = {}) => {
     const name = `reports/${id}.md`;
     const notes = ["execution=interactive", "fallback=none", "context=current-scope", "mode=shared", "operation_coverage=full",
-      tag ? `coverage=full (${tag})` : "coverage=full", "segmentation=conversational", "count_unit=mixed", `subchecks=${subchecks.join(",")}`];
+      tag ? `coverage=full (${tag})` : "coverage=full", "segmentation=conversational", "count_unit=mixed"];
+    if (subchecks) notes.push(`subchecks=${subchecks.join(",")}`);
     if (requested) notes.push(`requested_audits=${requested.join(",")}`);
-    await writeFile(file(".author-toolkit/body.md"), `# Unrelated heading\n\n## Language coverage\n\nfull (${language ?? manifest.language})\n`);
-    await write(".author-toolkit/envelope.json", {
-      audit, language, report_id: id, skill: { name: skill },
+    const body = `# Unrelated heading\n\n## Language coverage\n\nfull (${language ?? manifest.language})\n`;
+    const envelope = {
+      audit, ...(language && { language }), report_id: id, skill: { name: skill }, findings,
       engine: { name: "conversational", version: "unknown", degraded: false, notes: declarations ?? notes.join("; ") },
-    });
+    };
+    if (historical) {
+      // Exercise downstream checks on pre-existing reports that cannot be published today.
+      const current = await read(manifestFile);
+      const resolved = applyReportPreset({ manifest: current, envelope, preset, scopeId: evidenceScopeId, inputPaths: inputs });
+      resolved.skill.version = "3.1.0";
+      await writeFile(file(name), scaffoldReport({ body, envelope: resolved }).markdown);
+      await recordFindings({ manifest: file(manifestFile), reports: [file(name)] }, current);
+      return name;
+    }
+    await writeFile(file(".author-toolkit/body.md"), body);
+    await write(".author-toolkit/envelope.json", envelope);
     const output = run("scaffold-report", ["--manifest", manifestFile, "--preset", preset, "--scope-id", evidenceScopeId,
       "--output", name, "--record-findings", "--body", ".author-toolkit/body.md", "--envelope", ".author-toolkit/envelope.json",
-      ...inputs.flatMap((item) => ["--input", item]), ...(dependency ? ["--dependency", dependency] : [])], status, installed);
-    return status ? output : output.path;
+      ...inputs.flatMap((item) => ["--input", item]), ...(dependency ? ["--dependency", dependency] : []),
+      ...(accumulate ? ["--accumulate", "prose"] : []), ...selection.flatMap((name) => ["--audit", name]), ...extra], status, installed);
+    return status || accumulate ? output : output.path;
   };
   const add = (id, source, audit, extra = [], status = 0) => coverage(["--scaffold-unit", "--source-report", source,
     "--unit-id", id, "--unit-out", `reports/coverage/${id}.json`, ...checks(audit).flatMap((check) => ["--subcheck", check]),
     "--accumulate", "prose", ...extra], status);
-  return { paths, read, write, file, coverage, check, report, add, manifest, manifestFile };
+  return { paths, read, write, file, coverage, check, report, add, manifest, manifestFile, run };
 }
 
 test("standard prose names follow the skill's invocation table and Chinese checks follow the numbered procedures", async () => {
@@ -93,9 +110,9 @@ test("full prose identity distinguishes Chinese rule sets, shared segmentation a
 
 test("matching contamination in all three artifacts blocks registration and installed full checks, then recovers only sound units", async (t) => {
   const { report, add, file, read, write, check, coverage, paths } = await fixture(t);
-  const valid = await report("r1", "prose", checks(first));
-  const bad = await report("r2", "prose", contamination);
-  const synthesis = await report("r3", "prose", [...checks(first), ...contamination]);
+  const valid = await report("r1", "prose", checks(first), { historical: true });
+  const bad = await report("r2", "prose", contamination, { historical: true });
+  const synthesis = await report("r3", "prose", [...checks(first), ...contamination], { historical: true });
   const good = add("x", valid, first);
   assert.match(add("bad", bad, second, [], 1), /prose audit identity/);
   const unit = await read(good.path);
@@ -140,7 +157,7 @@ test("split units, requested paths and audits compose by identity across reorder
   const one = await report("source-a", first, checks(first));
   const two = await report("source-b", second, checks(second));
   const selected = ["--path", a, "--path", b];
-  const full = await report("both", "prose", checks(first, second), { inputs: [a, b], requested: [second, first] });
+  const full = await report("both", "prose", checks(first, second), { inputs: [a, b], requested: [second, first], historical: true });
   const partial = add("one-b", one, first, ["--path", b, "--synthesis-report", one, "--synthesis-coverage", "partial"]);
   assert.equal(partial.registration.synthesis_coverage, "partial");
   add("two-a", two, second, ["--path", a]);
@@ -165,7 +182,7 @@ test("split units, requested paths and audits compose by identity across reorder
   assert.equal(coverage(finish(full)).unit_count, 4);
   assert.deepEqual(coverage([...inspect, ...selected]).missing, []);
   assert.ok(check().valid);
-  const narrow = await report("narrow", "prose", checks(first), { inputs: [b], requested: [first] });
+  const narrow = await report("narrow", "prose", checks(first), { inputs: [b], requested: [first], selection: [first] });
   assert.equal(coverage(finish(narrow)).unit_count, 4);
   assert.ok(check().valid);
   assert.match(coverage([...inspect, ...selected]).synthesis_errors[0], /selection differs/);
@@ -174,7 +191,7 @@ test("split units, requested paths and audits compose by identity across reorder
     ["duplicate", [first, first], checks(first)], ["omitted", [first, second], checks(first)],
     ["wrong", [second], checks(first)], ["foreign", [first], [...checks(first), ...contamination]],
   ]) {
-    const wrong = await report(id, "prose", subchecks, { inputs: [a], requested });
+    const wrong = await report(id, "prose", subchecks, { inputs: [a], requested, historical: true });
     assert.match(coverage(finish(wrong), 1), /prose audit|prose subchecks/);
   }
 });
@@ -184,7 +201,7 @@ test("stale manuscript and dependency hashes block reuse while consistent histor
   const [a, b] = paths;
   const dependency = "draft-baseline.md";
   await writeFile(file(dependency), "baseline");
-  const one = await report("split", "prose", checks(first));
+  const one = await report("split", "prose", checks(first), { historical: true });
   const two = await report("dependent", second, checks(second), { inputs: [b], dependency });
   add("before", one, first, ["--path", a]);
   add("stable", one, first, ["--path", b]);
@@ -236,7 +253,7 @@ test("standard checks cannot override a conflicting audit or skill in a source o
   const { report, coverage, read, write, check, paths, add } = await fixture(t);
   const audit = "dialogue-tags";
   const inputs = [paths[0]];
-  const options = { inputs, installed: true };
+  const options = { inputs, historical: true };
   const query = ["--inspect", "prose", "--audit", audit, "--path", paths[0]];
   const wrongSource = await report("foreign", "characters", checks(audit), options);
   const legacy = await report("local", "prose", checks(audit), options);
@@ -291,7 +308,7 @@ test("conflicting operation or language coverage blocks both orders on sources a
   const { report, paths, file, add, read, write, coverage, check } = await fixture(t);
   const options = { inputs: [paths[0]], installed: true };
   const source = await report("source", first, checks(first), options);
-  const synthesis = await report("summary", "prose", checks(first), { ...options, requested: [first] });
+  const synthesis = await report("summary", "prose", checks(first), { ...options, requested: [first], historical: true });
   add("local", source, first);
   coverage(finish(synthesis), 0, true);
   const entry = (await read(indexPath)).entries.find((item) => item.operation === "prose");
@@ -325,7 +342,7 @@ test("installed CLI accepts reversed full coverage and rejects foreign tags on b
   const { report, paths, file, coverage, check } = await fixture(t);
   const options = { inputs: [paths[0]], installed: true };
   const source = await report("local", first, checks(first), options);
-  const summary = await report("summary", "prose", checks(first), { ...options, requested: [first] });
+  const summary = await report("summary", "prose", checks(first), { ...options, requested: [first], historical: true });
   const originals = await Promise.all([source, summary].map((name) => readFile(file(name), "utf8")));
   const replace = async (declaration) => {
     for (const [i, name] of [source, summary].entries()) {
@@ -405,7 +422,7 @@ test("a standard English source and synthesis require an English or mixed projec
 test("split coverage survives narrowing and accumulation without skipping explicit or unknown dependencies", async (t) => {
   const { manifest, manifestFile, paths, report, file, coverage, add, write, read } = await fixture(t);
   const [a, b] = paths;
-  const source = await report("split-old", "prose", checks(first), { inputs: [a, b] });
+  const source = await report("split-old", "prose", checks(first), { inputs: [a, b], historical: true });
   add("a", source, first, ["--path", a]);
   const stable = add("b", source, first, ["--path", b]);
   const unit = await read(stable.path);
@@ -414,7 +431,7 @@ test("split coverage survives narrowing and accumulation without skipping explic
   manifest.current_scope.files[0].sha256 = sha256("changed chapter\n");
   await write(manifestFile, manifest);
   assert.equal(coverage(query).usable[0].unit_id, "b");
-  const summary = await report("narrow-summary", "prose", checks(first), { inputs: [b], requested: [first] });
+  const summary = await report("narrow-summary", "prose", checks(first), { inputs: [b], requested: [first], selection: [first] });
   await writeFile(file(summary), (await readFile(file(summary), "utf8")).replace(evidenceScopeId, "narrow"));
   manifest.current_scope.scope_id = "narrow";
   manifest.current_scope.files = [manifest.current_scope.files[1]];
@@ -449,8 +466,8 @@ test("installed CLI composes mixed und checks only from selected path and audit 
   await write(manifestFile, manifest);
   assert.match(await report("foreign", audit, [audit], { ...refused, language: "fr" }), conflict);
   assert.match(await report("other", audit, [audit], { ...refused, preset: "structure" }), conflict);
-  const publish = (id, language, inputs, subchecks, requested) => report(id, requested ? "prose" : audit, subchecks,
-    { inputs, requested, installed: true, language: language === "und" ? undefined : language });
+  const publish = (id, language, inputs, subchecks, requested, historical = false) => report(id, requested ? "prose" : audit, subchecks,
+    { inputs, requested, selection: requested, historical, installed: true, language: language === "und" ? undefined : language });
   for (const [language, inputs, subchecks] of [["en", [a, c], [audit]], ["zh-Hans", [b], checks(audit)]]) {
     const source = await publish(language, language, inputs, subchecks);
     coverage(["--scaffold-unit", "--unit-id", language, "--unit-out", `reports/coverage/${language}.json`,
@@ -477,18 +494,18 @@ test("installed CLI composes mixed und checks only from selected path and audit 
     ["gap", "und", paths, union, [audit, first], /missing or inconsistent prose coverage/],
     ["monolingual", "en", paths, [audit], [audit], /missing or inconsistent prose coverage/],
   ]) {
-    const invalid = await publish(id, language, inputs, subchecks, requested);
+    const invalid = await publish(id, language, inputs, subchecks, requested, true);
     assert.match(coverage(finish(invalid), 1, true), reason);
   }
   for (const tag of [null, "fr", "en"]) {
-    const name = await report(`summary-${tag}`, "prose", union, { tag, requested: [audit], installed: true });
+    const name = await report(`summary-${tag}`, "prose", union, { tag, requested: [audit], selection: [audit], installed: true, historical: !!tag });
     if (tag) assert.match(coverage(finish(name), 1, true), /conflicting prose language/);
     else assert.equal(coverage(finish(name), 0, true).unit_count, 2);
   }
   const stale = structuredClone(manifest);
   stale.current_scope.files[2].sha256 = "0".repeat(64);
   await write(manifestFile, stale);
-  const outdated = await publish("outdated", "und", paths, union, [audit]);
+  const outdated = await publish("outdated", "und", paths, union, [audit], true);
   await write(manifestFile, manifest);
   await write(".author-toolkit/entry.json", { ...entry, synthesis_report: outdated });
   assert.match(coverage(register, 1, true), /missing or inconsistent prose coverage for manuscript\/chapter-03/);
@@ -499,7 +516,7 @@ test("installed CLI reads legacy space-delimited prose declarations and rejects 
   const audit = "dialogue-tags";
   const names = checks(audit);
   const fields = `scope_id=${evidenceScopeId} operation_coverage=full subchecks=${names.join(",")}`;
-  const publish = (id, declarations) => report(id, "prose", names, { declarations, installed: true, inputs: [paths[0]] });
+  const publish = (id, declarations) => report(id, "prose", names, { declarations, historical: true, inputs: [paths[0]] });
   const source = await publish("legacy", `coverage=full (zh-Hans); ${fields}`);
   const synthesis = await publish("combined", `Coverage: full. ${fields} requested_audits=${audit}`);
   const create = (name) => ["--scaffold-unit", "--source-report", name, "--unit-id", "unit", "--unit-out",
@@ -514,4 +531,150 @@ test("installed CLI reads legacy space-delimited prose declarations and rejects 
     assert.match(coverage(create(invalid), 1, true), /standard prose coverage/);
     assert.match(coverage(finish(invalid), 1, true), /standard prose coverage/);
   }
+});
+
+test("publication rejects misplaced prose and mismatched audit selections before writing or recording", async (t) => {
+  const { report, manifest, file, paths } = await fixture(t);
+  const tracker = file(manifest.paths.audit_tracker);
+  const original = await readFile(tracker);
+  const originalIndex = await readFile(file(indexPath));
+  const missing = [...proseAudits.keys()].filter((name) => name !== "show-vs-tell");
+  for (const accumulate of [false, true]) {
+    const options = { inputs: [paths[0]], status: 1, installed: true, accumulate };
+    assert.match(await report("swapped", first, ["## Narrative judgment\n\nLong body text."], options), /prose subchecks/);
+    assert.match(await report("short", "prose", checks(...missing), { ...options, requested: missing }), /selection differs.*missing=show-vs-tell/);
+    assert.match(await report("wrong", second, checks(second), { ...options, selection: [first] }), /outside the requested/);
+    assert.match(await report("uncovered", "prose", checks(first), {
+      ...options, requested: [first], selection: [first],
+    }), /missing or inconsistent prose coverage/);
+    for (const id of ["swapped", "short", "wrong", "uncovered"]) {
+      await assert.rejects(readFile(file(`reports/${id}.md`)), { code: "ENOENT" });
+      await assert.rejects(readFile(file(`reports/coverage/${id}.json`)), { code: "ENOENT" });
+    }
+    assert.deepEqual(await readFile(tracker), original);
+    assert.deepEqual(await readFile(file(indexPath)), originalIndex);
+  }
+  for (const declarations of [
+    "operation_coverage=full; coverage=partial; coverage=full; subchecks=bad",
+    "operation_coverage=full;coverage=full; subchecks=bad",
+  ]) {
+    assert.match(await report("bypass", first, [], { declarations, status: 1 }), /prose subchecks/);
+    await assert.rejects(readFile(file("reports/bypass.md")), { code: "ENOENT" });
+  }
+  const partial = { declarations: "operation_coverage=partial; coverage=partial; subchecks=zh-agency" };
+  assert.match(await report("partial", first, [], partial), /partial.md/);
+  assert.match(await report("partial-selection", first, [], { ...partial, selection: [first] }), /partial-selection.md/);
+  assert.match(await report("partial-unit", first, [], { ...partial, accumulate: true, status: 1 }), /prose subchecks/);
+  await report("args", first, checks(first), { selection: [first, first], status: 2 });
+  await report("args", first, checks(first), { extra: ["--accumulate", "characters"], status: 2 });
+});
+
+test("installed prose publication records findings, accumulates verified units and derives the selected synthesis", async (t) => {
+  const { report, file, read, check, paths, coverage, manifest } = await fixture(t);
+  const options = { inputs: [paths[0]], selection: [first, second], accumulate: true, installed: true };
+  const finding = {
+    id: "VOICE-045", audit: first, technique: "agency", severity: "note",
+    location: { file: paths[0], scope: "file" }, issue: "The agent is unclear.",
+    recommendation: "Name the agent.", confidence: "judgment",
+  };
+  const one = await report("one", first, checks(first), { ...options, findings: [finding] });
+  assert.deepEqual(one.record_findings.inserted, [finding.id]);
+  assert.deepEqual(one.coverage.registration.first_needed, { audit: second, path: paths[0] });
+  const unit = await read(one.coverage.path);
+  assert.equal(unit.source_report, one.path);
+  assert.deepEqual(unit.subchecks, checks(first));
+  assert.deepEqual(unit.paths, [manifest.current_scope.files[0]]);
+  const before = await readFile(file(manifest.paths.audit_tracker));
+  const index = await read(indexPath);
+  assert.match(await report("repeat", first, checks(first), { ...options, status: 1 }), /duplicate prose coverage/);
+  assert.match(await report("bad-ingest", second, checks(second), {
+    ...options, findings: [{ ...finding, issue: "Different issue." }], status: 1,
+  }), /identity|conflict|different/i);
+  for (const id of ["repeat", "bad-ingest"]) {
+    await assert.rejects(readFile(file(`reports/${id}.md`)), { code: "ENOENT" });
+    await assert.rejects(readFile(file(`reports/coverage/${id}.json`)), { code: "ENOENT" });
+  }
+  assert.deepEqual(await readFile(file(manifest.paths.audit_tracker)), before);
+  assert.deepEqual(await read(indexPath), index);
+  await writeFile(file("context.md"), "Evidence");
+  const two = await report("two", second, checks(second), { ...options, dependency: "context.md" });
+  assert.equal(two.coverage.registration.first_needed, null);
+  assert.equal((await read(two.coverage.path)).dependencies[0].path, "context.md");
+  const full = await report("summary", "prose", null, options);
+  assert.equal(full.coverage.registration.synthesis_report, full.path);
+  assert.equal(full.coverage.registration.unit_count, 2);
+  const markdown = await readFile(file(full.path), "utf8");
+  assert.match(markdown, /## Source reports\n\n- \[active-passive\]\(<one.md>\)\n- \[parallel-structure\]\(<two.md>\)/);
+  const notes = extractReportEnvelope(markdown).engine.notes;
+  assert.ok(notes.includes(`requested_audits=${first},${second}`));
+  assert.ok(notes.includes(`subchecks=${checks(first, second).join(",")}`));
+  assert.deepEqual(coverage([...inspect, "--path", paths[0]]).synthesis_errors, []);
+  assert.ok(check(0, true).valid);
+  assert.match(await report("implicit", "prose", checks(first), {
+    inputs: options.inputs, selection: [first], status: 1,
+  }), /omits .*parallel-structure/);
+  await assert.rejects(readFile(file("reports/implicit.md")), { code: "ENOENT" });
+  await writeFile(file("context.md"), "Changed evidence");
+  assert.match(await report("stale", "prose", null, { ...options, status: 1 }), /missing or inconsistent|missing=/);
+  await assert.rejects(readFile(file("reports/stale.md")), { code: "ENOENT" });
+  const replaced = await report("fresh", second, checks(second), { ...options, dependency: "context.md" });
+  assert.equal(replaced.coverage.registration.excluded[0].unit_id, "two");
+  assert.equal(replaced.coverage.registration.synthesis_report, null);
+});
+
+test("the default publication covers all 18 audits, rejecting an internally consistent 17-audit synthesis", async (t) => {
+  const { report, paths, file, check } = await fixture(t);
+  const options = { inputs: [paths[0]], accumulate: true, installed: true };
+  const audits = [...proseAudits.keys()];
+  for (const [index, audit] of audits.entries()) {
+    const output = await report(audit, audit, checks(audit), options);
+    const next = audits[index + 1];
+    assert.deepEqual(output.coverage.registration.first_needed, next ? { audit: next, path: paths[0] } : null);
+  }
+  const requested = audits.filter((audit) => audit !== "show-vs-tell");
+  assert.match(await report("omitted", "prose", checks(...requested), { ...options, requested, status: 1 }), /selection differs/);
+  await assert.rejects(readFile(file("reports/omitted.md")), { code: "ENOENT" });
+  const summary = await report("complete", "prose", null, options);
+  const body = await readFile(file(summary.path), "utf8");
+  assert.equal(summary.coverage.registration.unit_count, 18);
+  assert.equal(summary.coverage.registration.synthesis_coverage, "full");
+  assert.equal(body.match(/^- \[/gm).length, 18);
+  assert.ok(extractReportEnvelope(body).engine.notes.includes(`subchecks=${checks(...audits).join(",")}`));
+  assert.ok(check().valid);
+});
+
+test("combined publication preserves registered evidence and temporary inputs after a retention failure", async (t) => {
+  const { run, read, file, write, coverage, check, manifest, manifestFile, paths } = await fixture(t);
+  const retention = ["--project-root", file("."), "--apply"];
+  assert.equal(run("evidence-retention", [...retention, "--enable"]).valid, true);
+  const body = ".author-toolkit/.tmp/body.md";
+  const envelope = ".author-toolkit/.tmp/envelope.json";
+  await mkdir(path.dirname(file(body)), { recursive: true });
+  const publish = async (audit, status = 0) => {
+    await writeFile(file(body), "# Audit\n\n## Language coverage\n\nfull (zh-Hans)\n");
+    await write(envelope, {
+      audit, skill: { name: "prose-mechanics" },
+      engine: { name: "conversational", version: "unknown", degraded: false,
+        notes: `operation_coverage=full; coverage=full; subchecks=${checks(audit).join(",")}` },
+    });
+    return run("scaffold-report", ["--manifest", manifestFile, "--preset", "prose", "--scope-id", evidenceScopeId,
+      "--input", paths[0], "--audit", first, "--audit", second, "--output-dir", "reports/prose",
+      "--body", body, "--envelope", envelope, "--record-findings", "--accumulate", "prose", "--cleanup-inputs"], status, true);
+  };
+  const one = await publish(first);
+  assert.deepEqual(one.cleaned_inputs.sort(), [body, envelope]);
+  assert.equal(one.coverage.registration.evidence_retention.valid, true);
+  assert.equal(one.coverage.unit_id, one.report_id);
+  const blocker = file("reports/prose/unknown.md");
+  await writeFile(blocker, "Unrecognized content");
+  assert.match(await publish(second, 1), /report recorded at .*inspect coverage.*unknown.md/);
+  const units = (await read(indexPath)).entries.find((entry) => entry.operation === "prose").units;
+  assert.equal(units.length, 2);
+  const saved = await read(units[1].path);
+  assert.ok((await readFile(file(manifest.paths.audit_tracker), "utf8")).includes(saved.source_report));
+  for (const name of [saved.source_report, body, envelope]) assert.ok((await readFile(file(name))).length);
+  await rm(blocker);
+  assert.equal(coverage([...inspect, "--path", paths[0]]).first_needed, null);
+  assert.equal(run("evidence-retention", [...retention, "--operation", "prose"]).valid, true);
+  assert.ok(check().valid);
 });

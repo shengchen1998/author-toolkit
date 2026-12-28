@@ -30,6 +30,8 @@ function usage() {
   node scripts/findings.mjs record-findings --manifest FILE --report FILE...
   node scripts/findings.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT [--report PATH] [--updated-at TIMESTAMP]
 
+JSON is the default output. The optional --json flag preserves it.
+
 Allocate IDs from all tracker and immutable-report history. Record a complete
 report batch under the shared write lock as one finding batch upsert, atomically
 writing finding rows and audit run rows while preserving author decisions and
@@ -50,13 +52,15 @@ project root; absolute paths are preserved.`);
 function options(args) {
   const result = { reports: [] };
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--manifest" && args[index + 1]) result.manifest = path.resolve(args[++index]);
-    else if (args[index] === "--count" && args[index + 1]) result.count = Number(args[++index]);
-    else if (args[index] === "--report" && args[index + 1]) result.reports.push(args[++index]);
-    else if (args[index] === "--finding-id" && args[index + 1]) result.findingId = args[++index];
-    else if (args[index] === "--status" && args[index + 1]) result.status = args[++index];
-    else if (args[index] === "--reason" && args[index + 1]) result.reason = args[++index];
-    else if (args[index] === "--updated-at" && args[index + 1]) result.updatedAt = args[++index];
+    if (args[index] === "--json") continue;
+    const hasValue = args[index + 1] && args[index + 1] !== "--json";
+    if (args[index] === "--manifest" && hasValue) result.manifest = path.resolve(args[++index]);
+    else if (args[index] === "--count" && hasValue) result.count = Number(args[++index]);
+    else if (args[index] === "--report" && hasValue) result.reports.push(args[++index]);
+    else if (args[index] === "--finding-id" && hasValue) result.findingId = args[++index];
+    else if (args[index] === "--status" && hasValue) result.status = args[++index];
+    else if (args[index] === "--reason" && hasValue) result.reason = args[++index];
+    else if (args[index] === "--updated-at" && hasValue) result.updatedAt = args[++index];
     else {
       throw argumentError(`Unknown or incomplete argument: ${args[index]}`);
     }

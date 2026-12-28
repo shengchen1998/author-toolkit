@@ -6,11 +6,12 @@ import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { patchRevisionPlan, readRevisionPlan, verifyRevisionPlan } from "./lib/index.mjs";
 
 const usage = `Usage:
-  node scripts/revision-plan.mjs verify --project-root DIR --plan PATH [--historical]
+  node scripts/revision-plan.mjs verify --project-root DIR --plan PATH [--historical] [--json]
   node scripts/revision-plan.mjs patch --project-root DIR --plan PATH
     [--plan-id ID] [--revised-at UTC] [--append-change TEXT]
     [--row JSON ... | --section NAME --id ID --set 'Column=value' ...]
 
+Only verify accepts --json. JSON is already its default output.
 Use a project-relative template plan. verify checks Plan ID against <ID>.md,
 ordered confirmed scope inputs, declared baselines and batch records. For older
 template plans, --historical checks records for the stated scope only. Its JSON
@@ -61,6 +62,7 @@ if (hasHelpFlag(args)) {
       options.set = { type: "string", multiple: true };
     } else {
       options.historical = { type: "boolean" };
+      options.json = { type: "boolean" };
     }
     const { values, tokens } = parseArgs({ args, options, tokens: true });
     const root = values["project-root"];

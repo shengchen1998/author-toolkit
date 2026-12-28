@@ -9,7 +9,7 @@ import { trackerHistoryAsReports, validateTrackerFindingHistory } from "./tracke
 import { extractReportEnvelope, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { validateReviewBrief } from "./review-brief.mjs";
-import { validateReaderStateForJob, validateReaderStateMarkdown, validateReviewJob } from "./review.mjs";
+import { inspectReviewReaderState, validateReviewJob } from "./review.mjs";
 import { validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
 import { trackerAuditRunReports } from "./tracker.mjs";
 
@@ -306,22 +306,8 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     for (const report of [...job.chunks, ...job.volumes, job.book].map((unit) => unit.report)) {
       if (report) linkReport(report, validJob);
     }
-    if (job.perspective !== "fresh") continue;
-    const readerPath = job.reviewer_state_path;
-    try {
-      const reader = await readJson(readerPath);
-      check(readerPath, validateReaderStateForJob(reader, job));
-    } catch (error) {
-      if (error instanceof SyntaxError || error.code === "ENOENT") {
-        try {
-          const result = validateReaderStateMarkdown(await readFile(resolve(readerPath), "utf8"));
-          check(readerPath, result.envelope ? validateReaderStateForJob(result.envelope, job) : result);
-        } catch (markdownError) {
-          check(readerPath, failure(markdownError.message));
-        }
-      } else {
-        check(readerPath, failure(error.message));
-      }
+    if (job.perspective === "fresh") {
+      check(job.reviewer_state_path, await inspectReviewReaderState(projectRoot, job));
     }
   }
 

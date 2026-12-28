@@ -76,8 +76,9 @@ test("direct preview accepts only the matching scoped candidate and keeps output
   const { project, scopeId, file } = await fixture(t);
   const item = { scope_id: scopeId, files: [file] };
   const args = ["--project-root", project, "--scope-id", scopeId, "--preview"];
-  assert.deepEqual(installed("prepare-edit-batch.mjs", args, JSON.stringify(item)),
-    await previewEditBatch(project, scopeId, { files: [file] }));
+  const preview = installed("prepare-edit-batch.mjs", args, JSON.stringify(item));
+  assert.deepEqual(preview, await previewEditBatch(project, scopeId, { files: [file] }));
+  assert.deepEqual(installed("prepare-edit-batch.mjs", [...args, "--json"], JSON.stringify(item)), preview);
   for (const scope_id of ["other", null, 1]) {
     await assert.rejects(previewEditBatch(project, scopeId, { ...item, scope_id }), /scope mismatch/);
   }

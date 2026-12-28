@@ -16,6 +16,8 @@ function usage() {
   node scripts/evidence-retention.mjs --project-root DIR [--operation ID]
   node scripts/evidence-retention.mjs --project-root DIR --enable --apply [--operation ID]
 
+JSON is the default output. The optional --json flag preserves it.
+
 Preview bounded audit-evidence retention or explicitly enable and apply it.
 The first --enable --apply migrates finding identities into the tracker before
 deleting unreferenced audit artifacts. Backups, write batches, creation records,
@@ -29,8 +31,10 @@ try {
   } else {
     const options = { enable: false, apply: false };
     for (let index = 0; index < args.length; index += 1) {
-      if (args[index] === "--project-root" && args[index + 1]) options.projectRoot = path.resolve(args[++index]);
-      else if (args[index] === "--operation" && args[index + 1]) options.operation = args[++index];
+      if (args[index] === "--json") continue;
+      const hasValue = args[index + 1] && args[index + 1] !== "--json";
+      if (args[index] === "--project-root" && hasValue) options.projectRoot = path.resolve(args[++index]);
+      else if (args[index] === "--operation" && hasValue) options.operation = args[++index];
       else if (args[index] === "--enable") options.enable = true;
       else if (args[index] === "--apply") options.apply = true;
       else throw argumentError(`unknown or incomplete argument: ${args[index]}`);

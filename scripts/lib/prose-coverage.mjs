@@ -61,6 +61,8 @@ function declarations(notes) {
   return {
     checks: list("subchecks") ?? [], requested: list("requested_audits") ?? null,
     scope: fields.get("scope_id"), language: fields.get("language"),
+    incomplete: !ambiguous && ["operation_coverage", "coverage"].some((key) =>
+      ["partial", "skipped"].includes(fields.get(key))),
     full: !ambiguous && fields.get("operation_coverage") === "full" && fields.get("coverage") === "full",
   };
 }
@@ -69,15 +71,15 @@ export function proseLanguageFamily(language) {
   return typeof language === "string" ? language.match(/^(en|zh)(?:-|$)/i)?.[1].toLowerCase() : undefined;
 }
 
-function identity(report, scopeId, projectLanguage, location, unit) {
+function identity(report, scopeId, projectLanguage, location, unit, fields = declarations(report.engine.notes)) {
   const errors = [];
-  const label = unit ? `unit ${unit.unit_id}` : `synthesis ${report.report_id}`;
+  const named = proseAudits.has(report.audit);
+  const label = unit ? `unit ${unit.unit_id}` : `${named ? "report" : "synthesis"} ${report.report_id}`;
   const fail = (message) => errors.push(error(location, `${label}: ${message}`));
-  const { checks, requested, scope, language, full } = declarations(report.engine.notes);
+  const { checks, requested, scope, language, full } = fields;
   const projectFamily = proseLanguageFamily(projectLanguage);
   const reportFamily = proseLanguageFamily(report.language);
   const chinese = reportFamily === "zh";
-  const named = proseAudits.has(report.audit);
   const matches = [...proseAudits.keys()].filter((audit) =>
     chinese ? proseAudits.get(audit).every((check) => checks.includes(check)) : checks.includes(audit));
   const standard = named || requested !== null || matches.length > 0 ||
@@ -94,7 +96,7 @@ function identity(report, scopeId, projectLanguage, location, unit) {
     fail(`invalid standard prose audit identity for ${report.audit}: ${detail}`);
     return { audits: [], errors };
   }
-  const mixed = !unit && projectLanguage?.toLowerCase() === "und" && report.language.toLowerCase() === "und";
+  const mixed = !unit && !named && projectLanguage?.toLowerCase() === "und" && report.language.toLowerCase() === "und";
   const expected = new Set(audits.flatMap((audit) => chinese ? proseAudits.get(audit) : [audit]));
   if (!mixed && !sameChecks(checks, expected)) fail(`report prose subchecks: ${differences(checks, expected)}`);
   if (unit && !sameChecks(unit.subchecks, expected) && !sameChecks(unit.subchecks, new Set(checks))) {
@@ -114,6 +116,25 @@ function identity(report, scopeId, projectLanguage, location, unit) {
     fail("duplicate prose report input path");
   }
   return { audits, errors, checks, chinese, mixed, explicit: requested !== null };
+}
+
+export function prosePublicationIdentity(report, manifest, accumulate) {
+  const fields = declarations(report.engine.notes);
+  if (!accumulate && (report.engine.degraded || fields.incomplete)) return null;
+  return identity(report, manifest.current_scope?.scope_id, manifest.language, "/engine/notes", null, fields);
+}
+
+// Only a synthesis can derive its declarations from already verified work.
+// Keep any supplied declarations intact so conflicting claims fail validation.
+export function composeProseNotes(notes, records, request) {
+  const { requested, checks } = declarations(notes);
+  const additions = [];
+  if (requested === null) additions.push(`requested_audits=${request.audits.join(",")}`);
+  if (!checks.length) {
+    const names = new Set(records.flatMap(({ identity }) => identity.checks));
+    additions.push(`subchecks=${[...names].join(",")}`);
+  }
+  return [notes, ...additions].join("; ");
 }
 
 export function proseUnitIdentity(unit, report, location, manifest = {}) {
@@ -163,7 +184,10 @@ export function validateProseComposition(records, synthesis, manifest, location,
   if (!targets.length) errors.push(error(location, "full prose synthesis requires manuscript inputs"));
   if (request && (!sameChecks(selected.audits, new Set(request.audits)) ||
       !sameChecks(targets.map((file) => file.path), new Set(request.paths)))) {
-    errors.push(error(location, "prose synthesis selection differs from the requested paths or audits"));
+    const audits = differences(selected.audits, new Set(request.audits));
+    const paths = differences(targets.map((file) => file.path), new Set(request.paths));
+    const detail = [audits && `audits: ${audits}`, paths && `paths: ${paths}`].filter(Boolean).join("; ");
+    errors.push(error(location, `prose synthesis selection differs from the requested paths or audits (${detail})`));
   }
   const expected = new Set();
   for (const target of targets) {
