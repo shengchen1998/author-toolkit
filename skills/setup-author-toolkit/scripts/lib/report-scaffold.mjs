@@ -16,7 +16,7 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
-import { reconcileReview } from "./review-reconciliation.mjs";
+import { applyReviewDraftIdentity, reconcileReview } from "./review-reconciliation.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
@@ -364,12 +364,30 @@ async function assertReviseDraftIntakeInventory({
   }
 }
 
-async function resolveDependencyInputs(projectRoot, dependencyPaths = []) {
-  if (dependencyPaths.length === 0) return [];
+function missingReviewReports(manifest, draft, envelope, dependencyPaths) {
+  const reports = path.posix.normalize(manifest.paths.reports).replace(/\/$/, "");
+  const selected = new Set([
+    ...manifest.current_scope.files.map((file) => file.path),
+    ...envelope.inputs.map((input) => input?.path),
+    ...dependencyPaths,
+  ]);
+  const missing = new Set();
+  for (const input of Array.isArray(draft.inputs) ? draft.inputs : []) {
+    const file = input?.path;
+    if (input?.version_type === "sha256" && !selected.has(file) &&
+        validateRelativePath(file).valid && file === path.posix.normalize(file) &&
+        file.startsWith(`${reports}/`) && file.endsWith(".md")) {
+      missing.add(file);
+    }
+  }
+  return missing;
+}
+
+async function resolveDependencyInputs(projectRoot, dependencyPaths, implicitReports) {
   const rootReal = await realpath(projectRoot);
   const seen = new Set();
   const inputs = [];
-  for (const dependencyPath of dependencyPaths) {
+  for (const dependencyPath of [...dependencyPaths, ...implicitReports]) {
     if (typeof dependencyPath !== "string" || !validateRelativePath(dependencyPath).valid) {
       throw reportError(`--dependency must be a portable project-relative path: ${dependencyPath}`);
     }
@@ -390,6 +408,9 @@ async function resolveDependencyInputs(projectRoot, dependencyPaths = []) {
     const real = await realpath(target);
     if (!isInsideRoot(rootReal, real)) {
       throw reportError(`dependency escapes the project root: ${dependencyPath}`);
+    }
+    if (implicitReports.has(dependencyPath) && (stats.nlink !== 1 || real !== path.resolve(rootReal, dependencyPath))) {
+      throw reportError(`review draft input must name the original report directly: ${dependencyPath}`);
     }
     const bytes = await readFile(real);
     inputs.push({ path: dependencyPath, version: sha256(bytes), version_type: "sha256" });
@@ -648,8 +669,13 @@ export async function writeScaffoldedReport({
   let resolvedEnvelope = preset
     ? applyReportPreset({ manifest, envelope: versionedEnvelope, preset, scopeId, inputPaths })
     : versionedEnvelope;
-  if (dependencyPaths.length > 0) {
-    const dependencyInputs = await resolveDependencyInputs(projectRoot, dependencyPaths);
+  let implicitReports = new Set();
+  if (reviewDraft && ["current-scope-review", "final-review"].includes(preset)) {
+    resolvedEnvelope = applyReviewDraftIdentity(resolvedEnvelope, reviewDraft);
+    implicitReports = missingReviewReports(manifest, reviewDraft, resolvedEnvelope, dependencyPaths);
+  }
+  if (dependencyPaths.length || implicitReports.size) {
+    const dependencyInputs = await resolveDependencyInputs(projectRoot, dependencyPaths, implicitReports);
     resolvedEnvelope = appendDependencyInputs(resolvedEnvelope, dependencyInputs);
   }
   await assertBaselineDependency({
@@ -803,6 +829,7 @@ export async function writeScaffoldedReport({
     absolute_path: target,
     reports_root: reportsRoot,
     report_id: result.envelope.report_id,
+    sha256: sha256(result.markdown),
     stage: result.envelope.stage,
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,

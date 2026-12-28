@@ -371,6 +371,9 @@ agent 会按需自动刷新草稿基线, 再回到原请求的工作.
 - **`chapter-revision` 发生结构性修改后**, agent 会在 `prose` 前复查这两项审计.
   章节仍有待改项就回到 `revision-plan`, 文本稳定后进入 `prose`.
 
+两次修改之间，有当前证据支持的独立工作可以先继续。旧发现项只作线索，重新核实后才能据此修改。
+需要某项复核结果才能继续时，先补齐该项证据，其余缺口记录在案。
+
 每轮只[复用严格匹配的完整局部覆盖单元](#覆盖度与分块复核), 补做缺失或失效的检查, 重建受影响的综合报告.
 其他修改也可能使证据失效. 修改后, agent 会补足受影响的覆盖, 复核最新正文, 再判断是否达到当前草稿修订收敛.
 每轮都遵守相同的[写入规则](#接受候选意味着什么). 已完成的批次不会重复执行, 无法推进时会说明原因.
@@ -489,11 +492,11 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `record-findings` 校验完整报告批次, 在共享写锁内以原子方式更新发现项行, 并为每份报告
   更新或插入一条 Audit runs 行; 零发现项报告也会记录运行. 它保留已有作者决定和时间戳,
   重复导入同一报告不会重复追加 Markdown 行.
-  `decide` 记录作者的明确决定、失效原因或复验依据. 导入报告后, 只有当前报告再次证实同一问题,
-  且核查历史确认作者未作决定时, agent 才将原 ID 从 `stale` 恢复为 `open`. 复验不代表作者接受.
-  `decide` 在同一写锁内只改一条既有发现项行的 `Status`,
-  `Updated`, `Decision or stale reason`, 以及提供 `--report` 时的 `Current report`;
-  它不会新建行, 复核决定摘要, 导航缓存和会话笔记仍由调用方刷新.
+  `decide` 记录单项明确决定或失效原因。对作者尚未决定的发现项，
+  [`findings.mjs decide-batch`](skills/author-project/references/operations.md#recording-finding-decisions)
+  在写锁内校验整批，一次更新跟踪表，再刷新复核决定摘要和导航缓存。
+  只有这条命令可将 `stale` 恢复为 `open`。agent 先核实同一问题确实重现且作者尚未作决定。
+  CLI 核对报告身份和输入版本，并从每条记录取回各自的失效原因。调用方将结果记入会话笔记。
   `writes.mjs record-approval` 在同一写锁内校验并原子追加一条批准行到 `## Approvals` 表,
   可选 `--supersede` 将指定的旧批准标记为 `superseded`, 仅更新其 `Status` 和 `Updated` 单元格.
 - `PROJECT_STATE.md`: 生成的导航缓存. 调用 `author-project` 的 `status --digest`, 在共享状态写入后重新生成;
@@ -739,6 +742,10 @@ CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设
 为每个临时 ID 指明最终发现项或排除原因。CLI 逐项核对并在报告正文保留去向。若没有原始意见，
 分别传入 `{"findings":[]}` 和 `[]`。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
+使用复核预设时，CLI 从原始草稿补齐省略的身份字段，并核对草稿已声明、最终输入中省略的
+登记报告目录下的 Markdown 子报告哈希。调用者仍须核实复核人隔离情况和实际覆盖。
+JSON 结果中的 `sha256` 对应发布后的报告文件。
+
 调用者核实是同一问题且报告 `stage` 和发现项 `audit` 相同后，可在 `scaffold-report.mjs --record-findings`
 中为每个重复发现项传入一次 `--reuse-finding-id ID`，同时省略 `technique` 和 `issue`。
 CLI 在写锁内按历史记录补齐这两个字段。调用者仍须提供当前位置，并在报告正文中按 ID 保留新证据。
@@ -753,6 +760,11 @@ CLI 在写锁内按历史记录补齐这两个字段。调用者仍须提供当�
 未指定时间戳且生成内容未变时，沿用原摘要和时间戳。
 
 重复检查可用 `check.mjs --full --json --summary`，保留版本不符和阻塞信息，省略常规通过项的证据明细。
+`evidence.review_coverage` 按模式和视角列出所选任务的实际路径及输入匹配情况。
+项目校验通过时，某一视角仍可能指向旧版。即使 `jobs_complete: true`，也要另行收集并核实关联证据。
+用 `validate.mjs --project-root DIR --report FILE [--report FILE]... --json` 批量查看报告哈希、
+覆盖声明、发现项 ID 和输入版本比对。加 `--details` 可查看完整列表。
+
 中文词频审计可给 `prose-mechanics` 的 `chinese-sentences.mjs` 多次传入 `--literal 词语`，按行统计当前文件的字面命中。
 
 `terminology.mjs --help` 按节或预设输出已安装受控术语表且不检查项目状态: 支持

@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "250d60671e88000c529ef53e4555330f62529ae91bc25844c2f1251ea8376f07"
+      "sha256": "19b58783fd8dafafbe21d904b7e65333df47e8c1c2885ad215f3d79a8fb42974"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -172,11 +172,11 @@
     },
     {
       "path": "scripts/lib/coverage-index.mjs",
-      "sha256": "3bd588519030917d5672ce0891715e3520f25c14054f1fe834a6cbeb7a9b5d25"
+      "sha256": "8467943e1f49677b8fe59f8f8914357a2106b27707672ae1e7718f1282a616bf"
     },
     {
       "path": "scripts/lib/digest.mjs",
-      "sha256": "559ef660df401cb3450b6ddd836a859978443ec76de858a97d4dba070b6cef84"
+      "sha256": "aad459d79e1546f452c0c5dbd871b430e6766402513eeb205e1629497eeb9d0c"
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
@@ -188,7 +188,7 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "f8a581b0775a077c6b6e821fde96ce7e8605bf018a3bd403dc43f6eb4ccd5c78"
+      "sha256": "016b7bdd3b4d679d02508698bf95e648292cfd64506396d281ffefa4e86dc316"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
@@ -208,7 +208,7 @@
     },
     {
       "path": "scripts/lib/finding-decisions.mjs",
-      "sha256": "8f994cfd6f912253fafd4212a5a3faabf24bedcdc19874fc2ba239f5148d64a8"
+      "sha256": "9f5957c10be89265e540be00bb92de55b597b6a53f6e44645a24ea221a07c14d"
     },
     {
       "path": "scripts/lib/finding-identity.mjs",
@@ -224,7 +224,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "a9ce3af8346259b36c13f8af2c68577fd855a0ba26f55e825db6164d3a342ab7"
+      "sha256": "1a1ec89da130661364198e494ac734a51462194a4324439467a17178067b6e97"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -287,20 +287,24 @@
       "sha256": "0f9e9fd17c97a226dd7f09eb8c9959c1ab8efa7c5ec64d50de1dd57826462cd1"
     },
     {
+      "path": "scripts/lib/report-inputs.mjs",
+      "sha256": "3fe0fb3cce4fd32178d7069b30302a83afec29fc8605bcd40ce17a50bef6074e"
+    },
+    {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "5cd53f15350215e1f1aa1cda1c09c318a6980481a19e6c21672aa099ef3d80c0"
+      "sha256": "49348c7b84c761c3c666b0d03ca7514fc7c8f6d558b3c21effc73e2d77c72e46"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
-      "sha256": "4a1d2c2878fa5038e17c06e5023fa309bd41139536c0753c3dbb7304750e5234"
+      "sha256": "979f4a12eae2ce4c04e7bcd74518c796f8132bdbf68c925ce25a228defd5d904"
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",
-      "sha256": "df20a9fa8e6cd0e36c7f68be10d8bc25fecff9092ffa44ba74d807b5e36efab5"
+      "sha256": "f02e1ee8b1928aea34f7b460c35ee4fb287666f9b7b07abf50f12eec349cbd23"
     },
     {
       "path": "scripts/lib/review.mjs",
-      "sha256": "f663d3cd0e915adc8bfac43decfb404b3e89c0f96cfd6c7d60c34069c5970663"
+      "sha256": "d31b681b241cce903ebeb38b50a59d0f3169efcf426297f85e9e56b9983f7bf6"
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
@@ -392,7 +396,7 @@
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "2f7d1495b44743875941e20220d5c402b76fa0139360c21fec92ca831ba4e2da"
+      "sha256": "25300c239cf6aa9f733d777e8d2ce63f7211228793fd8141cf6b3bdeb421c28c"
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
@@ -416,7 +420,7 @@
     },
     {
       "path": "scripts/review-brief.mjs",
-      "sha256": "421c156eabd592c693851820daf29457381d6aaf8d5e1bb8bdfe483eb4f081c1"
+      "sha256": "3455574471728855d06900c00e076b7d7d505b37704d7d24e821a7728bd3f4ed"
     },
     {
       "path": "scripts/revision-plan.mjs",
@@ -428,7 +432,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "3db4561a36f38a273bc381ac6dfeb5ce9ecc625d7280ba13ff1d90c86327cff6"
+      "sha256": "52648c9954c631a9eedbf43434d8ddf6d054c9ab8f9a326984051f9d12c0957d"
     },
     {
       "path": "scripts/set-pending.mjs",
@@ -448,7 +452,7 @@
     },
     {
       "path": "scripts/validate.mjs",
-      "sha256": "60986ba41d627061591773b070efe927f148b7a4dfc75c7e705851694907b57a"
+      "sha256": "5887ae23f9ac611cb2350b93d444e3388888ffedc5d5d782305ce9d12403702a"
     },
     {
       "path": "scripts/writes.mjs",

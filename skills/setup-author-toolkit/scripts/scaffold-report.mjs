@@ -69,7 +69,8 @@ presets and rejected if draft-baseline.md is already in resolved inputs).
 For findings with location.quote whose location.file matches a current-hash
 SHA-256 input, the CLI verifies the quotation against the file before
 publication. The CLI validates the complete report before publication and
-refuses to overwrite any existing destination. --record-findings ingests the
+refuses to overwrite any existing destination. JSON includes sha256 of the
+published Markdown. --record-findings ingests the
 newly created report into the audit tracker under the shared write lock
 (returning record_findings in JSON output); if ingestion fails, only the newly
 created report file is removed and the tracker is left unchanged.
@@ -96,6 +97,11 @@ Every final finding needs a source of the same audit. Merges are allowed.
 Preserve each declared draft input path, version type and version. Additional
 inputs are allowed. Keep identity fields consistent in engine.notes and never
 raise declared operation or language coverage.
+With either review preset, omitted review_mode, subchecks, unit, reviewer and
+context_source are copied from draft engine.notes when declared. The CLI also
+hashes omitted SHA-256 Markdown inputs named by the draft beneath the registered
+reports path and requires the draft versions to match. Use direct paths without
+aliases. Supply other dependencies explicitly. Verify assignment and provenance.
 For no observations pass {"findings":[]} and []. The CLI adds the Review
 reconciliation section to the body. Keep the final --envelope separate.
 --cleanup-inputs removes --body, --envelope and both review inputs only after successful report

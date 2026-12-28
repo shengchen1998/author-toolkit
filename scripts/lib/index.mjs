@@ -8,6 +8,7 @@ export {
 export { recordFindings } from "./finding-recording.mjs";
 export {
   decideFinding,
+  decideFindingBatch,
   prepareFindingDecision,
   recordFindingDecision,
 } from "./finding-decisions.mjs";
@@ -52,6 +53,7 @@ export {
 } from "./artifacts.mjs";
 export {
   composeCoverageIndex,
+  currentInputs,
   inspectCoverage,
   scaffoldCoverageUnit,
   updateCoverageIndex,
@@ -63,6 +65,7 @@ export { validateDraftBaseline, validateDraftBaselineWithProject } from "./draft
 export { readIntakeInventory } from "./intake-inventory.mjs";
 export { readMarkdownSections, selectMarkdownSections } from "./markdown-sections.mjs";
 export { recordScope } from "./scope.mjs";
+export { reportInputHashes } from "./report-inputs.mjs";
 export { resolveProjectInput } from "./state-files.mjs";
 export { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
 export { inspectManifestValue, inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
@@ -78,7 +81,7 @@ export {
   validateReviewJob,
   validateReviewJobWithProject,
 } from "./review.mjs";
-export { generateReviewBrief, validateReviewBrief } from "./review-brief.mjs";
+export { generateReviewBrief, prepareReviewBrief, publishReviewBrief, validateReviewBrief } from "./review-brief.mjs";
 export {
   projectRootFromManifest,
   validatePendingArtifactIndex,

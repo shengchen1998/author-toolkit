@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -2347,6 +2347,92 @@ test("final and request reviews require explicit empty inputs even without inges
     const report = await readFile(path.join(values.project, JSON.parse(result.stdout).path), "utf8");
     assert.match(report, /## Review reconciliation\n\nNo reviewer observations\./);
   }
+});
+
+test("review presets carry draft identity and hash declared child reports once", async (t) => {
+  const v = await fixture(t);
+  const [chapter] = v.manifest.current_scope.files;
+  const source = { path: chapter.path, version_type: "sha256", version: chapter.sha256 };
+  const child = run(argumentsFor(v, "reports/review/chunk-1.md"));
+  assert.equal(child.status, 0, child.stderr);
+  const published = JSON.parse(child.stdout);
+  const bytes = await readFile(path.join(v.project, published.path));
+  assert.equal(published.sha256, createHash("sha256").update(bytes).digest("hex"));
+  const report = { path: published.path, version_type: "sha256", version: published.sha256 };
+  const envelope = {
+    audit: v.source.audit, skill: { name: "author-review" },
+    engine: { ...v.source.engine, notes: "operation_coverage=partial; coverage=full; actual execution" },
+  };
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  for (const [stage, mode, extra] of [
+    ["current-scope-review", "request", []],
+    ["final-review", "final", ["--dependency", published.path]],
+  ]) {
+    const identity = `review_mode=${mode}; subchecks=standards; unit=volume-1; reviewer=job-1; context_source=isolated`;
+    const draft = {
+      findings: [], inputs: [source, report],
+      engine: { notes: `${identity}; operation_coverage=full; coverage=full; original commentary` },
+    };
+    await writeFile(v.reviewFiles.reviewDraftFile, JSON.stringify(draft));
+    const result = run([
+      ...argumentsFor(v, `reports/review/${mode}.md`), "--preset", stage,
+      "--scope-id", v.manifest.current_scope.scope_id, "--input", chapter.path, ...extra,
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    const output = JSON.parse(result.stdout);
+    const markdown = await readFile(path.join(v.project, output.path), "utf8");
+    const actual = extractReportEnvelope(markdown);
+    assert.deepEqual(actual.inputs, draft.inputs);
+    assert.ok(actual.engine.notes.includes(identity));
+    assert.ok(actual.engine.notes.includes(envelope.engine.notes));
+    assert.doesNotMatch(actual.engine.notes, /original commentary|operation_coverage=full/);
+    assert.equal(await readFile(v.reviewFiles.reviewDraftFile, "utf8"), JSON.stringify(draft));
+  }
+});
+
+test("review presets reject stale or aliased children, out-of-scope sources and conflicting identity", async (t) => {
+  const v = await fixture(t);
+  const [chapter, other] = v.manifest.current_scope.files;
+  const envelope = {
+    audit: v.source.audit, skill: { name: "author-review" },
+    engine: { ...v.source.engine, notes: "operation_coverage=full; coverage=full; reviewer=job-2" },
+  };
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  const reports = path.join(v.project, "reports");
+  const manuscript = path.join(v.project, other.path);
+  await symlink(path.dirname(manuscript), path.join(reports, "alias"));
+  await link(manuscript, path.join(reports, "linked.md"));
+  await writeFile(path.join(reports, "child.md"), "changed");
+  const args = [
+    ...argumentsFor(v), "--preset", "current-scope-review", "--scope-id", v.manifest.current_scope.scope_id,
+    "--input", chapter.path,
+  ];
+  for (const [file, notes, message] of [
+    ["reports/child.md", "", /review draft input conflicts/],
+    [other.path, "", /review draft input conflicts/],
+    [`reports/alias/${path.basename(other.path)}`, "", /original report directly/],
+    ["reports/linked.md", "", /original report directly/],
+    ["reports/..//manuscript/chapter-02.md", "", /review draft input conflicts/],
+    [null, "reviewer=job-1", /reviewer conflicts/],
+    [null, "operation_coverage=partial", /operation_coverage/],
+    [null, "scope_id=old", /scope_id conflicts/],
+  ]) {
+    const draft = {
+      findings: [], engine: { notes: `review_mode=current-scope; subchecks=standards; ${notes}` },
+      inputs: file ? [{ path: file, version_type: "sha256", version: other.sha256 }] : [],
+    };
+    await writeFile(v.reviewFiles.reviewDraftFile, JSON.stringify(draft));
+    const result = run(args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    await assert.rejects(readFile(path.join(reports, "current-scope-review/scaffold.md")), { code: "ENOENT" });
+  }
+  await writeFile(v.reviewFiles.reviewDraftFile, JSON.stringify({
+    findings: [], engine: { notes: "review_mode=request; subchecks=standards" },
+  }));
+  const mismatchedMode = run(args.map((value) => value === "current-scope-review" ? "final-review" : value));
+  assert.equal(mismatchedMode.status, 1, mismatchedMode.stdout);
+  assert.match(mismatchedMode.stderr, /review_mode conflicts with final-review/);
 });
 
 test("review publication checks declared versions, coverage and identity before ingestion or cleanup", async (t) => {

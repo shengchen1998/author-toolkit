@@ -28,10 +28,13 @@ import {
   projectRootFromManifest,
   resolveProjectInput,
 } from "./lib/index.mjs";
+import { assertRegularFile, inspectReportInputs, reportInputHashes } from "./lib/report-inputs.mjs";
 import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
+import { isInsideRoot } from "./lib/tmp-cleanup.mjs";
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
+const details = args.includes("--details");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const examples = ["fiction-revision-en", "fiction-revision-zh"];
 const artifactTypes = [
@@ -70,6 +73,7 @@ function usage() {
   console.log(`Usage:
   node scripts/validate.mjs [--json]
   node scripts/validate.mjs [--manifest FILE] [--project-root DIR] [--report FILE] [--tracker FILE]...
+  node scripts/validate.mjs --project-root DIR --report FILE [--report FILE]... --json [--details]
   node scripts/validate.mjs [--creation-batch FILE] [--creation-commit FILE]...
   node scripts/validate.mjs [--draft-baseline FILE]...
   node scripts/validate.mjs [--coverage-unit FILE] [--coverage-index FILE]...
@@ -83,6 +87,13 @@ progress and next. Text is the default.
 With one selected project, relative artifact and tracker paths resolve against
 its root; standalone inputs resolve against the current working directory.
 Manifest and project-root arguments always resolve against the current directory.
+With --project-root, reports must be regular files inside the project.
+With one --project-root and --json, each passing --report check includes its
+SHA-256, declared coverage and identity, finding IDs and input versions. Compare
+each declared SHA-256 with its project file once per invocation. A null matches
+means unverifiable. inputs_match requires a match for every input and no duplicate
+paths. This read-only comparison does not change validation or establish reuse.
+Show up to 12 inputs and 12 finding IDs per report, or all with --details.
 With exactly one --project-root, draft-baseline Markdown also receives
 current-scope citation checks and derived baselines must match the confirmed
 scope and current manuscript versions; standalone and pure --manifest modes stay structural.
@@ -127,7 +138,7 @@ function parseArguments(args) {
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (argument === "--json") continue;
+    if (argument === "--json" || argument === "--details") continue;
     const destination = destinations[argument];
     if (!Object.hasOwn(destinations, argument) || !args[index + 1] || args[index + 1].startsWith("--")) {
       throw new Error(`Unknown or incomplete argument: ${argument}`);
@@ -166,6 +177,8 @@ async function main() {
   const selectedProjectRoot = selection.manifests.length === 1
     ? projectRootFromManifest(selection.manifests[0])
     : null;
+  const inspectReports = json && selectedProjectRoot && selection.projectRoots.length === 1 && selection.reports.length > 0;
+  if (details && !inspectReports) throw new Error("--details requires --json, --report and exactly one --project-root");
   const draftBaselineProjectRoot = selection.projectRoots.length === 1
     ? selection.projectRoots[0]
     : null;
@@ -177,6 +190,10 @@ async function main() {
     selection[key] = selection[key].map((file) => selectedProjectRoot
       ? resolveProjectInput(selectedProjectRoot, file)
       : path.resolve(file));
+  }
+  if (selection.reports.length && selection.manifests.length &&
+      (!selectedProjectRoot || selection.reports.some((file) => !isInsideRoot(selectedProjectRoot, file)))) {
+    throw new Error("finding identity checks require reports from exactly one selected manifest project");
   }
   if (
     selection.trackers.length > 1 ||
@@ -215,6 +232,7 @@ async function main() {
       if (result.unsupported) row.unsupported = true;
       if (result.warnings?.length) row.warnings = result.warnings.map(diagnostic);
       if (hasDraftBaselineSummary(result.summary)) row.summary = result.summary;
+      if (result.report) row.report = result.report;
       if (progress) Object.assign(row, { progress, next: result.next });
       rows.push(row);
       return;
@@ -281,14 +299,21 @@ async function main() {
   }
 
   const reportInputs = [];
+  const hashInput = inspectReports ? reportInputHashes(selectedProjectRoot) : null;
   for (const file of selection.reports) {
     try {
-      const markdown = await readFile(file, "utf8");
+      if (selection.projectRoots.length) await assertRegularFile(selectedProjectRoot, file);
+      const bytes = await readFile(file);
+      const markdown = bytes.toString("utf8");
       const parsed = validateMarkdownReport(markdown);
       const needsEvidence = ["draft-baseline", "diagnostics", "current-scope-review"].includes(
         parsed.envelope?.stage,
       );
-      check(displayPath(file), needsEvidence ? validateEvidenceReport(markdown) : parsed);
+      const result = needsEvidence ? validateEvidenceReport(markdown) : parsed;
+      if (result.valid && hashInput) {
+        result.report = await inspectReportInputs(bytes, result.envelope, hashInput, details);
+      }
+      check(displayPath(file), result);
       if (parsed.envelope) reportInputs.push({ path: file, envelope: parsed.envelope });
     } catch (error) {
       check(displayPath(file), {
@@ -299,15 +324,6 @@ async function main() {
   }
 
   if (!useDefaults && reportInputs.length > 0 && (reportInputs.length > 1 || selection.manifests.length > 0 || selection.trackers.length > 0)) {
-    const identityReports = selection.manifests.length === 1
-      ? reportInputs.filter((report) => {
-        const relative = path.relative(projectRootFromManifest(selection.manifests[0]), report.path);
-        return relative && !relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative);
-      })
-      : reportInputs;
-    if (identityReports.length !== reportInputs.length || (!useDefaults && selection.manifests.length > 1 && selection.reports.length > 0)) {
-      throw new Error("finding identity checks require reports from exactly one selected manifest project");
-    }
     try {
       let tracker = "";
       if (selection.trackers.length === 1) {
@@ -330,7 +346,7 @@ async function main() {
           report.path = path.relative(projectRoot, report.path).replaceAll(path.sep, "/");
         }
       }
-      const result = validateFindingBatch(identityReports, tracker, history, {
+      const result = validateFindingBatch(reportInputs, tracker, history, {
         bounded,
       });
       for (const file of selection.reports) {

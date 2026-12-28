@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+
 import { cleanTrackerCell, splitTrackerRow, trackerDecisions } from "./tracker.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 
@@ -142,4 +146,36 @@ export function generateReviewBrief(trackerMarkdown, trackerPath, updatedAt = ne
     throw new Error(validation.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
   }
   return { markdown, resolved: decisions.filter((decision) => decision.status === "resolved").length, dismissed: decisions.filter((decision) => decision.status === "dismissed").length };
+}
+
+export async function prepareReviewBrief(tracker, trackerPath, outputFile, updatedAt) {
+  if (!updatedAt && (await lstat(outputFile).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  }))?.isFile()) {
+    const existing = await readFile(outputFile, "utf8");
+    const updated = existing.match(/^- Updated: `([^`\r\n]+)`$/m)?.[1];
+    if (updated && Number.isFinite(Date.parse(updated))) {
+      const expected = generateReviewBrief(tracker, trackerPath, updated);
+      if (existing === expected.markdown) return { ...expected, reused: true };
+    }
+  }
+  return generateReviewBrief(tracker, trackerPath, updatedAt);
+}
+
+export async function publishReviewBrief(outputFile, generated) {
+  if (generated.reused) return;
+  await mkdir(path.dirname(outputFile), { recursive: true });
+  const temporary = path.join(path.dirname(outputFile), `.${path.basename(outputFile)}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, generated.markdown, { encoding: "utf8", flag: "wx" });
+    if (await readFile(temporary, "utf8") !== generated.markdown) {
+      throw new Error("temporary review brief verification failed");
+    }
+    await rename(temporary, outputFile);
+    if (await readFile(outputFile, "utf8") !== generated.markdown) {
+      throw new Error("published review brief verification failed");
+    }
+  } finally {
+    await rm(temporary, { force: true });
+  }
 }

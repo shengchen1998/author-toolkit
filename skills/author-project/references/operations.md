@@ -74,7 +74,19 @@ Use new immutable reports under `paths.reports` (relative to project root). Requ
 
 ## Recording finding decisions
 
-Record explicit decisions or evidence changes: invalidation to `stale`, or restoration of previously undecided rows to `open` only under [Revalidating stale findings](../../revise-fiction/references/state-and-findings.md#revalidating-stale-findings). Ingestion, planning and candidate selection alone never supply a disposition:
+Use `decide-batch` for evidence changes on undecided findings. Restore previously undecided rows to `open` only under [Revalidating stale findings](../../revise-fiction/references/state-and-findings.md#revalidating-stale-findings). Check the same issue and author history first.
+
+```bash
+node <setup-skill-root>/scripts/findings.mjs decide-batch --manifest <project-root>/.author-toolkit/project.json --batch - --json <<'EOF'
+[{"finding_id":"DIAG-001","report":"reports/diagnostics/new.md","status":"open"}]
+EOF
+```
+
+Use a JSON array on stdin or `--batch FILE`. Match each unique ID's exact project-relative `Current report`. For `open` → `stale` supply `status: "stale"`, `reason` naming the change and `expected_updated` matching the reviewed `Updated` cell. For `stale` → `open` after ingestion, omit `reason`. Only for local reuse add `unit_id`. The CLI checks the confirmed scope, reports, IDs and applicable hashes and copies the row's actual invalidation into the evidence record.
+
+Require exit 0 and `valid: true`. The batch validates the project and all rows before one tracker replacement, then refreshes the brief and navigation cache once. On a refresh failure after commit, repair the derived files without replay. Log `results` including `previous_reason` under `Work performed`.
+
+Use `decide` for one explicit author decision or single invalidation. It rejects `stale` → `open` and repeated invalidation.
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <open|resolved|deferred|dismissed|stale> --reason <text> [--report <report-path>] [--updated-at <UTC-timestamp>]
@@ -84,7 +96,7 @@ node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.a
 
 The finding ID must already exist in `Findings`; `decide` never creates a row and refuses IDs present only in `Finding history`. It modifies only `Status`, `Updated`, `Decision or stale reason`, and (if `--report` given) `Current report`, leaving all other content byte-identical. JSON output returns `finding_id`, `previous_status`, `status`, `updated`, `report`, and `reason`.
 
-Does not reconcile semantic identity, check reopen rules, judge currency, or refresh brief/cache/sessions. After success, run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>` (`--tracker` is only for `--review-brief` or `--report`), refresh [Review brief](#review-brief), log evidence changes under `Work performed` or actual decisions under `Author decisions` in the session note, and refresh the navigation cache.
+`decide` leaves semantic identity, evidence currency and derived files to the caller. After success, run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>` (`--tracker` is only for `--review-brief` or `--report`), refresh [Review brief](#review-brief), log evidence changes under `Work performed` or actual decisions under `Author decisions` in the session note, and refresh the navigation cache.
 
 ## Intake inventory
 
@@ -107,7 +119,7 @@ Use [Report envelope](../../revise-fiction/references/state-and-findings.md#repo
 node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-dispositions FILE] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
-Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path` and `report_id` including suffixes.
+Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path` and `report_id` including suffixes. JSON includes `sha256` of the published Markdown.
 
 Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` projects `--preset prose` accepts `en` or `zh` tags in `envelope.language`. Repeat `--dependency` to hash non-scope files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs or explicit `--no-baseline-dependency`. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current hashes.
 
@@ -121,7 +133,7 @@ Omit `--audit` for all 18 and `--input` for all scope files. Pass the agreed sel
 
 If the tracker already recorded the report but publication of the index or evidence retention failed, keep the report. Inspect the tracker and index, then recover only missing registration via [Coverage index](#coverage-index) using the recorded report and verified subchecks. Never republish a recorded report. Check the complete selection before proceeding.
 
-For `revise-draft` intake omit `--input`. For `current-scope-review` and `final-review`, supply both review files per [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings), even for clean reports.
+For `revise-draft` intake omit `--input`. For `current-scope-review` and `final-review`, supply both review files per [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings), even for clean reports. Review presets fill omitted `review_mode`, `subchecks`, `unit`, `reviewer` and `context_source` from the draft and hash omitted SHA-256 Markdown reports declared there under `paths.reports`. Verify provenance, actual coverage and all other dependencies.
 
 Pass `--record-findings` to publish and ingest the report into the tracker under one lock. Ingestion failure rolls back the report or names its leftover path. For [reconciled repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID and omit `technique` and `issue` in the final envelope only.
 

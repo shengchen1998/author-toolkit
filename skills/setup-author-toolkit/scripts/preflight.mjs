@@ -57,7 +57,12 @@ review brief or coverage index and zero selected review jobs are non-blocking
 not_applicable checks. Present invalid artifacts, missing linked artifacts, and
 a selected scope with no immutable evidence report remain failures. For the
 current scope, it lists non-blocking manuscript SHA-256 mismatches in selected
-reports and indexed units (evidence.input_mismatches in JSON). It performs
+reports and indexed units (evidence.input_mismatches in JSON). For a confirmed
+current scope, evidence.review_coverage groups selected jobs by mode. It shows
+recorded progress and compares ordered file versions, allowing request subsets.
+jobs_complete covers all three jobs only, not report dependencies, reviewer
+isolation or collection. JSON shows three files per job, all with --details.
+Mismatched or absent jobs alone do not fail preflight. It performs
 no writes, generates no missing artifacts, and does not infer evidence currency,
 operation completion, or current-draft revision convergence. It cannot be
 combined with --digest.
@@ -484,6 +489,20 @@ function outputText(result, selection) {
     const failures = evidence.checks.filter((check) => !check.valid);
     console.log(`Evidence validation: ${evidence.checks.length} checks, ${failures.length} failures${notApplicable.length > 0 ? `, ${notApplicable.length} not applicable` : ""}; scope ${evidence.scope_id ?? "not selected"}`);
     console.log(`Evidence selection: ${evidence.selection?.latest_reports_by_stage_and_audit ?? 0} latest stage/audit reports; ${evidence.selection?.linked_reports ?? 0} linked reports; ${evidence.selection?.review_jobs ?? 0} review jobs`);
+    for (const [mode, jobs] of Object.entries(evidence.review_coverage ?? {})) {
+      console.log(`Review jobs (${mode}): ${jobs.jobs_complete ? "all three complete on matching inputs" : "gaps"}; collection not evaluated`);
+      for (const perspective of ["intent", "standards", "fresh"]) {
+        const job = jobs[perspective];
+        if (!job) {
+          console.log(`- ${perspective}: missing`);
+          continue;
+        }
+        const summary = job.valid
+          ? `${job.status}, ${job.inputs_match_scope ? "inputs match scope" : "inputs differ from scope"}`
+          : "invalid job or reader-state";
+        console.log(`- ${perspective}: ${summary} (${concise(job.path)})`);
+      }
+    }
     const mismatches = evidence.input_mismatches;
     if (mismatches?.count) {
       console.log(`Non-blocking evidence input mismatches: ${mismatches.count} (${mismatches.operations.join(", ")})`);

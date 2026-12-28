@@ -664,6 +664,10 @@ When you authorize revision with `revise-draft`, the default workflow revisits
   audits before `prose`. It returns to `revision-plan` if work remains on the
   chapters and proceeds to `prose` once the text is stable.
 
+Between edits, the agent can continue independent work supported by current evidence.
+It rechecks a historical finding before acting on it and records any review gaps.
+A dependent edit waits for its own evidence.
+
 On each visit, the agent [reuses matching full local coverage units](#coverage-units-and-chunked-review),
 runs only missing or invalidated checks and rebuilds affected syntheses. Other
 edits can also invalidate evidence. After edits, the agent restores affected
@@ -856,14 +860,14 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   upserts finding rows and one Audit runs row per report, including clean reports.
   It preserves existing author decisions and timestamps and makes repeated report
   imports idempotent rather than requiring manually appended Markdown rows.
-  `decide` records an explicit author decision, a stale reason or evidence of
-  revalidation. After ingestion, the agent restores a `stale` ID to `open` only
-  when a current report verifies the same issue and history confirms no author
-  decision. This records evidence, not acceptance. Under the same lock,
-  `decide` changes only the existing row's `Status`, `Updated`,
-  `Decision or stale reason`, and, when `--report` is given, `Current report`; it
-  never creates a row and leaves the review brief, navigation cache, and session
-  note to the caller. `writes.mjs record-approval` validates and atomically
+  `decide` records one explicit decision or invalidation. For undecided findings,
+  [`findings.mjs decide-batch`](skills/author-project/references/operations.md#recording-finding-decisions)
+  validates the whole batch under lock, replaces the tracker once and refreshes
+  the review brief and navigation cache. Only this command restores `stale` to
+  `open`. The agent first checks recurrence and decision history. The CLI verifies
+  report identity and inputs and copies each row's own invalidation into its
+  revalidation record. The caller records the results in the session note.
+  `writes.mjs record-approval` validates and atomically
   appends one approval row to `## Approvals` under the same lock, with optional
   `--supersede` marking named prior rows `superseded` (updating only their
   `Status` and `Updated` cells).
@@ -1187,6 +1191,11 @@ ID to a final finding or giving its exclusion reason. The CLI checks both lists
 and records each outcome in the report body. For no observations supply
 `{"findings":[]}` and `[]`. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
+With a review preset, the CLI copies omitted identity fields from the original
+draft and checks the hashes of omitted Markdown child reports declared there
+under the registered reports path. The caller verifies reviewer isolation and
+actual coverage. The JSON result includes `sha256` of the published report.
+
 After matching a repeat to the same issue, `stage` and finding `audit`, the
 caller can run `scaffold-report.mjs --record-findings` with one
 `--reuse-finding-id ID` per repeat. Omit both `technique` and `issue` for those IDs. The CLI
@@ -1199,6 +1208,14 @@ report path, validates the complete result, and atomically replaces the brief wh
 Without an explicit timestamp, an unchanged generated brief keeps its original timestamp.
 
 For repeated checks, `check.mjs --full --json --summary` omits routine passing evidence rows while retaining mismatches and blockers.
+Use `evidence.review_coverage` for the selected jobs' paths and input matches
+by mode and perspective. The project can pass while a perspective still refers
+to an earlier version. Even `jobs_complete: true` requires separate collection
+and review of linked evidence. To compare reports together, run
+`validate.mjs --project-root DIR --report FILE [--report FILE]... --json`.
+Each passing report check includes its hash, declared coverage, finding IDs
+and input comparisons. Add `--details` for unabridged lists.
+
 For Chinese frequency audits, repeat `--literal TERM` in the prose skill’s `chinese-sentences.mjs` to count exact matches by line in the current file.
 Read the `literals` array directly. The separate paged lists use `sentences.items` and `triples.items`.
 

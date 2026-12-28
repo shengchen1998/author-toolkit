@@ -209,6 +209,14 @@ export async function generateProjectDigest(projectRoot) {
   }
   const { manifest } = validation;
   const tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
+  const digest = await prepareProjectDigest(projectRoot, validation, tracker);
+  return publishProjectDigest(projectRoot, digest);
+}
+
+// A finding batch changes no approval or execution records. Render against its
+// validated candidate tracker before publishing any project files.
+export async function prepareProjectDigest(projectRoot, validation, tracker) {
+  const { manifest } = validation;
   const reviewBriefPath = path.posix.join(manifest.paths.reports, "review_brief.md");
   const coveragePath = path.posix.join(manifest.paths.reports, "coverage-index.json");
   const auditTimes = new Map(trackerAuditRunRows(tracker).map((row) => [row.report, Date.parse(row.runAt)]));
@@ -240,6 +248,10 @@ export async function generateProjectDigest(projectRoot) {
     reviewJobs,
   });
   if (digest.trimEnd().split("\n").length > 50) throw new Error("Project digest exceeds 50 lines");
+  return digest;
+}
+
+export async function publishProjectDigest(projectRoot, digest) {
   const destination = path.join(projectRoot, "PROJECT_STATE.md");
   const temporary = path.join(projectRoot, `.PROJECT_STATE.${process.pid}.tmp`);
   try {

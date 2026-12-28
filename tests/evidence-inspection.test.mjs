@@ -169,6 +169,7 @@ test("full check marks future review artifacts not applicable after intake", asy
   assert.equal(parsed.evidence.valid, true);
   assert.equal(parsed.evidence.selection.latest_report, report);
   assert.equal(parsed.evidence.selection.review_jobs, 0);
+  assert.deepEqual(parsed.evidence.review_coverage, {});
   assert.equal(parsed.evidence.checks.some((check) => check.path === report && check.valid), true);
   const notApplicable = parsed.evidence.checks.filter((check) => check.status === "not_applicable");
   assert.deepEqual(notApplicable.map((check) => check.path).sort(), [
@@ -225,7 +226,10 @@ test("full check fails on selected evidence and ignores superseded report damage
   await rm(reader);
   const noReader = run(["--project-root", projectRoot, "--full", "--json"]);
   assert.equal(noReader.status, 1);
-  assert.ok(JSON.parse(noReader.stdout).evidence.checks.some((check) => check.path === ".author-toolkit/reviews/reader-fresh-r2.json" && !check.valid));
+  const noReaderEvidence = JSON.parse(noReader.stdout).evidence;
+  assert.ok(noReaderEvidence.checks.some((check) => check.path === ".author-toolkit/reviews/reader-fresh-r2.json" && !check.valid));
+  assert.equal(noReaderEvidence.review_coverage["current-scope"].fresh.valid, false);
+  assert.equal(noReaderEvidence.review_coverage["current-scope"].jobs_complete, false);
   const freshJob = JSON.parse(await readFile(path.join(projectRoot, ".author-toolkit/reviews/review-fresh-r2.json"), "utf8"));
   await writeJson(projectRoot, ".author-toolkit/reviews/reader-fresh-r2.json", {
     schema_version: "1.0.0",

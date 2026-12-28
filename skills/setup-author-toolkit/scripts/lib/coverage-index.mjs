@@ -7,7 +7,7 @@ import { languageCoverageFromEngineNotes, reportEvidenceValue, validateEvidenceR
 import {
   composeProseNotes, proseAudits, prosePublicationIdentity, proseUnitIdentity, validateProseComposition,
 } from "./prose-coverage.mjs";
-import { sha256 } from "./state-files.mjs";
+import { assertRegularFile, reportInputHashes } from "./report-inputs.mjs";
 import { collectManuscriptInventory } from "./manuscript.mjs";
 import { EVIDENCE_REPORT_STAGES } from "./findings.mjs";
 import { REPORT_STAGES, validateCoverageIndexSchema, validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
@@ -34,12 +34,6 @@ async function readIndex(projectRoot, manifest) {
     throw new Error("existing coverage index is invalid; reconcile it before registration");
   }
   return index;
-}
-
-async function assertRegularFile(root, target) {
-  if (!(await lstat(target)).isFile() || !isInsideRoot(await realpath(root), await realpath(target))) {
-    throw new Error(`expected a regular file beneath ${root}: ${target}`);
-  }
 }
 
 const SYNTHESIS_COVERAGES = new Set(["full", "partial", "skipped"]);
@@ -173,11 +167,11 @@ function projectReport(projectRoot, manifest, relativePath) {
   return path.dirname(target) === reportsRoot || path.dirname(target).startsWith(`${reportsRoot}${path.sep}`);
 }
 
-function currentInputs(projectRoot, manifest) {
+export function currentInputs(projectRoot, manifest) {
   const scope = manifest.current_scope;
   const hashes = new Map(scope.files.map((file) => [file.path, file.sha256]));
   let manuscriptPaths;
-  const actual = new Map();
+  const hashInput = reportInputHashes(projectRoot);
   return async (report, unit) => {
     const selected = new Map(unit?.paths.map((file) => [file.path, file.sha256]));
     const dependencies = new Set(unit?.dependencies.map((file) => file.path));
@@ -193,13 +187,9 @@ function currentInputs(projectRoot, manifest) {
           if ((await manuscriptPaths).has(input.path)) continue;
         }
       }
-      const file = path.resolve(projectRoot, input.path);
-      if (!actual.has(input.path)) {
-        await assertRegularFile(projectRoot, file);
-        actual.set(input.path, sha256(await readFile(file)));
-      }
-      if (input.version_type !== "sha256" || actual.get(input.path) !== input.version.toLowerCase() ||
-          (hashes.has(input.path) && actual.get(input.path) !== hashes.get(input.path))) {
+      const actual = await hashInput(input.path);
+      if (input.version_type !== "sha256" || actual !== input.version.toLowerCase() ||
+          (hashes.has(input.path) && actual !== hashes.get(input.path))) {
         throw new Error(`stale or unverifiable ${hashes.has(input.path) ? "input" : "dependency"}: ${input.path}`);
       }
     }

@@ -2,11 +2,13 @@
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import { text } from "node:stream/consumers";
 
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
   allocateFindingIds,
   decideFinding,
+  decideFindingBatch,
   prepareFindingDecision,
   projectRootFromManifest,
   recordFindings,
@@ -29,18 +31,26 @@ function usage() {
   node scripts/findings.mjs next-finding-id PREFIX --manifest FILE [--count N]
   node scripts/findings.mjs record-findings --manifest FILE --report FILE...
   node scripts/findings.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT [--report PATH] [--updated-at TIMESTAMP]
+  node scripts/findings.mjs decide-batch --manifest FILE --batch FILE|- [--json]
 
 JSON is the default output. The optional --json flag preserves it.
 
 Allocate IDs from all tracker and immutable-report history. Record a complete
 report batch under the shared write lock as one finding batch upsert, atomically
 writing finding rows and audit run rows while preserving author decisions and
-timestamps. New findings enter as open. Use decide for an explicit author decision,
-a stale reason, or evidence revalidation, never for automatic inclusion in planning.
-After ingestion or on resume, automatically restore a stale ID with --status open
-only if a current in-scope report verifies the same issue and history confirms no
-author decision. Cite the evidence in --reason and supply --report. Record this
-as work performed, not an author decision.
+timestamps. New findings enter as open. Use decide for an explicit author decision
+or a single invalidation, never for automatic inclusion in planning.
+
+decide-batch takes a JSON array from a file or stdin (-). Submit only undecided
+findings, once each. Match the exact project-relative Current report. Examples:
+  [{"finding_id":"DIAG-001","status":"stale","report":"reports/old.md","reason":"EDIT-007 changed 1.md","expected_updated":"2026-01-17T18:00:00Z"}]
+  [{"finding_id":"DIAG-001","status":"open","report":"reports/new.md"}]
+stale requires open and expected_updated matching the reviewed Updated cell.
+Only decide-batch can restore stale to open after ingestion.
+Check same-issue recurrence and decision history first. Omit reason for open:
+the CLI verifies the report and derives provenance from the locked row and inputs.
+For local reuse include unit_id for the verified indexed unit. One tracker commit
+precedes review brief and digest refresh. Never replay a committed batch.
 
 decide updates one existing finding row under the same lock, changing only its Status,
 Updated, and Decision or stale reason cells, plus its Current report when
@@ -61,6 +71,7 @@ function options(args) {
     else if (args[index] === "--status" && hasValue) result.status = args[++index];
     else if (args[index] === "--reason" && hasValue) result.reason = args[++index];
     else if (args[index] === "--updated-at" && hasValue) result.updatedAt = args[++index];
+    else if (args[index] === "--batch" && hasValue && result.batch === undefined) result.batch = args[++index];
     else {
       throw argumentError(`Unknown or incomplete argument: ${args[index]}`);
     }
@@ -77,12 +88,18 @@ async function main() {
   const operation = args.shift();
   const prefix = operation === "next-finding-id" ? args.shift() : undefined;
   const selection = options(args);
-  if (!selection.manifest || !["next-finding-id", "record-findings", "decide"].includes(operation)) {
-    throw argumentError("expected next-finding-id PREFIX, record-findings, or decide, plus --manifest FILE");
+  if (!selection.manifest || !["next-finding-id", "record-findings", "decide", "decide-batch"].includes(operation)) {
+    throw argumentError("expected next-finding-id PREFIX, record-findings, decide or decide-batch, plus --manifest FILE");
   }
   const decisionFlags = ["findingId", "status", "reason", "updatedAt"]
     .filter((name) => selection[name] !== undefined);
-  if (operation === "next-finding-id") {
+  if (operation === "decide-batch") {
+    if (!selection.batch || selection.reports.length || selection.count !== undefined || decisionFlags.length) {
+      throw argumentError("decide-batch requires --batch FILE|- and no other decision flags");
+    }
+  } else if (selection.batch !== undefined) {
+    throw argumentError("--batch is only valid for decide-batch");
+  } else if (operation === "next-finding-id") {
     if (!prefix || !/^[A-Z][A-Z0-9]*$/.test(prefix) || selection.reports.length > 0 || decisionFlags.length > 0) {
       throw argumentError("next-finding-id requires one uppercase PREFIX and no --report or decision flags");
     }
@@ -104,6 +121,18 @@ async function main() {
     throw new Error("findings tools require a valid v3.1 project manifest");
   }
   selection.reports = selection.reports.map((report) => resolveProjectInput(projectRoot, report));
+  if (operation === "decide-batch") {
+    const input = selection.batch === "-" ? await text(process.stdin)
+      : await readFile(resolveProjectInput(projectRoot, selection.batch), "utf8");
+    try {
+      selection.batch = JSON.parse(input);
+    } catch (error) {
+      throw argumentError(`invalid --batch JSON: ${error.message}`);
+    }
+    const result = await decideFindingBatch(selection, manifest);
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
   if (operation === "next-finding-id") {
     const trackerPath = path.resolve(projectRoot, manifest.paths.audit_tracker);
     const tracker = await readFile(trackerPath, "utf8");

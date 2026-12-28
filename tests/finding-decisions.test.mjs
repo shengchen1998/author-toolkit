@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -13,7 +14,7 @@ import {
   trackerFindingRows,
   validateTrackerV3Markdown,
 } from "../scripts/lib/index.mjs";
-import { readReport, readTracker, root } from "./helpers.mjs";
+import { exampleRoot, readReport, readTracker, root } from "./helpers.mjs";
 
 const tool = path.join(root, "scripts", "findings.mjs");
 
@@ -419,4 +420,253 @@ test("decision arguments are validated before any shared state is read", () => {
   ]) {
     assert.throws(() => prepareFindingDecision(selection), (error) => error.code === "ERR_ARGUMENT");
   }
+});
+
+async function evidenceFixture(t) {
+  const output = path.join(root, ".test-output");
+  await mkdir(output, { recursive: true });
+  const directory = await mkdtemp(path.join(output, "finding-evidence-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(exampleRoot(), directory, { recursive: true });
+  const manifestPath = path.join(directory, ".author-toolkit/project.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const trackerFile = path.join(directory, manifest.paths.audit_tracker);
+  const scope = manifest.current_scope;
+  const report = extractReportEnvelope(await readReport());
+  report.engine.notes = `scope_id=${scope.scope_id}; operation_coverage=full; coverage=full`;
+  report.engine.degraded = false;
+  const publish = async (name) => {
+    report.report_id = name;
+    report.inputs = scope.files.map((file) => ({ path: file.path, version: file.sha256, version_type: "sha256" }));
+    const source = `reports/${name}.md`;
+    await writeFile(path.join(directory, source), reportMarkdown(report));
+    const result = run(["record-findings", "--manifest", manifestPath, "--report", source]);
+    assert.equal(result.status, 0, result.stderr);
+    return source;
+  };
+  const revise = async (index) => {
+    const file = scope.files[index];
+    const target = path.join(directory, file.path);
+    const contents = await readFile(target, "utf8") + "New text.\n";
+    await writeFile(target, contents);
+    file.sha256 = createHash("sha256").update(contents).digest("hex");
+    await writeFile(manifestPath, JSON.stringify(manifest));
+  };
+  const batch = (items, file = "-") => spawnSync(process.execPath, [
+    tool, "decide-batch", "--manifest", manifestPath, "--batch", file, "--json",
+  ], { cwd: root, encoding: "utf8", input: JSON.stringify(items) });
+  const initial = await publish("first");
+  return { directory, trackerFile, manifestPath, batch, publish, revise, initial, report, scope };
+}
+
+function reportMarkdown(report) {
+  return "# Test\n\n## Language coverage\n\nfull\n\n```json\n" + JSON.stringify(report) + "\n```\n";
+}
+
+function stale(finding_id, report, reason = "EDIT-019") {
+  return { finding_id, report, status: "stale", reason, expected_updated: "2026-01-17T18:00:00Z" };
+}
+
+function reopen(finding_id, report) {
+  return { finding_id, report, status: "open" };
+}
+
+test("a batch binds each recurrence to its own invalidation across edits and refreshes derived files once", async (t) => {
+  const { batch, publish, revise, trackerFile, directory, initial, scope, report } = await evidenceFixture(t);
+  const firstHash = scope.files[1].sha256;
+  await revise(1);
+  const first = batch([stale("STRUCT-001", initial, "EDIT-018 | `早期`")]);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(JSON.parse(first.stdout).results[0].previous_reason, "No author decision recorded.");
+  const secondReport = await publish("second");
+  const secondHash = scope.files[1].sha256;
+  await revise(1);
+  const second = batch([stale("STRUCT-003", secondReport), stale("STRUCT-002", secondReport)]);
+  assert.equal(second.status, 0, second.stderr);
+  const latest = await publish("third");
+  const prior = await readFile(trackerFile, "utf8");
+  const items = ["STRUCT-003", "STRUCT-001", "STRUCT-002"].map((id) => reopen(id, latest));
+  await writeFile(path.join(directory, "decisions.json"), JSON.stringify(items));
+  const result = batch([], "decisions.json");
+  assert.equal(result.status, 0, result.stderr);
+  const { valid, results, review_brief, digest } = JSON.parse(result.stdout);
+  assert.equal(valid, true);
+  assert.equal(review_brief.reused, true);
+  assert.equal(digest.refreshed, true);
+  assert.deepEqual(results.map((item) => item.finding_id), items.map((item) => item.finding_id));
+  assert.equal(new Set(results.map((item) => item.updated)).size, 1);
+  const after = await readFile(trackerFile, "utf8");
+  assert.equal(changedLines(prior, after).length, 3);
+  const rows = trackerFindingRows(after);
+  for (const row of rows.slice(0, 3)) {
+    assert.equal(row.status, "open");
+    assert.equal(row.report, latest);
+    const old = trackerFindingRows(prior).find((entry) => entry.id === row.id);
+    assert.ok(row.reason.includes(old.reason) && row.reason.includes(old.updated));
+    const file = report.findings.find((entry) => entry.id === row.id).location.file;
+    assert.ok(row.reason.includes(scope.files.find((entry) => entry.path === file).sha256));
+  }
+  assert.ok(rows[0].reason.includes(firstHash) && rows[0].reason.includes(initial));
+  assert.ok(rows[2].reason.includes(secondHash) && rows[2].reason.includes(secondReport));
+  assert.match(rows[0].reason, /EDIT-018 \| `早期`/);
+  assert.match(rows[2].reason, /EDIT-019/);
+  assert.doesNotMatch(rows[2].reason, /EDIT-018/);
+  assert.match(await readFile(path.join(directory, "PROJECT_STATE.md"), "utf8"), /open=4.*stale=0/);
+});
+
+test("rejects overrides, single-row bypasses, decided IDs and any partial evidence batch", async (t) => {
+  const { batch, initial, trackerFile, manifestPath, directory } = await evidenceFixture(t);
+  assert.equal(run(decideArgs(manifestPath, { findingId: "STRUCT-004", status: "deferred" })).status, 0);
+  const result = batch([stale("STRUCT-001", initial)]);
+  assert.equal(result.status, 0, result.stderr);
+  const paths = [trackerFile, path.join(directory, "PROJECT_STATE.md"), path.join(directory, "reports/review_brief.md")];
+  const snapshot = () => Promise.all(paths.map((file) => readFile(file, "utf8")));
+  const before = await snapshot();
+  const valid = stale("STRUCT-002", initial);
+  const item = reopen("STRUCT-001", initial);
+  for (const invalid of [
+    [{ finding_id: "STRUCT-002", report: initial, status: "stale", reason: "No expected version" }],
+    [], [valid, valid], [valid, { ...item, reason: "EDIT-018" }], [valid, { ...item, status: "resolved" }],
+    [valid, { ...item, previous_status: "open" }], [valid, { ...item, report: "../elsewhere.md" }],
+  ]) {
+    const failure = batch(invalid);
+    assert.equal(failure.status, 2, failure.stderr);
+  }
+  for (const invalid of [
+    stale("STRUCT-001", initial), stale("STRUCT-004", initial), stale("STRUCT-098", initial),
+    reopen("STRUCT-003", initial), reopen("STRUCT-001", "reports/other.md"), { ...item, unit_id: "missing" },
+  ]) {
+    const failure = batch([valid, invalid]);
+    assert.equal(failure.status, 1, failure.stderr);
+  }
+  for (const status of ["open", "stale"]) {
+    const bypass = run(decideArgs(manifestPath, { status, report: initial, reason: "EDIT-018" }));
+    assert.equal(bypass.status, 1);
+    assert.match(bypass.stderr, /decide-batch/);
+  }
+  assert.deepEqual(await snapshot(), before);
+});
+
+test("batch CLI refuses conflicting flags and never publishes under a competing lock", async (t) => {
+  const { manifestPath, trackerFile, initial, batch, directory } = await evidenceFixture(t);
+  const before = await readFile(trackerFile, "utf8");
+  for (const args of [
+    ["decide-batch"], ["decide-batch", "--batch", "-", "--reason", "override"],
+    ["decide-batch", "--batch", "-", "--batch", "-"], ["decide", "--batch", "-"],
+    ["record-findings", "--batch", "-"], ["next-finding-id", "STRUCT", "--batch", "-"],
+  ]) {
+    assert.equal(run([...args, "--manifest", manifestPath]).status, 2);
+  }
+  await writeFile(path.join(directory, "backups/.writes.lock"), "busy");
+  const failure = batch([stale("STRUCT-001", initial)]);
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /another project write is active/);
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+  await assert.rejects(access(path.join(directory, "PROJECT_STATE.md")), { code: "ENOENT" });
+});
+
+test("revalidation fails closed on mismatched report, dependency or scope and preserves all rows", async (t) => {
+  const { directory, batch, revise, initial, trackerFile, report, publish } = await evidenceFixture(t);
+  const invalidated = batch([stale("STRUCT-001", initial), stale("STRUCT-002", initial)]);
+  assert.equal(invalidated.status, 0, invalidated.stderr);
+  await revise(1);
+  assert.match(batch([reopen("STRUCT-001", initial)]).stderr, /current in-scope/);
+  const latest = await publish("new");
+  const target = path.join(directory, latest);
+  const before = await readFile(trackerFile, "utf8");
+  const items = [reopen("STRUCT-002", latest), reopen("STRUCT-001", latest)];
+  for (const change of [
+    (r) => { r.findings.shift(); },
+    (r) => { r.findings[0].audit = "other"; },
+    (r) => { r.engine.notes = "scope_id=other; operation_coverage=full; coverage=full"; },
+    (r) => { r.inputs.push({ path: "story-bible.md", version: "0".repeat(64), version_type: "sha256" }); },
+    (r) => { r.inputs.push(r.inputs[0]); },
+    (r) => { r.inputs.shift(); r.inputs.shift(); },
+    (r) => { r.engine.notes += "; scope_id=other"; },
+    (r) => { r.findings[0].location.file = "story-bible.md"; },
+    (r) => { r.inputs[0].version = "1".repeat(64); },
+  ]) {
+    const changed = structuredClone(report);
+    change(changed);
+    await writeFile(target, reportMarkdown(changed));
+    const failure = batch(items);
+    assert.equal(failure.status, 1, failure.stderr);
+    assert.equal(await readFile(trackerFile, "utf8"), before);
+  }
+  await writeFile(target, reportMarkdown(report));
+  await writeFile(path.join(directory, report.inputs[1].path), "external edit");
+  assert.match(batch(items).stderr, /manuscript content changed/);
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+});
+
+test("derived output failure identifies the committed batch and prevents replay", async (t) => {
+  const { directory, initial, trackerFile, batch } = await evidenceFixture(t);
+  await mkdir(path.join(directory, "PROJECT_STATE.md"));
+  const items = [stale("STRUCT-001", initial), stale("STRUCT-002", initial)];
+  const failure = batch(items);
+  assert.equal(failure.status, 1);
+  assert.match(failure.stderr, /tracker committed.*without replaying/);
+  const rows = trackerFindingRows(await readFile(trackerFile, "utf8"));
+  assert.deepEqual(rows.map((row) => row.status), ["stale", "stale", "open", "open"]);
+  assert.match(batch(items).stderr, /expected an existing open/);
+});
+
+test("a later explicit decision still marked open blocks a queued invalidation", async (t) => {
+  const { manifestPath, batch, initial, trackerFile } = await evidenceFixture(t);
+  const items = [stale("STRUCT-001", initial), stale("STRUCT-002", initial)];
+  const accepted = run(decideArgs(manifestPath, {
+    findingId: "STRUCT-002", status: "open", reason: "Accepted for later work.",
+  }));
+  assert.equal(accepted.status, 0, accepted.stderr);
+  const before = await readFile(trackerFile, "utf8");
+  assert.match(batch(items).stderr, /Updated changed/);
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+});
+
+test("batch refresh cannot replace the Story Bible through a directory alias", async (t) => {
+  const { manifestPath, directory, batch, initial, trackerFile } = await evidenceFixture(t);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  await symlink("reports", path.join(directory, "alias"));
+  manifest.paths.story_bible = "alias/review_brief.md";
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const target = path.join(directory, manifest.paths.story_bible);
+  await writeFile(target, "Author intent.");
+  const before = await readFile(trackerFile, "utf8");
+  const result = batch([stale("STRUCT-001", initial)]);
+  assert.match(result.stderr, /unsafe review brief/);
+  assert.equal(await readFile(target, "utf8"), "Author intent.");
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+});
+
+test("revalidation accepts only the finding's verified local unit with matching dependencies", async (t) => {
+  const { batch, publish, directory, initial, report, scope, revise } = await evidenceFixture(t);
+  const items = [stale("STRUCT-001", initial), stale("STRUCT-002", initial), stale("STRUCT-003", initial)];
+  const invalidated = batch(items);
+  assert.equal(invalidated.status, 0, invalidated.stderr);
+  const source = await publish("local");
+  const dependency = { path: "story-bible.md" };
+  dependency.sha256 = createHash("sha256").update(await readFile(path.join(directory, dependency.path))).digest("hex");
+  report.inputs.push({ path: dependency.path, version: dependency.sha256, version_type: "sha256" });
+  await writeFile(path.join(directory, source), reportMarkdown(report));
+  const unit = {
+    schema_version: "1.0.0", unit_id: "second-chapter", operation: "structure", scope_id: scope.scope_id,
+    kind: "local", source_report: source, coverage: "full", paths: [scope.files[1]],
+    dependencies: [dependency], subchecks: ["midpoint"], created_at: report.created_at,
+  };
+  const reference = { unit_id: unit.unit_id, path: "reports/local.json" };
+  await writeFile(path.join(directory, reference.path), JSON.stringify(unit));
+  scope.scope_id = "new-scope";
+  await revise(0);
+  await writeFile(path.join(directory, "reports/coverage-index.json"), JSON.stringify({
+    schema_version: "1.0.0", scope_id: scope.scope_id, updated_at: report.created_at,
+    entries: [{ operation: "structure", units: [reference], synthesis_report: null, synthesis_coverage: null }],
+  }));
+  const local = (id) => ({ ...reopen(id, source), unit_id: unit.unit_id });
+  assert.match(batch([reopen("STRUCT-001", source)]).stderr, /report scope_id/);
+  assert.match(batch([local("STRUCT-002")]).stderr, /no matching reusable coverage unit/);
+  const result = batch([local("STRUCT-001")]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(JSON.parse(result.stdout).results[0].reason, /unit=second-chapter target=new-scope/);
+  await writeFile(path.join(directory, dependency.path), "Changed intent.");
+  assert.match(batch([local("STRUCT-003")]).stderr, /no matching reusable coverage unit/);
 });

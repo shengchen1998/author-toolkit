@@ -816,8 +816,8 @@ test("author-project routes operations to targeted reference sections", async ()
   const routes = project.split("### Operation reference routes")[1]?.split("## Invocation boundary")[0];
   assert.ok(routes);
   assert.match(routes, /read the \[opening project-operation rules\].*and the linked sections/);
-  assert.match(routes, /When those ranges are noncontiguous, read `operations\.md` once in full/);
-  assert.match(routes, /unless the active strategy supplies an explicit bounded multi-section route naming every required section/);
+  assert.match(routes, /--preamble.*repeated `--section`.*even when noncontiguous/);
+  assert.match(routes, /Follow an active strategy's explicit bounded route/);
   assert.match(routes, /Do not read unrelated operation sections during bounded reads/);
   assert.match(routes, /\[Digest\]\(references\/read-operations\.md#digest\)/);
   assert.match(readOperations, /^### Digest$/m);
@@ -826,6 +826,7 @@ test("author-project routes operations to targeted reference sections", async ()
     "next-finding-id",
     "record-findings",
     "decide",
+    "decide-batch",
     "scaffold-report",
     "coverage-index",
     "evidence-retention",
@@ -910,7 +911,7 @@ test("author-project routes operations to targeted reference sections", async ()
     assert.match(route, /#finding-allocation-and-ingestion/);
     assert.doesNotMatch(route, /#tracker-and-approvals|#recording-finding-decisions/);
   }
-  const decideRoute = routes.split("\n").find((line) => line.startsWith("| `decide` |"));
+  const decideRoute = routes.split("\n").find((line) => line.startsWith("| `decide`, `decide-batch` |"));
   assert.ok(decideRoute);
   assert.match(decideRoute, /#recording-finding-decisions/);
   assert.match(decideRoute, /#review-brief/);
@@ -1095,8 +1096,8 @@ test("shared state references use task-based reading", async () => {
   assert.match(reporting, /follow the applicable `Task-based reading` route/);
   assert.match(instructions, /Follow the active strategy's startup check, bounded reading routes, and stable operation gates/);
   assert.doesNotMatch(instructions, /markdown-sections\.mjs/);
-  assert.match(state, /when those ranges are noncontiguous, read this reference once in full/);
-  assert.match(state, /unless the active strategy supplies an explicit bounded multi-section route naming every required section/);
+  assert.match(state, /--preamble.*repeated `--section`.*even when noncontiguous/);
+  assert.match(state, /Follow an active strategy's explicit bounded route/);
   assert.match(review, /state-and-findings\.md#report-envelope/);
   assert.match(review, /state-and-findings\.md#finding-identity-across-reruns/);
 
@@ -1254,7 +1255,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   const firstScopePointer = draft.match(/^   - Before scope confirmation,.+$/m)?.[0];
   const afterScopeConfirmationPointer = draft.match(/^   - After explicit scope confirmation,.+$/m)?.[0];
   assert.ok(draftGatesPreamble);
-  assert.match(draftGatesPreamble, /Bounded multi-section reading routes in this file replace the general whole-reference rule for noncontiguous ranges/);
+  assert.match(draftGatesPreamble, /Bounded multi-section reading routes in this file take precedence over the shared reading tables/);
   assert.match(
     draftGatesPreamble,
     /`markdown-sections\.mjs --route` resolves source headers and relative cross-file Markdown links to installed paths; resolve any unlinked relative path from its block's `<!-- source: \.\.\. -->` directory\./,
@@ -1288,7 +1289,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.ok(firstScopePointer);
   assert.match(firstScopePointer, /`node <setup-skill-root>\/scripts\/markdown-sections\.mjs --route revise-draft:first-scope-before`/);
   assert.match(firstScopePointer, /\[First scope before confirmation\]\(references\/stage-gates\.md#first-scope-before-confirmation\)/);
-  assert.match(firstScopePointer, /follow its bounded reading route instead of the general whole-reference rule for noncontiguous ranges/);
+  assert.match(firstScopePointer, /bounded reading route takes precedence over the shared reading tables/);
   assert.doesNotMatch(firstScopePointer, /operations\.md|state-and-findings\.md|1\. Intake/);
   const resumedScopeGate = draft
     .split("   - Resume an existing gate when")[1]
@@ -2301,7 +2302,7 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /`current-scope`, `request` and `final` modes.*including clean reports/);
   assert.match(state, /partial recurrences.*ID suffix or passage cannot justify exclusion.*distinct remaining issue a new ID/);
   assert.match(review, /every chunk and synthesis[\s\S]*caller reconciles IDs and decisions[\s\S]*scaffold-report --record-findings/);
-  assert.match(protocol, /isolated reviewer returns draft[\s\S]*caller applies \[Review brief and decision reuse\][\s\S]*Replace provisional IDs[\s\S]*caller publishes immutable[\s\S]*hash published children/);
+  assert.match(protocol, /isolated reviewer returns draft[\s\S]*caller applies \[Review brief and decision reuse\][\s\S]*Replace provisional IDs[\s\S]*caller publishes immutable[\s\S]*returned `sha256` for parent inputs/);
   const identity = state.split("## Finding identity across reruns\n")[1].split("\n## ")[0];
   assert.match(identity, /complete planned batch per prefix via `author-project next-finding-id`[\s\S]*disjoint provisional ranges[\s\S]*Recheck unused IDs/);
   assert.match(identity, /Within the same `stage` and finding `audit`[\s\S]*stable ID[\s\S]*original `technique` and `issue`/);
@@ -2613,7 +2614,7 @@ test("skills, operations, and architecture docs stay synchronized with M74-M76 C
 
   assert.match(project, /\| `next-finding-id` \|[^\n]*#finding-allocation-and-ingestion/);
   assert.match(project, /\| `record-findings` \|[^\n]*#finding-allocation-and-ingestion/);
-  assert.match(project, /\| `decide` \|[^\n]*#recording-finding-decisions/);
+  assert.match(project, /\| `decide`, `decide-batch` \|[^\n]*#recording-finding-decisions/);
   assert.match(completeWrite, /complete-write[^\n]*\[--verify\]/);
   assert.match(completeWrite, /Prefer `--verify` on `complete-write` \(rejected on all other `writes\.mjs` subcommands\)/);
   assert.match(completeWrite, /attaching `verification` to JSON output and exiting 1 on failure while still printing complete JSON/);
@@ -3031,6 +3032,7 @@ test("revise-draft revisits both audit gates after review and structural edits, 
   assert.doesNotMatch(switching, /offer `(?:write-fiction|revise-)/i);
   assert.match(switching, /full local coverage units only when source-report identity, operation, paths and hashes, subchecks, and dependencies match/);
   assert.match(loop, /Run only missing or invalidated checks.*affected full-target synthesis.*update the coverage index.*without republishing/);
+  assert.match(loop, /Continue independent unfinished work supported by current evidence first.*Record review gaps for step 4/);
   assert.match(loop, /3\. Reconcile IDs and author decisions.*#finding-identity-across-reruns.*#revalidating-stale-findings/);
   assert.match(loop, /`revision-plan` → `chapter-revision`.*every relevant current in-scope `open` finding from review and audits.*outstanding accepted or requested edits/);
   assert.match(loop, /Rebuild only affected unfinished work.*#revision-write-gate/);
@@ -3063,8 +3065,8 @@ test("stale IDs require evidence and decision history checks before reuse, skips
   assert.match(stale, /same ID and issue.*`stage`, finding `audit`.*target scope, paths, hashes, requested subchecks and dependencies/);
   assert.match(stale, /Check prior tracker reasons, linked reports and session history.*Reopening a decided finding requires an explicit author decision/);
   assert.match(stale, /provenance is uncertain.*block dependent work, skips, stability and current-draft revision convergence/);
-  assert.match(stale, /Only for a verified recurrence on a previously undecided `stale` row.*--status open --report <current-report> --reason <evidence-reason>/);
-  assert.match(stale, /`Work performed`, not `Author decisions`.*same ID.*remains undecided/);
+  assert.match(stale, /Only for a verified recurrence on a previously undecided `stale` row.*decide-batch.*status: "open".*Omit the reason.*invalidation/);
+  assert.match(stale, /`Work performed`, not `Author decisions`.*same ID in applicable planning.*remains undecided/);
   assert.match(record, /previously undecided rows to `open` only under \[Revalidating stale findings\]/);
   assert.match(record, /validate\.mjs --project-root.*refresh \[Review brief\].*refresh the navigation cache/);
   assert.match(full, /#revalidating-stale-findings.*before drafting, reusing a plan or recording a no-edit skip/);

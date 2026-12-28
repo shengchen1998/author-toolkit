@@ -33,6 +33,22 @@ function reviewNotes(notes = "", source) {
   return fields;
 }
 
+export function applyReviewDraftIdentity(envelope, draft) {
+  const original = reviewNotes(draft.engine?.notes, "draft");
+  const final = reviewNotes(envelope.engine?.notes, "report");
+  const modes = envelope.stage === "final-review" ? ["final"] : ["current-scope", "request"];
+  if (original.has("review_mode") && !modes.includes(original.get("review_mode"))) {
+    throw new Error(`review draft review_mode conflicts with ${envelope.stage}`);
+  }
+  const additions = [];
+  for (const key of ["review_mode", "subchecks", "unit", "reviewer", "context_source"]) {
+    if (original.has(key) && !final.has(key)) additions.push(`${key}=${original.get(key)}`);
+  }
+  if (!additions.length || typeof envelope.engine?.notes !== "string") return envelope;
+  const notes = [...additions, envelope.engine.notes].join("; ");
+  return { ...envelope, engine: { ...envelope.engine, notes } };
+}
+
 function verifyDraftEvidence(draft, envelope) {
   const inputs = inputsByPath(envelope.inputs ?? [], "report");
   if ("inputs" in draft) {

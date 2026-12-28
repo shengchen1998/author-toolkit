@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -108,6 +109,114 @@ test("only explicit current-scope manuscript hashes are comparable, even on link
   assert.equal(check().evidence.input_mismatches.count, 0);
   await rm(file(indexPath));
   assert.equal(check("--scope-id", "older").evidence.input_mismatches, null);
+  assert.equal(check("--scope-id", "older").evidence.review_coverage, null);
+});
+
+test("full check separates selected review jobs from current versions, modes and completion", async (t) => {
+  const { file, manifest, manifestPath, args, check } = await fixture(t);
+  const jobs = ".author-toolkit/reviews";
+  const read = async (name) => JSON.parse(await readFile(file(name), "utf8"));
+  const save = (name, value) => writeFile(file(name), JSON.stringify(value));
+  const intentJob = `${jobs}/review-intent-r2.json`;
+  const original = await read(intentJob);
+  await save("sessions/request.json", { ...original, mode: "request", job_id: "request" });
+  const files = manifest.current_scope.files;
+  const fourth = { ...files[0], path: "manuscript/chapter-04.md" };
+  await writeFile(file(fourth.path), await readFile(file(chapter)));
+  files.push(fourth);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  for (const perspective of ["intent", "standards", "fresh"]) {
+    const name = `${jobs}/review-${perspective}-r2.json`;
+    const job = await read(name);
+    job.files = files.map((source) => ({ ...source, line_count: 1 }));
+    job.chunks[0].sources = files.map((source) => ({ ...source, line_start: 1, line_end: 1 }));
+    await save(name, job);
+    if (perspective === "fresh") {
+      const reader = await read(job.reviewer_state_path);
+      reader.chunks[0].sources = job.chunks[0].sources;
+      await save(job.reviewer_state_path, reader);
+    }
+  }
+  const all = check().evidence.review_coverage;
+  assert.equal(all["current-scope"].jobs_complete, true);
+  assert.equal(all.request.intent.inputs_match_scope, true);
+  assert.equal(all.request.intent.path, "sessions/request.json");
+  assert.equal(all.request.standards, null);
+  assert.equal(all.request.jobs_complete, false);
+  const changed = await read(intentJob);
+  changed.files[3].sha256 = mismatch.version;
+  changed.chunks[0].sources[3].sha256 = mismatch.version;
+  await save(intentJob, changed);
+  const result = check("--summary");
+  assert.ok(result.valid && result.validation.valid && result.evidence.valid);
+  const current = result.evidence.review_coverage["current-scope"];
+  assert.equal(current.jobs_complete, false);
+  assert.equal(current.intent.path, intentJob);
+  assert.equal(current.intent.status, "complete");
+  assert.equal(current.intent.inputs_match_scope, false);
+  assert.equal(current.intent.omitted_file_count, 1);
+  assert.deepEqual(current.intent.files, files.slice(0, 3));
+  assert.equal(current.standards.inputs_match_scope, true);
+  assert.equal(current.fresh.inputs_match_scope, true);
+  const full = check("--details").evidence.review_coverage["current-scope"];
+  assert.equal(full.intent.files[3].sha256, mismatch.version);
+  assert.equal(full.intent.omitted_file_count, 0);
+  assert.match(run("scripts/check.mjs", args), /intent: complete, inputs differ from scope/);
+  changed.files[3].sha256 = fourth.sha256;
+  changed.chunks[0].sources[3].sha256 = fourth.sha256;
+  changed.status = "in_progress";
+  changed.coverage = "partial";
+  await save(intentJob, changed);
+  const partial = check().evidence.review_coverage["current-scope"];
+  assert.equal(partial.intent.inputs_match_scope, true);
+  assert.equal(partial.jobs_complete, false);
+});
+
+test("explicit JSON report checks batch bounded metadata and compare only safe declared input versions", async (t) => {
+  const { file, args, report, matching } = await fixture(t);
+  const second = "reports/current-scope-review/standards-r2.md";
+  const query = [...args.slice(0, 2), "--json", "--report", second, "--report", intent];
+  const checks = (...extra) => JSON.parse(run("scripts/validate.mjs", [...query, ...extra])).checks
+    .filter((check) => check.report).map((check) => check.report);
+  const digest = createHash("sha256").update(await readFile(file(second))).digest("hex");
+  const dependency = { ...matching, path: second, version: digest };
+  await report(intent, { inputs: [matching, dependency] });
+  const [source, parent] = checks();
+  assert.equal(source.sha256, digest);
+  assert.equal(parent.scope_id, evidenceScopeId);
+  assert.equal(parent.review_mode, "current-scope");
+  assert.equal(parent.operation_coverage, "full");
+  assert.equal(parent.subchecks, "intent");
+  assert.deepEqual(parent.finding_ids, []);
+  assert.equal(parent.inputs_match, true);
+  assert.deepEqual(parent.inputs[1], { ...dependency, actual_sha256: digest, matches: true });
+  await writeFile(file(second), (await readFile(file(second), "utf8")) + "\n");
+  const changed = checks();
+  assert.equal(changed[1].inputs_match, false);
+  assert.equal(changed[1].inputs[1].matches, false);
+  assert.equal(changed[1].inputs[1].actual_sha256, changed[0].sha256);
+  await symlink(root, file("outside"));
+  await symlink(file(chapter), file("link"));
+  const external = "examples/fiction-revision-en/reports/structure/2026-01-17_structure.md";
+  await symlink(path.join(root, external), file("alias.md"));
+  for (const report of ["alias.md", `outside/${external}`]) {
+    const failed = JSON.parse(run("scripts/validate.mjs", [...args.slice(0, 2), "--json", "--report", report], 1));
+    assert.equal(failed.checks.some((row) => row.report), false);
+    assert.match(failed.checks.at(-1).errors[0].message, /expected a regular file/);
+  }
+  const unverifiable = ["outside/package.json", "link", "absent.md"].map((path) => ({ ...matching, path }));
+  await report(intent, { inputs: [
+    ...unverifiable, { ...matching, version_type: "author" }, ...Array(10).fill(dependency),
+  ] });
+  const bounded = checks()[1];
+  assert.equal(bounded.inputs_match, false);
+  assert.ok(bounded.inputs.slice(0, 4).every((input) => input.actual_sha256 === null && input.matches === null));
+  assert.equal(bounded.inputs.length, 12);
+  assert.equal(bounded.omitted_input_count, 2);
+  assert.equal(checks("--details")[1].inputs.length, 14);
+  await report(intent, { inputs: [matching, matching] });
+  assert.equal(checks()[1].inputs_match, false);
+  run("scripts/validate.mjs", ["--report", file(intent), "--json", "--details"], 2);
 });
 
 test("active synthesis and indexed unit paths remain comparable when source reports are superseded", async (t) => {

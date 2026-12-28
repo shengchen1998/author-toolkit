@@ -352,20 +352,23 @@ export function validateReviewJob(value) {
   return { ...result, valid, errors, coverage, ...(valid ? { next: nextReviewStep(value, coverage) } : {}) };
 }
 
+export function reviewJobScopeErrors(job, scope) {
+  if (scope?.status !== "confirmed" || job.scope_id !== scope.scope_id) {
+    return [reviewError("/scope_id", "review-scope", "review job requires the confirmed current scope")];
+  }
+  const paths = new Set(job.files.map((file) => file.path));
+  const expected = job.mode === "request" ? scope.files.filter((file) => paths.has(file.path)) : scope.files;
+  if (job.files.length !== expected.length ||
+      job.files.some((file, index) => file.path !== expected[index].path || file.sha256 !== expected[index].sha256)) {
+    return [reviewError("/files", "review-scope", "review files must match the confirmed scope in reading order and SHA-256")];
+  }
+  return [];
+}
+
 export async function validateReviewJobWithProject(job, projectRoot, scope) {
   const result = validateReviewJob(job);
   if (!result.valid) return result;
-  const errors = [];
-  if (scope?.status !== "confirmed" || job.scope_id !== scope.scope_id) {
-    errors.push(reviewError("/scope_id", "review-scope", "review job requires the confirmed current scope"));
-  } else {
-    const paths = new Set(job.files.map((file) => file.path));
-    const expected = job.mode === "request" ? scope.files.filter((file) => paths.has(file.path)) : scope.files;
-    if (job.files.length !== expected.length ||
-        job.files.some((file, index) => file.path !== expected[index].path || file.sha256 !== expected[index].sha256)) {
-      errors.push(reviewError("/files", "review-scope", "review files must match the confirmed scope in reading order and SHA-256"));
-    }
-  }
+  const errors = reviewJobScopeErrors(job, scope);
   if (job.perspective === "fresh") {
     const state = await inspectReviewReaderState(projectRoot, job);
     for (const error of state.errors) {

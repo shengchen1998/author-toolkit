@@ -9,7 +9,7 @@ import { trackerHistoryAsReports, validateTrackerFindingHistory } from "./tracke
 import { extractReportEnvelope, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { validateReviewBrief } from "./review-brief.mjs";
-import { inspectReviewReaderState, validateReviewJob } from "./review.mjs";
+import { inspectReviewReaderState, reviewJobScopeErrors, validateReviewJob } from "./review.mjs";
 import { validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
 import { trackerAuditRunReports } from "./tracker.mjs";
 
@@ -63,6 +63,38 @@ export function latestReviewJobs(jobs) {
     if (!previous || latest(record, previous) === record) jobsByGroup.set(group, record);
   }
   return [...jobsByGroup.values()];
+}
+
+// A complete job describes recorded work. Only collect can establish that its
+// reports, dependencies, actual reading and reviewer contexts support reuse.
+function reviewCoverage(scope, selectedScopeId, jobs, details) {
+  if (scope?.status !== "confirmed" || scope.scope_id !== selectedScopeId) return null;
+  const modes = {};
+  for (const { job, validation, readerValid } of jobs) {
+    if (!["current-scope", "final", "request"].includes(job.mode) ||
+        !["intent", "standards", "fresh"].includes(job.perspective)) continue;
+    const mode = modes[job.mode] ??= { intent: null, standards: null, fresh: null };
+    if (!validation.valid) {
+      mode[job.perspective] = { path: job.path, valid: false, inputs_match_scope: null };
+      continue;
+    }
+    const files = details ? job.files : job.files.slice(0, 3);
+    mode[job.perspective] = {
+      path: job.path,
+      job_id: job.job_id,
+      valid: readerValid,
+      status: job.status,
+      coverage: job.coverage,
+      inputs_match_scope: reviewJobScopeErrors(job, scope).length === 0,
+      files: files.map(({ path, sha256 }) => ({ path, sha256 })),
+      omitted_file_count: job.files.length - files.length,
+    };
+  }
+  for (const mode of Object.values(modes)) {
+    mode.jobs_complete = Object.values(mode).every((job) =>
+      job?.valid && job.inputs_match_scope && job.status === "complete" && job.coverage === "full");
+  }
+  return modes;
 }
 
 function failure(message) {
@@ -298,17 +330,17 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
     }
   }
   const selectedJobs = await selectProjectReviewJobs(projectRoot, manifest, selectedScopeId);
+  const inspectedJobs = [];
   for (const record of selectedJobs) {
-    const job = { ...record };
-    const pathLabel = job.path;
-    delete job.path;
-    const validJob = check(pathLabel, validateReviewJob(job));
-    for (const report of [...job.chunks, ...job.volumes, job.book].map((unit) => unit.report)) {
+    const { path: pathLabel, ...job } = record;
+    const validation = validateReviewJob(job);
+    const validJob = check(pathLabel, validation);
+    for (const report of [...job.chunks, ...job.volumes, job.book].map((unit) => unit?.report)) {
       if (report) linkReport(report, validJob);
     }
-    if (job.perspective === "fresh") {
+    const readerValid = job.perspective !== "fresh" ||
       check(job.reviewer_state_path, await inspectReviewReaderState(projectRoot, job));
-    }
+    inspectedJobs.push({ job: record, validation, readerValid });
   }
 
   const reportFiles = await regularFiles(resolve(manifest.paths.reports), ".md");
@@ -372,6 +404,7 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   return {
     valid: checks.every((result) => result.valid),
     scope_id: selectedScopeId,
+    review_coverage: reviewCoverage(manifest.current_scope, selectedScopeId, inspectedJobs, details),
     input_mismatches: inputMismatches(manifest.current_scope, selectedScopeId, validReports, selectedReports, indexedUnits),
     selection: {
       latest_report: latest.latestReport?.path ?? null,

@@ -4,12 +4,12 @@ Use the controlled workflow terminology in `<setup-skill-root>/assets/references
 
 ## Task-based reading
 
-Read the applicable rows and linked sections. Use bounded reads for contiguous ranges; when those ranges are noncontiguous, read this reference once in full unless the active strategy supplies an explicit bounded multi-section route naming every required section. Follow additional operation and author-gate pointers as needed.
+Read all applicable rows and linked sections. Use `markdown-sections.mjs --file` with `--preamble` and repeated `--section` for all required sections, even when noncontiguous. Follow an active strategy's explicit bounded route when supplied. Add operation and author-gate sections as needed.
 
 | Task | Required sections |
 |---|---|
 | Writing a report | [Report envelope](#report-envelope); [Finding identity across reruns](#finding-identity-across-reruns); [Scope and input currency](#scope-and-input-currency); add [Coverage units and synthesis](#coverage-units-and-synthesis) when creating or reusing coverage units or a synthesis |
-| Changing finding status | [Review brief and decision reuse](#review-brief-and-decision-reuse); [Living tracker](#living-tracker); [Author decision loop](#author-decision-loop); [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation) |
+| Changing finding status | [Review brief and decision reuse](#review-brief-and-decision-reuse), [Living tracker](#living-tracker), [Revalidating stale findings](#revalidating-stale-findings) for recurrences or uncertain history, [Author decision loop](#author-decision-loop); [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation) |
 | Changing approval status | [Author approvals](#author-approvals); [Author decision loop](#author-decision-loop); [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation) |
 | Propagating stale evidence | [Scope and input currency](#scope-and-input-currency); [Stale propagation](#stale-propagation); [Evidence reuse across skills](#evidence-reuse-across-skills); [Coverage units and synthesis](#coverage-units-and-synthesis) |
 | Starting, resuming or advancing | [Author decision loop](#author-decision-loop); [Pending actions and session writes](#pending-actions-and-session-writes) |
@@ -85,13 +85,13 @@ Use only these finding statuses:
 | `dismissed` | The author judged it inapplicable or intentional; record the reason |
 | `stale` | Its input or scope changed, or an equivalent rerun no longer observes it without verified resolution |
 
-Use `author-project` with `decide` on one existing row for an explicit author decision, invalidation or verified restoration of an undecided finding:
+For evidence changes use [`decide-batch`](../../author-project/references/operations.md#recording-finding-decisions), including for one revalidation. Use `decide` for a single explicit author decision or invalidation.
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs decide --manifest <project-root>/.author-toolkit/project.json --finding-id <ID> --status <status> --reason <decision-or-evidence-reason> [--report <project-relative-path-of-the-current-immutable-report>] [--updated-at <UTC-timestamp>]
 ```
 
-Use the exact lowercase status and a reason that fits one tracker cell. The transaction updates only `Status`, `Updated`, `Decision or stale reason` and, with `--report`, `Current report`. Then run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>`, refresh `review-brief` and log evidence under `Work performed` or decisions under `Author decisions` in the session note. Keep historical report paths in Audit runs. Unknown future plot and unwritten endings belong in baseline open questions unless they cause a concrete issue in existing text.
+For `decide` use the exact lowercase status and a reason that fits one tracker cell. The transaction updates only `Status`, `Updated`, `Decision or stale reason` and, with `--report`, `Current report`. Then run `node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>`, refresh `review-brief` and log evidence under `Work performed` or decisions under `Author decisions` in the session note. Keep historical report paths in Audit runs. Unknown future plot and unwritten endings belong in baseline open questions unless they cause a concrete issue in existing text.
 
 ## Revalidating stale findings
 
@@ -99,7 +99,7 @@ After ingestion or on resume, reconcile `stale` IDs against current evidence bef
 
 1. Verify that a current immutable report actually observes the same ID and issue. Check `stage`, finding `audit`, normalized technique and issue, location and context, target scope, paths, hashes, requested subchecks and dependencies. For reused local coverage verify the unit and source report against the target. An absent issue or outdated evidence cannot restore `open`.
 2. Check prior tracker reasons, linked reports and session history. Preserve every author decision, including acceptance for later work and deferral. Reopening a decided finding requires an explicit author decision. If evidence or decision history conflicts or provenance is uncertain, reconcile first; block dependent work, skips, stability and current-draft revision convergence while unresolved.
-3. Only for a verified recurrence on a previously undecided `stale` row, recheck that row and automatically run `findings.mjs decide --manifest <manifest> --finding-id <ID> --status open --report <current-report> --reason <evidence-reason>`. Cite the current scope, report and versions and the prior invalidation. Follow [Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions) for validation and brief refresh. Log this evidence update under `Work performed`, not `Author decisions`. Include the same ID in applicable planning; it remains undecided.
+3. Only for a verified recurrence on a previously undecided `stale` row, include its ID and ingested report in `findings.mjs decide-batch` with `status: "open"`. Omit the reason. The CLI derives it from that row's invalidation and verified evidence. Follow [Recording finding decisions](../../author-project/references/operations.md#recording-finding-decisions) for batch checks and recovery. Log this evidence update under `Work performed`, not `Author decisions`. Include the same ID in applicable planning. It remains undecided.
 
 ## Author decision loop
 
@@ -209,7 +209,7 @@ Apply stale state to the smallest affected dependency set. Keep old reports read
 | Manuscript files added, removed, replaced, or reordered | Intake and every audit whose scope or reading order changed, plus affected reviews |
 | Revision plan action or priority change | Affected unexecuted batches and downstream results, plus reviews that used the plan |
 
-Record the changed path and decision, edit batch or derived evidence version. For affected undecided findings use `decide --status stale` with that evidence reason; this records invalidation, not an author decision. Preserve prior decisions and reasons when evidence goes stale. Recheck affected findings against new evidence before planning or reuse. Old evidence keeps its original scope.
+Record the changed path and decision, edit batch or derived evidence version. For affected undecided `open` findings use `decide-batch` with `status: "stale"` and that evidence reason before ingesting replacement reports. Keep existing `stale` reasons intact. Preserve prior decisions and reasons when evidence goes stale. Recheck affected findings against new evidence before planning or reuse. Old evidence keeps its original scope.
 
 ## Evidence reuse across skills
 

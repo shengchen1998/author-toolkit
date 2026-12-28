@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
-  generateReviewBrief,
+  prepareReviewBrief,
+  publishReviewBrief,
   projectRootFromManifest,
   validateManifest,
   validateTrackerV3Markdown,
@@ -93,31 +93,8 @@ try {
       if (!trackerValidation.valid) {
         throw new Error(trackerValidation.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
       }
-      if (!selection.updatedAt && (await lstat(outputFile).catch((error) => {
-        if (error.code !== "ENOENT") throw error;
-      }))?.isFile()) {
-        const existing = await readFile(outputFile, "utf8");
-        const updated = existing.match(/^- Updated: `([^`\r\n]+)`$/m)?.[1];
-        if (updated && Number.isFinite(Date.parse(updated))) {
-          const expected = generateReviewBrief(tracker, trackerPath, updated);
-          if (existing === expected.markdown) return { ...expected, reused: true };
-        }
-      }
-      const generated = generateReviewBrief(tracker, trackerPath, selection.updatedAt);
-      await mkdir(path.dirname(outputFile), { recursive: true });
-      const temporary = path.join(path.dirname(outputFile), `.${path.basename(outputFile)}.${process.pid}.${randomUUID()}.tmp`);
-      try {
-        await writeFile(temporary, generated.markdown, { encoding: "utf8", flag: "wx" });
-        if (await readFile(temporary, "utf8") !== generated.markdown) {
-          throw new Error("temporary review brief verification failed");
-        }
-        await rename(temporary, outputFile);
-        if (await readFile(outputFile, "utf8") !== generated.markdown) {
-          throw new Error("published review brief verification failed");
-        }
-      } finally {
-        await rm(temporary, { force: true });
-      }
+      const generated = await prepareReviewBrief(tracker, trackerPath, outputFile, selection.updatedAt);
+      await publishReviewBrief(outputFile, generated);
       return generated;
     });
     const summary = {

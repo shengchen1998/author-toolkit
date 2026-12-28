@@ -38,6 +38,8 @@ Run the [caller loop](references/chunked-review.md#caller-loop) on entry, resume
 
 Unless the author requests a handoff, use authorized [isolated contexts](references/chunked-review.md#perspective-isolation) to dispatch each ready assignment directly. Use new subagents without inherited history when available. Run `intent` and `standards` chunks in parallel when possible, or serially if capacity is limited. Keep `fresh` strictly sequential with one logical reviewer.
 
+Use completion notifications when available. Avoid polling for draft files or duplicating active assignments. Validate each result before dispatching dependent work.
+
 Use a [separate-session handoff](#separate-session-handoffs) only when the author requests one, isolation is unavailable or dispatch actually fails and cannot be recovered. Record the specific reason and affected unit in the caller's session note. Continue other authorized independent work.
 
 For every chunk and synthesis, reviewers return a draft body and envelope with every original observation in `findings` (explicit `[]` when clean), plus their own fresh reader-state update when applicable. The caller reconciles IDs and decisions per [Reports and findings](references/chunked-review.md#reports-and-findings), then runs `author-project scaffold-report --record-findings --review-draft FILE --review-dispositions FILE` even for clean reports. Supply the original draft separately from the final envelope. Include scope, `Language coverage`, `Review coverage` and the applicable skipped-item reasons.
