@@ -57,7 +57,7 @@ test("excluded observations remain readable without injecting headings, fences o
   assert.equal(validateEvidenceReport(result.markdown).valid, true);
   assert.equal(result.markdown.match(/```json/g).length, 1);
   assert.doesNotMatch(result.markdown, /<img/);
-  assert.match(result.markdown, /READER-031` excluded .*已核实 原问题.* — `"原问题/);
+  assert.match(result.markdown, /READER-031` excluded .*已核实 原问题.* — `\{.*"issue":"原问题/);
   assert.deepEqual(result.envelope.findings, []);
   const historical = result.markdown.replace(/## Review reconciliation[\s\S]*?```json/, "```json");
   assert.deepEqual(validateEvidenceReport(historical).envelope, result.envelope);

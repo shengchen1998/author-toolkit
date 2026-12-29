@@ -81,7 +81,7 @@ test("both diagnostics routes reuse only complete terminology and retain full ch
     assert.match(text, /exact preset.*complete, unchanged.*same activation, installation and toolkit version/);
     assert.match(text, /Reload missing, truncated or compacted.*change to the preset or its source/);
     assert.match(text, /recheck project state, input versions, dependencies and decisions/i);
-    assert.match(text, /--full --json.*exit status.*`valid`.*`execution_gate`.*`status.recorded_blockers`.*`evidence.input_mismatches`.*`count`.*`operations`/);
+    assert.match(text, /--full --json --summary.*exit status.*`valid`.*`execution_gate`.*`status.recorded_blockers`.*`evidence.input_mismatches`.*`count`.*`operations`/);
   }
 });
 
@@ -95,7 +95,7 @@ test("revision continuations reuse earlier selections and load the write procedu
   assert.match(prerequisites, /Author decision loop.*Stale propagation.*Pending actions and session writes/);
   assert.match(prerequisites, /Editorial Personas.*Finding Format.*Diagnostic boundary/);
   assert.match(characters, /## 4\. Characters[\s\S]*## Motivation Testing[\s\S]*### Scene-by-Scene Arc Progress[\s\S]*## Categories of Continuity/);
-  assert.match(characters, /register coverage, refresh the review brief and verify with `check\.mjs --full` in order/);
+  assert.match(characters, /register coverage, refresh the review brief and verify with `check\.mjs --full` in order.*--full --json --summary/);
   assert.doesNotMatch(characters, /^## (?:Arc Tracking|Repair Strategies|Report envelope|Editorial Personas|Diagnostic boundary)$/m);
   assert.match(plan, /## 5\. Revision plan[\s\S]*## Revision plan transition[\s\S]*revision-plan\.mjs verify/);
   assert.match(plan, /every relevant current in-scope `open` finding/);
@@ -121,9 +121,10 @@ test("post-write continuation locates stale inputs and verifies dependent eviden
   const text = await readMarkdownRoute({ route: "revise-draft:post-write-cont", setupRoot });
   assert.match(text, /linked execution receipt.*input\/output hashes.*confirmed scope.*stop dependent work.*#execution-recovery-and-reconciliation/);
   assert.match(text, /confirmed scope ID change.*#1-intake.*--inspect OPERATION --audit NAME --json.*register the target index.*`prose`.*Stop on corrupt.*`--entry`.*`units: \[\]`.*`null`.*same-ID edits.*\n3\. .*check\.mjs --full --json.*before advancing/);
-  assert.match(text, /check\.mjs --full --json.*same verified state.*Stop on failure.*evidence\.input_mismatches\.operations.*truncated.*dependencies.*zero mismatches/);
+  assert.match(text, /check\.mjs --full --json --summary.*same verified state.*Stop on failure.*evidence\.input_mismatches\.operations.*truncated.*dependencies.*zero mismatches/);
   assert.match(text, /changed text and affected context.*whole-file SHA-256.*fresh acceptance for changed versions/);
   assert.match(text, /## Revision loop[\s\S]*--inspect OPERATION --audit NAME --json.*`usable`.*`invalid`.*`missing`.*`synthesis_errors`.*Run only missing or invalidated checks/);
+  assert.match(text, /### Revision evidence[\s\S]*Omit `--summary` for individual passing evidence rows or `--details`/);
   assert.match(text, /### Revision evidence[\s\S]*omitting `--audit` leaves `missing` empty/);
   assert.doesNotMatch(text, /^## (?:1\. Intake|2\. Draft baseline|3\. Diagnostics|4\. Characters|Revision write gate|Complete write)$/m);
 });

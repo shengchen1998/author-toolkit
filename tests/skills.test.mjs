@@ -1976,6 +1976,7 @@ test("revision plans separate decisions from exact write approvals", async () =>
   assert.match(template, /## Story Bible batches/);
   assert.match(template, /#revision-plan-transition/);
   assert.match(state, /revision-plan\.mjs patch .*--section 'Finding actions' --id STRUCT-001 --set/);
+  assert.match(state, /reassess evidence and batches.*--refresh.*replace_pending.*patch --help/);
   assert.match(state, /Before adoption, reuse or handoff for intent and consistency review.*revision-plan\.mjs verify.*historical or custom formats/);
   assert.match(state, /split boundaries and whether each intended change still describes the actual target/);
   assert.match(template, /automatic `draft-baseline` refreshes as dependencies outside these write batches/);
@@ -2291,6 +2292,10 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(review, /resumable handoffs/i);
   assert.match(review, /collect` validates the review job and coverage/i);
   assert.match(handoff, /Review job path:/);
+  for (const text of [review, protocol, handoff]) assert.match(text, /stage-review\.mjs/);
+  assert.match(protocol, /current observation in full.*unique provisional ID, current location and recommendation/);
+  assert.match(protocol, /--review-draft-sha256 HASH --review-draft-count N.*`path`, `sha256` and `finding_count` unchanged/);
+  assert.match(protocol, /original SHA-256 and count, final IDs and any exclusions/);
   assert.match(handoff, /Reader-state path:/);
   assert.match(handoff, /provisional ID[\s\S]*Stage only draft body and envelope inputs[\s\S]*Return draft paths/);
   assert.doesNotMatch(handoff, /scaffold-report|Write the assigned immutable/);
@@ -2447,6 +2452,8 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(coverageIndex, /cleaned_inputs/);
   assert.match(coverageIndex, /skip a separate preceding `validate\.mjs` call when running `check --full`/);
   assert.match(setPending, /set-pending\.mjs[^\n]*\[--digest\]/);
+  assert.match(setPending, /--inherit-artifacts.*only additions.*complete list.*replace the list/);
+  assert.match(pendingWrites, /all prior paths still apply.*--inherit-artifacts.*only additions/);
   assert.match(setPending, /Pass `--digest` to also refresh `PROJECT_STATE\.md`/);
   assert.match(setPending, /At a stopping point, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
   assert.match(digestSection, /at a stopping point, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);

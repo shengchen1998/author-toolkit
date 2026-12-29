@@ -29,6 +29,7 @@ const UPDATED_CLIS = [
   "scaffold-report.mjs",
   "set-pending.mjs",
   "setup-report.mjs",
+  "stage-review.mjs",
   "status.mjs",
   "terminology.mjs",
   "writes.mjs",

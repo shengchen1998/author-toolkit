@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { chmod, cp, link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -69,8 +70,23 @@ async function fixture(t) {
   };
 }
 
-function run(args) {
+function draftDetails(file) {
+  const bytes = readFileSync(file);
+  return {
+    reviewDraftSha256: createHash("sha256").update(bytes).digest("hex"),
+    reviewDraftCount: JSON.parse(bytes).findings.length,
+  };
+}
+
+function runCli(args) {
   return spawnSync(process.execPath, [tool, ...args], { cwd: root, encoding: "utf8" });
+}
+
+function run(args) {
+  const index = args.indexOf("--review-draft");
+  if (index === -1) return runCli(args);
+  const { reviewDraftSha256, reviewDraftCount } = draftDetails(args[index + 1]);
+  return runCli([...args, "--review-draft-sha256", reviewDraftSha256, "--review-draft-count", String(reviewDraftCount)]);
 }
 
 function argumentsFor(fixtureValues, output = "reports/current-scope-review/scaffold.md") {
@@ -1714,7 +1730,7 @@ test("scaffold CLI guards diagnostics and characters presets when draft-baseline
   );
 });
 
-async function reuseFixture(t) {
+async function reuseFixture(t, firstFinding = {}) {
   const values = await fixture(t);
   const { project, manifest, source } = values;
   const example = path.join(root, "examples", "fiction-revision-en");
@@ -1737,6 +1753,7 @@ async function reuseFixture(t) {
     ...item, technique: `timing-${index}`, issue: `Timeline  gap ${index}`,
     location: { file: file.path, scope: "file" }, recommendation: "Check timing.",
   }));
+  Object.assign(originals[0], firstFinding);
   const first = "reports/current-scope-review/first.md";
   await writeFile(values.bodyPath, values.body);
   await writeFile(values.envelopePath, JSON.stringify({ ...source, findings: originals }));
@@ -2061,6 +2078,7 @@ test("scaffold CLI --record-findings ingests published reports under write lock 
     setupRoot: path.join(root, "skills", "setup-author-toolkit"),
     manifest: values.manifest,
     ...values.reviewFiles,
+    ...draftDetails(values.reviewFiles.reviewDraftFile),
     destination: "reports/current-scope-review/not-recorded.md",
     bodyFile: plainBody,
     envelopeFile: plainEnvelope,
@@ -2241,6 +2259,7 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
         setupRoot: path.join(root, "skills", "setup-author-toolkit"),
         manifest: values.manifest,
         ...values.reviewFiles,
+        ...draftDetails(values.reviewFiles.reviewDraftFile),
         destination: leftoverRelative,
         bodyFile: tmpBody,
         envelopeFile: tmpEnvelope,
@@ -2276,6 +2295,72 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
     readFile(path.join(values.project, values.manifest.paths.backups, ".writes.lock"), "utf8"),
     { code: "ENOENT" },
   );
+});
+
+test("review publication binds the returned observation to its bytes and count while retaining historical identity", async (t) => {
+  const file = "manuscript/chapter-01.md";
+  const v = await reuseFixture(t, {
+    issue: "The speaker on line 71 is unclear.",
+    location: { file, scope: "line", line: 71 },
+  });
+  const [historical] = v.originals;
+  const location = { file, scope: "line", line: 73, quote: "concrete is a moral position" };
+  const observation = {
+    ...historical, id: "INTENT-010", location, issue: "The reply on line 73 still needs a speaker cue.",
+    recommendation: "Connect the reply to the gesture at the door.",
+  };
+  const draft = {
+    ...v.source, body: v.body, findings: [observation],
+    engine: { ...v.source.engine, notes: `${v.source.engine.notes}; reviewer=job-1; context_source=isolated` },
+  };
+  const bytes = `${JSON.stringify(draft, null, 2)}\r\n`;
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const substituted = bytes.replace(observation.issue, historical.issue);
+  const dir = path.dirname(v.envelopePath);
+  const raw = path.join(dir, "original.json");
+  const rows = path.join(dir, "rows.json");
+  const dispositions = JSON.stringify([{ source_id: observation.id, finding_id: historical.id }]);
+  const current = { ...v.repeats[0], location, recommendation: observation.recommendation };
+  const final = JSON.stringify({ ...v.source, engine: draft.engine, findings: [current] });
+  await writeFile(rows, dispositions);
+  await writeFile(v.envelopePath, final);
+  const args = [
+    ...argumentsFor({ ...v, reviewArgs: [] }, v.output),
+    "--record-findings", "--reuse-finding-id", historical.id, "--cleanup-inputs",
+    "--review-draft", raw, "--review-dispositions", rows,
+  ];
+  const hash = ["--review-draft-sha256", sha256];
+  const count = ["--review-draft-count", "1"];
+  for (const [content, flags, error] of [
+    [bytes, count, /--review-draft-sha256/],
+    [bytes, hash, /--review-draft-count/],
+    [bytes, [...hash, "--review-draft-count", "0"], /--review-draft-count/],
+    [substituted, [...hash, ...count], /--review-draft-sha256/],
+    [bytes.trim(), [...hash, ...count], /--review-draft-sha256/],
+  ]) {
+    await writeFile(raw, content);
+    const rejected = runCli([...args, ...flags]);
+    assert.equal(rejected.status, 1, rejected.stderr);
+    assert.match(rejected.stderr, error);
+    assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+    await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+    for (const [input, expected] of [[raw, content], [rows, dispositions], [v.bodyPath, v.body], [v.envelopePath, final]]) {
+      assert.equal(await readFile(input, "utf8"), expected);
+    }
+  }
+
+  await writeFile(raw, bytes);
+  const result = runCli([...args, ...hash, ...count]);
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.deepEqual(output.review_draft, { sha256, finding_count: 1 });
+  assert.equal(output.cleaned_inputs.length, 4);
+  const markdown = await readFile(path.join(v.project, v.output), "utf8");
+  const row = markdown.split("\n").find((line) => line.startsWith("- `INTENT-010` → `INTENT-001`"));
+  assert.ok(row?.includes(JSON.stringify(observation)), row);
+  assert.ok(markdown.includes(JSON.stringify(output.review_draft)));
+  assert.deepEqual(extractReportEnvelope(markdown).findings, [{ ...historical, ...current }]);
+  assert.match(await readFile(v.tracker, "utf8"), /INTENT-001 .*line 73 concrete is a moral position \| dismissed .*Intentional gap/);
 });
 
 test("review publication accounts for every original ID before writing, even on a repeated issue", async (t) => {
@@ -2319,7 +2404,10 @@ test("review publication accounts for every original ID before writing, even on 
   await writeFile(rows, JSON.stringify(dispositions));
   const result = run([...args, ...review]);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(JSON.parse(result.stdout).cleaned_inputs.length, 4);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.cleaned_inputs.length, 4);
+  assert.equal(output.review_draft.finding_count, 3);
+  assert.equal(output.finding_count, 1);
   const report = await readFile(path.join(v.project, v.output), "utf8");
   assert.match(report, /INTENT-010` → `INTENT-001`.*Timing remains unclear/);
   assert.match(report, /INTENT-011` → `INTENT-001`.*second clue still arrives late/);

@@ -16,6 +16,7 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
+import { verifyReviewDraft } from "./review-draft.mjs";
 import { applyReviewDraftIdentity, reconcileReview } from "./review-reconciliation.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
@@ -42,7 +43,7 @@ function checkResult(result) {
   return result;
 }
 
-export function scaffoldReport({ body, envelope, createdAt, reviewDraft, reviewDispositions }) {
+export function scaffoldReport({ body, envelope, createdAt, reviewDraft, reviewDispositions, draftEvidence }) {
   if ("findings" in envelope && !Array.isArray(envelope.findings)) {
     throw reportError("envelope.findings must be an array");
   }
@@ -61,7 +62,7 @@ export function scaffoldReport({ body, envelope, createdAt, reviewDraft, reviewD
     created_at: resolvedCreatedAt,
     findings: envelope.findings ?? [],
   };
-  const content = reconcileReview(body, resolved, reviewDraft, reviewDispositions);
+  const content = reconcileReview(body, resolved, reviewDraft, reviewDispositions, draftEvidence);
   const markdown = `${content.trimEnd()}\n\n\`\`\`json\n${JSON.stringify(resolved, null, 2)}\n\`\`\`\n`;
   const validation = checkResult(
     EVIDENCE_REPORT_STAGES.has(resolved.stage)
@@ -184,13 +185,13 @@ async function assertRegularInput(file) {
   return stats;
 }
 
-async function readReviewInput(file, flag) {
+async function readDispositions(file) {
   if (!file) return undefined;
   const bytes = await readFile(file);
   try {
     return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes));
   } catch (error) {
-    throw reportError(`${flag} must be valid UTF-8 JSON: ${error.message}`);
+    throw reportError(`--review-dispositions must be valid UTF-8 JSON: ${error.message}`);
   }
 }
 
@@ -602,6 +603,8 @@ export async function writeScaffoldedReport({
   bodyFile,
   envelopeFile,
   reviewDraftFile,
+  reviewDraftSha256,
+  reviewDraftCount,
   reviewDispositionsFile,
   createdAt,
   preset,
@@ -643,12 +646,18 @@ export async function writeScaffoldedReport({
   if (stats.length > 2 && new Set(stats.map(({ dev, ino }) => `${dev}:${ino}`)).size !== stats.length) {
     throw reportError("review draft, dispositions, body and final envelope must be separate files");
   }
-  const [body, envelopeText, reviewDraft, reviewDispositions] = await Promise.all([
+  if (!reviewDraftFile && (reviewDraftSha256 !== undefined || reviewDraftCount !== undefined)) {
+    throw reportError("--review-draft-sha256 and --review-draft-count require --review-draft");
+  }
+  const [body, envelopeText, draftBytes, reviewDispositions] = await Promise.all([
     readFile(bodyFile, "utf8"),
     readFile(envelopeFile, "utf8"),
-    readReviewInput(reviewDraftFile, "--review-draft"),
-    readReviewInput(reviewDispositionsFile, "--review-dispositions"),
+    reviewDraftFile ? readFile(reviewDraftFile) : undefined,
+    readDispositions(reviewDispositionsFile),
   ]);
+  const { draft: reviewDraft, evidence: draftEvidence } = draftBytes
+    ? verifyReviewDraft(draftBytes, reviewDraftSha256, reviewDraftCount)
+    : {};
   if (!body.trim()) throw reportError("report body must not be empty");
   if (/(^|\n) {0,3}```/.test(body)) {
     throw reportError("report body must not contain fenced code blocks; the CLI adds the report envelope");
@@ -694,7 +703,7 @@ export async function writeScaffoldedReport({
       inputPaths,
     });
   }
-  const reportInputs = { body, reviewDraft, reviewDispositions };
+  const reportInputs = { body, reviewDraft, reviewDispositions, draftEvidence };
   async function prepareReport(input) {
     const prepared = scaffoldReport({ ...reportInputs, envelope: input, createdAt });
     await verifyFindingQuotes(projectRoot, prepared.envelope);
@@ -833,6 +842,7 @@ export async function writeScaffoldedReport({
     stage: result.envelope.stage,
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,
+    ...(draftEvidence ? { review_draft: draftEvidence } : {}),
     cleaned_inputs: cleanedInputs,
     ...(coverage ? { coverage } : {}),
     ...(recordFindingsResult ? { record_findings: recordFindingsResult } : {}),

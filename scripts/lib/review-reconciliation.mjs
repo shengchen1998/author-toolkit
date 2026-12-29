@@ -77,7 +77,44 @@ function inline(value) {
   return `\`${text}\``;
 }
 
-export function reconcileReview(body, envelope, draft, dispositions) {
+function originalFindings(draft) {
+  if (!Array.isArray(draft?.findings)) throw new Error("review draft requires explicit findings");
+  const sources = new Map();
+  for (const [index, finding] of draft.findings.entries()) {
+    const result = validateFindingV2(finding);
+    if (!result.valid || !finding.issue.trim()) {
+      throw new Error(`invalid review draft /findings/${index}: ${result.errors[0]?.message ?? "blank issue"}`);
+    }
+    if (sources.has(finding.id)) throw new Error(`duplicate review draft ID: ${finding.id}`);
+    sources.set(finding.id, finding);
+  }
+  return sources;
+}
+
+export function inspectReviewDraft(draft) {
+  if (typeof draft?.body !== "string" || !draft.body.trim()) throw new Error("review draft requires a body");
+  const fields = reviewNotes(draft.engine?.notes, "draft");
+  const perspective = fields.get("subchecks");
+  const combined = perspective === "intent,standards,fresh";
+  for (const key of ["scope_id", "unit", "review_mode", "subchecks", "operation_coverage", "language coverage",
+    ...(combined ? [] : ["reviewer", "context_source"])]) {
+    if (!fields.has(key)) throw new Error(`review draft requires ${key} in engine.notes`);
+  }
+  if (!combined && !["intent", "standards", "fresh"].includes(perspective)) {
+    throw new Error("invalid review draft subchecks");
+  }
+  if (!["current-scope", "request", "final"].includes(fields.get("review_mode")) ||
+      !["full", "partial", "skipped"].includes(fields.get("operation_coverage"))) {
+    throw new Error("invalid review draft review_mode or operation_coverage");
+  }
+  if ("inputs" in draft) inputsByPath(draft.inputs, "draft");
+  return {
+    reviewer: fields.get("reviewer"), unit: fields.get("unit"), scope_id: fields.get("scope_id"),
+    subchecks: perspective, finding_count: originalFindings(draft).size,
+  };
+}
+
+export function reconcileReview(body, envelope, draft, dispositions, draftEvidence) {
   if (!["current-scope-review", "final-review"].includes(envelope.stage)) {
     if (draft !== undefined || dispositions !== undefined) {
       throw new Error("--review-draft and --review-dispositions apply only to current-scope-review and final-review");
@@ -95,15 +132,7 @@ export function reconcileReview(body, envelope, draft, dispositions) {
   }
   verifyDraftEvidence(draft, envelope);
 
-  const sources = new Map();
-  for (const [index, finding] of draft.findings.entries()) {
-    const result = validateFindingV2(finding);
-    if (!result.valid || !finding.issue.trim()) {
-      throw new Error(`invalid review draft /findings/${index}: ${result.errors[0]?.message ?? "blank issue"}`);
-    }
-    if (sources.has(finding.id)) throw new Error(`duplicate review draft ID: ${finding.id}`);
-    sources.set(finding.id, finding);
-  }
+  const sources = originalFindings(draft);
   const finals = new Map(envelope.findings.map((finding) => [finding?.id, finding]));
   const mapped = new Set();
   const outcomes = new Map();
@@ -130,10 +159,11 @@ export function reconcileReview(body, envelope, draft, dispositions) {
   const lines = [];
   for (const [id, finding] of sources) {
     if (!outcomes.has(id)) throw new Error(`missing review disposition: ${id}`);
-    lines.push(`- \`${id}\` ${outcomes.get(id)} — ${inline(finding.issue)} at ${inline(finding.location)}`);
+    lines.push(`- \`${id}\` ${outcomes.get(id)} — ${inline(finding)}`);
   }
   for (const id of finals.keys()) {
     if (!mapped.has(id)) throw new Error(`final finding has no review source: ${id}`);
   }
-  return `${body.trimEnd()}\n\n## Review reconciliation\n\n${lines.join("\n") || "No reviewer observations."}`;
+  const evidence = draftEvidence ? `\n\nOriginal draft ${inline(draftEvidence)}` : "";
+  return `${body.trimEnd()}\n\n## Review reconciliation\n\n${lines.join("\n") || "No reviewer observations."}${evidence}`;
 }

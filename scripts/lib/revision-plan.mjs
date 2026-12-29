@@ -18,7 +18,7 @@ function missing(value) {
   return !value || value === "—" || value === "-";
 }
 
-function parsePlan(markdown, locateChanges = false) {
+function parsePlan(markdown, locateChanges = false, includeReports = false) {
   const lines = markdown.split(/(?<=\n)/);
   const sections = new Map();
   let history;
@@ -46,7 +46,8 @@ function parsePlan(markdown, locateChanges = false) {
       throw new Error(`line ${index + 1}: ambiguous inline comment in ## Plan changes`);
     }
     const text = raw.trim();
-    const field = preamble && text.match(/^- (Plan ID|Created or revised at|Scope ID and input versions|Story Bible version|Draft baseline version|Relevant Story Bible or draft-baseline versions):(.*)$/);
+    const field = preamble && (text.match(/^- (Plan ID|Created or revised at|Scope ID and input versions|Story Bible version|Draft baseline version|Relevant Story Bible or draft-baseline versions):(.*)$/) ||
+      (includeReports && text.match(/^- (Source structure, diagnostics and character reports|Other evidence and confirmed requests):(.*)$/)));
     if (field) {
       const [, name, value] = field;
       if (fields.has(name)) throw new Error(`line ${index + 1}: duplicate ${name}`);
@@ -130,8 +131,90 @@ function singleRow(section, id, assignments) {
   return { section, id, set };
 }
 
-export function patchRevisionPlan(markdown, { section, id, set, rows, planId, revisedAt, appendChange }) {
-  const { lines, sections, fields, history } = parsePlan(markdown, appendChange !== undefined);
+function objectEntries(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).length) {
+    throw new Error(`${label} requires a nonempty object`);
+  }
+  return Object.entries(value);
+}
+
+function refreshPreamble(refresh, fields) {
+  const changes = [];
+  for (const [key, value] of objectEntries(refresh, "--refresh")) {
+    if (key === "replace_pending") continue;
+    if (key === "inputs") {
+      const label = "Scope ID and input versions";
+      const original = fields.get(label)?.value ?? "";
+      const separator = original.indexOf(";");
+      const previous = versions(original.slice(separator + 1), label);
+      if (separator < 1 || !Array.isArray(value) || value.length !== previous.length ||
+          previous.some((pair, i) => !Array.isArray(pair) || pair.length !== 2 || !Array.isArray(value[i]) || pair[0] !== value[i][0])) {
+        throw new Error("--refresh inputs must preserve the original ordered manuscript paths");
+      }
+      changes.push([label, `${original.slice(0, separator)}; ${JSON.stringify(value)}`]);
+    } else if (key === "story_bible" || key === "draft_baseline") {
+      if (value !== "unused" && !Array.isArray(value)) throw new Error(`${key} requires [path,sha256] or unused`);
+      changes.push([key === "story_bible" ? "Story Bible version" : "Draft baseline version",
+        value === "unused" ? value : JSON.stringify(value)]);
+    } else if (key === "source_reports" || key === "other_evidence") {
+      if (typeof value !== "string" || !value.trim() || /[\r\n]/.test(value)) throw new Error(`${key} requires one nonempty line`);
+      changes.push([key === "source_reports" ? "Source structure, diagnostics and character reports" : "Other evidence and confirmed requests", value.trim()]);
+    } else throw new Error(`unknown --refresh field: ${key}`);
+  }
+  return changes;
+}
+
+function pendingRow(name, cells) {
+  if (name === "Finding actions") return missing(cleanTrackerCell(cells[6]));
+  return ["proposed", "in_progress"].includes(cleanTrackerCell(cells[6])) &&
+    missing(cleanTrackerCell(cells[4])) && missing(cleanTrackerCell(cells[5]));
+}
+
+function completesApprovedBatch(name, cells, edits) {
+  // verifyBatch checks the receipt and exact backup IDs before the CLI prints a draft.
+  return name !== "Finding actions" && cleanTrackerCell(cells[6]) === "approved" &&
+    cleanTrackerCell(edits.get(6)) === "done" &&
+    [...edits].every(([column, value]) => value === cells[column] || column === 6 || column === 7 ||
+      (column === 5 && missing(cleanTrackerCell(cells[5]))));
+}
+
+function replacePending(replacements, sections, lines, targets) {
+  for (const [name, rows] of objectEntries(replacements, "replace_pending")) {
+    const table = sections.get(name);
+    if (!table || !Array.isArray(rows)) throw new Error(`replace_pending requires a template table and row array: ${name}`);
+    const added = rows.map((row, i) => {
+      const label = `${name} replacement ${i + 1}`;
+      if (!Array.isArray(row) || row.length !== table.columns.length ||
+          row.some((cell) => typeof cell !== "string" || /[\r\n]/.test(cell))) {
+        throw new Error(`${label}: expected ${table.columns.length} single-line string cells`);
+      }
+      const cells = row.map((value) => value.trim());
+      const line = `| ${cells.join(" | ")} |`;
+      const parsed = splitTrackerRow(line);
+      if (parsed.length !== cells.length || cells.some((cell, index) => cell !== parsed[index])) {
+        throw new Error(`${label}: each value must fit a single Markdown cell`);
+      }
+      if (!pendingRow(name, cells)) throw new Error(`${label}: only pending rows can be added`);
+      return line;
+    });
+    // Keep line indexes stable for the other tables and the history insertion.
+    let last = table.separator;
+    for (const row of table.rows.values()) {
+      if (pendingRow(name, splitTrackerRow(lines[row.index]))) {
+        if (targets.has(row)) throw new Error(`${row.label}: replace_pending would discard a row edit`);
+        lines[row.index] = "";
+      } else last = row.index;
+    }
+    if (added.length) {
+      const ending = lines[last].match(/\r?\n$/)?.[0];
+      const newline = ending ?? lines[table.separator - 1].match(/\r?\n$/)?.[0] ?? "\n";
+      lines[last] += `${ending ? "" : newline}${added.join(newline)}${ending ?? ""}`;
+    }
+  }
+}
+
+export function patchRevisionPlan(markdown, { section, id, set, rows, planId, revisedAt, appendChange, refresh, plan }) {
+  const { lines, sections, fields, history } = parsePlan(markdown, appendChange !== undefined, refresh !== undefined);
   if (planId !== undefined) checkPlanId(planId);
   if (revisedAt !== undefined) {
     const date = new Date(revisedAt);
@@ -140,7 +223,17 @@ export function patchRevisionPlan(markdown, { section, id, set, rows, planId, re
       throw new Error("--revised-at requires a UTC timestamp ending in Z");
     }
   }
-  for (const [name, value] of [["Plan ID", planId], ["Created or revised at", revisedAt]]) {
+  const changes = [["Plan ID", planId], ["Created or revised at", revisedAt]];
+  if (refresh !== undefined) {
+    const previous = fields.get("Plan ID")?.value;
+    checkPlanId(previous);
+    if (plan && path.basename(plan) !== `${previous}.md`) throw new Error("Plan ID must match --plan filename");
+    if (!planId || previous === planId || !revisedAt || !appendChange) {
+      throw new Error("--refresh requires a new --plan-id, --revised-at and --append-change");
+    }
+    changes.push(...refreshPreamble(refresh, fields));
+  }
+  for (const [name, value] of changes) {
     if (value === undefined) continue;
     const field = fields.get(name);
     if (!field) throw new Error(`missing ${name} in plan preamble`);
@@ -163,6 +256,10 @@ export function patchRevisionPlan(markdown, { section, id, set, rows, planId, re
     const table = sections.get(change.section);
     const row = table?.rows.get(change.id);
     if (!row) throw new Error(`no row ${change.id} in ${change.section}`);
+    const edits = patchCells(change.set, "set", table, row);
+    if (refresh !== undefined && !pendingRow(table.name, row.cells) && !completesApprovedBatch(table.name, row.cells, edits)) {
+      throw new Error(`${row.label}: protected row`);
+    }
     if (targets.has(row)) throw new Error(`${row.label}: duplicate target`);
     targets.add(row);
     if (change.expect !== undefined) {
@@ -170,18 +267,16 @@ export function patchRevisionPlan(markdown, { section, id, set, rows, planId, re
         if (row.cells[column] !== value) throw new Error(`${row.label}: expected value mismatch for ${table.columns[column]}`);
       }
     }
-    lines[row.index] = replaceCells(lines[row.index], row, patchCells(change.set, "set", table, row));
+    lines[row.index] = replaceCells(lines[row.index], row, edits);
   }
+  if (refresh?.replace_pending !== undefined) replacePending(refresh.replace_pending, sections, lines, targets);
   if (history) appendHistory(lines, history, appendChange);
   return lines.join("");
 }
 
 function patchCells(cells, key, table, row) {
-  if (!cells || typeof cells !== "object" || Array.isArray(cells) || !Object.keys(cells).length) {
-    throw new Error(`${row.label}: ${key} requires a nonempty object`);
-  }
   const changes = new Map();
-  for (const [field, raw] of Object.entries(cells)) {
+  for (const [field, raw] of objectEntries(cells, `${row.label}: ${key}`)) {
     const column = table.columns.indexOf(field);
     if (column < 1) throw new Error(`${row.label}: expected a non-ID column: ${field}`);
     if (typeof raw !== "string" || /[\r\n]/.test(raw)) throw new Error(`${row.label}: ${field} must be a string on one line`);

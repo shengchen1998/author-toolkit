@@ -832,7 +832,10 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   lists live in `.author-toolkit/pending-artifacts.json`, linked by
   `pending_action.artifact_index`; `set-pending.mjs` validates and writes the
   pair. Existing long inline lists without an index remain valid and are never
-  migrated by setup or inspection.
+  migrated by setup or inspection. When every existing reference still applies,
+  use `set-pending.mjs --inherit-artifacts` with only the new `--artifact` paths.
+  It merges and deduplicates the complete list under the project write lock.
+  Omit the flag to replace the list when the work changes.
 - `record-scope.mjs` records a proposed scope with ordered current manuscript
   hashes under the shared write lock. After explicit author confirmation,
   `--confirm` accepts only the exact unchanged proposed record; it never silently
@@ -1149,6 +1152,10 @@ alone evaluates existing evidence and returns gaps.
 `revision-plan.mjs patch --project-root DIR --plan PATH` prints a Markdown draft.
 Repeat `--row` to update related findings and batches together. Optional `expect`
 checks original cells and `--append-change` adds one bullet under `Plan changes`.
+For same-scope replanning, `patch --refresh` reads explicit input versions,
+report references and replacement rows for pending work from JSON on stdin.
+It retains recorded decisions and completed batches and verifies the draft
+before printing it. The caller checks which evidence and findings still apply.
 Any failed check suppresses the draft. Save successful output under a new plan ID,
 recheck input versions and run [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes).
 
@@ -1185,11 +1192,16 @@ present). The CLI does not infer reviewer findings, semantic coverage, or
 synthesis dependencies; other presets retain recorded-hash semantics.
 
 For each new `current-scope-review` (including request review) or `final-review`,
-pass the reviewer's unedited envelope as `--review-draft FILE` alongside the
-final `--envelope`. Supply `--review-dispositions FILE` mapping every provisional
-ID to a final finding or giving its exclusion reason. The CLI checks both lists
-and records each outcome in the report body. For no observations supply
-`{"findings":[]}` and `[]`. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
+the reviewer runs `stage-review.mjs --project-root DIR` with the draft JSON on
+stdin. Each attempt gets a unique path and separate names for the final inputs.
+Pass the returned `path`, `sha256` and `finding_count` to `scaffold-report.mjs`
+as `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`.
+Supply `--review-dispositions FILE` mapping every provisional ID to a final
+finding or giving its exclusion reason. For zero observations use `findings: []`,
+count `0` and dispositions `[]`. Publication checks the original bytes and count,
+then records each complete observation, its current location and outcome under
+`Review reconciliation`. A repeated ID preserves its historical `issue` in the
+final envelope. Earlier reports remain readable. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
 With a review preset, the CLI copies omitted identity fields from the original
 draft and checks the hashes of omitted Markdown child reports declared there
@@ -1207,7 +1219,8 @@ It copies every resolved and dismissed tracker location, decision reason, and
 report path, validates the complete result, and atomically replaces the brief when needed.
 Without an explicit timestamp, an unchanged generated brief keeps its original timestamp.
 
-For repeated checks, `check.mjs --full --json --summary` omits routine passing evidence rows while retaining mismatches and blockers.
+Use `check.mjs --full --json --summary` for routine revision checks. It keeps
+mismatches, blockers and failures. Omit `--summary` to inspect each registration.
 Use `evidence.review_coverage` for the selected jobs' paths and input matches
 by mode and perspective. The project can pass while a perspective still refers
 to an earlier version. Even `jobs_complete: true` requires separate collection

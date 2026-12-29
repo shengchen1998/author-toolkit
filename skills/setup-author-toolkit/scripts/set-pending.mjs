@@ -20,7 +20,7 @@ function usage() {
   console.log(`Usage:
   node scripts/set-pending.mjs --project-root DIR --operation ID
     --status in_progress|awaiting_author|blocked --reason TEXT
-    [--scope-id ID] [--artifact PATH]... [--updated-at TIMESTAMP]
+    [--scope-id ID] [--inherit-artifacts] [--artifact PATH]... [--updated-at TIMESTAMP]
     [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin] [--digest]
 
 JSON is the default output. The optional --json flag preserves it.
@@ -33,6 +33,11 @@ and explain the pause or end in --reason.
 Record --reason, persistent --artifact paths and --digest with the session note
 (--session-note-stdin or --session-note-file). Match its Operation to --operation.
 On recovery, reuse an existing note via --artifact instead of duplicating it.
+By default the new artifact list replaces the previous one. Only when all
+previous paths still apply, use --inherit-artifacts and pass just additions.
+Under the project write lock this keeps the complete current list (or an
+empty list), then adds --artifact paths and the new session note, keeping
+the first occurrence of each path. No other fields are inherited.
 Store at most eight artifacts inline. Longer lists use
 .author-toolkit/pending-artifacts.json; its complete unique list is validated
 and linked from the manifest. Existing legacy manifests are not migrated.
@@ -75,10 +80,12 @@ function options(args) {
   };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--json") continue;
-    const hasValue = args[index + 1] && args[index + 1] !== "--json";
+    const hasValue = args[index + 1] && !["--json", "--inherit-artifacts"].includes(args[index + 1]);
     const argument = args[index];
     if (argument === "--digest") {
       result.digest = true;
+    } else if (argument === "--inherit-artifacts") {
+      result.inheritArtifacts = true;
     } else if (argument === "--cleanup-inputs") {
       result.cleanupInputs = true;
     } else if (argument === "--session-note-stdin") {

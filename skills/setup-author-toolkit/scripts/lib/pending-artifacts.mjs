@@ -1,13 +1,15 @@
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, lstat, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
+import { writeJsonAtomic } from "./atomic-json.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validatePendingArtifactIndex, validateProjectFiles } from "./project-files.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { isInsideRoot } from "./tmp-cleanup.mjs";
+import { withProjectWriteLock } from "./write-lock.mjs";
 
 export const PENDING_ARTIFACT_INDEX = ".author-toolkit/pending-artifacts.json";
 export const MAX_INLINE_PENDING_ARTIFACTS = 8;
@@ -108,16 +110,20 @@ async function writeSessionNoteCreateOnly(target, content) {
   }
 }
 
-async function verifyPreExistingArtifacts(projectRoot, artifacts, excludedPath) {
+async function verifyPreExistingArtifacts(projectRoot, artifacts, excludedPath, lock) {
   for (const artifact of artifacts) {
     if (artifact === excludedPath) continue;
+    let file;
     try {
-      await stat(path.resolve(projectRoot, artifact));
+      file = await stat(path.resolve(projectRoot, artifact), { bigint: true });
     } catch (error) {
       if (error.code === "ENOENT") {
         throw new Error(`required project path does not exist: ${artifact}`);
       }
       throw new Error(`cannot access project path ${artifact}: ${error.message}`);
+    }
+    if (file.dev === lock.dev && file.ino === lock.ino) {
+      throw new Error("the project write lock is not a persistent pending artifact");
     }
   }
 }
@@ -126,10 +132,17 @@ export async function readPendingArtifactIndex(projectRoot) {
   return JSON.parse(await readFile(path.join(projectRoot, PENDING_ARTIFACT_INDEX), "utf8"));
 }
 
-export async function pendingArtifactPaths(projectRoot, pending) {
-  return pending?.artifact_index
-    ? (await readPendingArtifactIndex(projectRoot)).artifacts
-    : pending?.artifacts ?? [];
+function requireValid(result) {
+  if (!result.valid) {
+    throw new Error(result.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
+  }
+}
+
+export async function pendingArtifactPaths(projectRoot, pending, { manifest, manifestPath } = {}) {
+  if (!pending?.artifact_index) return pending?.artifacts ?? [];
+  const index = await readPendingArtifactIndex(projectRoot);
+  if (manifest) requireValid(await validatePendingArtifactIndex(manifest, manifestPath, index));
+  return index.artifacts;
 }
 
 export function preparePendingAction(manifest, values, updatedAt) {
@@ -137,6 +150,9 @@ export function preparePendingAction(manifest, values, updatedAt) {
   for (const artifact of artifacts) {
     if (!validateRelativePath(artifact).valid) throw new Error(`invalid pending artifact path: ${artifact}`);
     const normalized = path.posix.normalize(artifact);
+    if (normalized === path.posix.join(manifest.paths.backups, ".writes.lock")) {
+      throw new Error("the project write lock is not a persistent pending artifact");
+    }
     if (normalized === ".author-toolkit/.tmp" || normalized.startsWith(".author-toolkit/.tmp/")) {
       throw new Error(
         `pending artifact path must reference a persistent project file outside .author-toolkit/.tmp/: ${artifact}. Record temporary staging paths in --reason instead.`,
@@ -154,10 +170,7 @@ export function preparePendingAction(manifest, values, updatedAt) {
     updated_at: updatedAt,
   };
   const next = { ...manifest, pending_action: pending, updated_at: updatedAt };
-  const validation = validateManifest(next);
-  if (!validation.valid) {
-    throw new Error(validation.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-  }
+  requireValid(validateManifest(next));
   const index = pending.artifact_index
     ? {
         schema_version: "1.0.0",
@@ -170,23 +183,32 @@ export function preparePendingAction(manifest, values, updatedAt) {
   return { manifest: next, index };
 }
 
-async function writeAtomic(file, value) {
-  const temporary = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
-  try {
-    await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-    await rename(temporary, file);
-  } finally {
-    await rm(temporary, { force: true });
+export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
+  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
+  const original = await readFile(manifestPath, "utf8");
+  const manifest = JSON.parse(original);
+  if (!validateManifest(manifest).valid) throw new Error("existing manifest is invalid");
+  const backupRoot = await realpath(path.resolve(projectRoot, manifest.paths.backups));
+  if (!isInsideRoot(await realpath(projectRoot), backupRoot)) {
+    throw new Error("registered backups path must stay inside the project root");
   }
+  return withProjectWriteLock(manifestPath, manifest, async () => {
+    if (await readFile(manifestPath, "utf8") !== original) {
+      throw new Error("project manifest changed before pending action update; reread it before retrying");
+    }
+    const current = values.inheritArtifacts
+      ? await pendingArtifactPaths(projectRoot, manifest.pending_action, { manifest, manifestPath })
+      : [];
+    const lock = await stat(path.join(backupRoot, ".writes.lock"), { bigint: true });
+    return publishPendingAction(projectRoot, manifestPath, manifest, {
+      ...values,
+      artifacts: [...current, ...(values.artifacts ?? [])],
+    }, explicitUpdatedAt, lock);
+  });
 }
 
-export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
+async function publishPendingAction(projectRoot, manifestPath, manifest, values, explicitUpdatedAt, lock) {
   const updatedAt = explicitUpdatedAt ?? new Date().toISOString();
-  const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-  const baseManifestValidation = validateManifest(manifest);
-  if (!baseManifestValidation.valid) throw new Error("existing manifest is invalid");
-
   const hasSessionNoteFile = values.sessionNoteFile !== undefined;
   const hasSessionNoteContent = values.sessionNoteContent !== undefined;
   if (hasSessionNoteFile && hasSessionNoteContent) {
@@ -211,48 +233,40 @@ export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
     : (values.artifacts ?? []);
   const prepared = preparePendingAction(manifest, { ...values, artifacts: combinedArtifacts }, updatedAt);
 
+  if (lock) {
+    // A missing inherited note must not be recreated with new content under its old name.
+    const target = sessionNoteTarget?.relativePath;
+    const inherited = values.inheritArtifacts && manifest.pending_action?.artifacts?.includes(target);
+    const allArtifacts = prepared.index?.artifacts ?? prepared.manifest.pending_action.artifacts;
+    await verifyPreExistingArtifacts(projectRoot, allArtifacts, inherited ? undefined : target, lock);
+  }
   if (sessionNoteTarget) {
-    const projectFiles = await validateProjectFiles(prepared.manifest, manifestPath, { skipPendingArtifacts: true });
-    if (!projectFiles.valid) {
-      throw new Error(projectFiles.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-    }
+    requireValid(await validateProjectFiles(prepared.manifest, manifestPath, { skipPendingArtifacts: true }));
     await assertAbsent(sessionNoteTarget.target, sessionNoteTarget.relativePath);
-    const allArtifacts = prepared.index?.artifacts ?? prepared.manifest.pending_action.artifacts ?? [];
-    await verifyPreExistingArtifacts(projectRoot, allArtifacts, sessionNoteTarget.relativePath);
     await writeSessionNoteCreateOnly(sessionNoteTarget.target, sessionNoteInput.content);
   }
 
   try {
-    const files = await validateProjectFiles(prepared.manifest, manifestPath, { skipPendingArtifacts: Boolean(prepared.index) });
-    if (!files.valid) {
-      throw new Error(files.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-    }
+    requireValid(await validateProjectFiles(prepared.manifest, manifestPath, {
+      skipPendingArtifacts: Boolean(prepared.index || (lock && !sessionNoteTarget)),
+    }));
+    const indexPath = path.join(projectRoot, PENDING_ARTIFACT_INDEX);
     const previousIndex = prepared.index
-      ? await readFile(path.join(projectRoot, PENDING_ARTIFACT_INDEX), "utf8").catch((error) => {
+      ? await readFile(indexPath, "utf8").catch((error) => {
           if (error.code === "ENOENT") return null;
           throw error;
         })
       : null;
     if (prepared.index) {
-      const validation = await validatePendingArtifactIndex(prepared.manifest, manifestPath, prepared.index);
-      if (!validation.valid) {
-        throw new Error(validation.errors.map((error) => `${error.instancePath || "/"} ${error.message}`).join("; "));
-      }
-      await mkdir(path.join(projectRoot, ".author-toolkit"), { recursive: true });
-      await writeAtomic(path.join(projectRoot, PENDING_ARTIFACT_INDEX), prepared.index);
+      requireValid(await validatePendingArtifactIndex(prepared.manifest, manifestPath, prepared.index));
+      await writeJsonAtomic(indexPath, prepared.index);
     }
-    let previousManifest;
     try {
-      previousManifest = await readFile(manifestPath, "utf8");
-      await writeAtomic(manifestPath, prepared.manifest);
+      await writeJsonAtomic(manifestPath, prepared.manifest);
     } catch (error) {
       if (prepared.index) {
-        const indexPath = path.join(projectRoot, PENDING_ARTIFACT_INDEX);
         if (previousIndex === null) await rm(indexPath, { force: true });
         else await writeFile(indexPath, previousIndex, "utf8");
-      }
-      if (previousManifest !== undefined) {
-        await writeFile(manifestPath, previousManifest, "utf8").catch(() => {});
       }
       throw error;
     }
@@ -282,11 +296,10 @@ export async function refreshPendingForEvidence({ projectRoot, manifestPath, ope
   if (pending?.status !== "awaiting_author" || pending.operation !== operation) return manifest;
   const current = await pendingArtifactPaths(projectRoot, pending);
   if (!current.some((artifact) => artifacts.includes(artifact))) return manifest;
-  const prepared = preparePendingAction(manifest, {
+  // The retention caller already holds the project write lock.
+  const prepared = await publishPendingAction(projectRoot, manifestPath, manifest, {
     ...pending,
     artifacts: [...current, ...artifacts],
   }, updatedAt);
-  await writeAtomic(manifestPath, prepared.manifest);
-  if (prepared.index) await writeAtomic(path.join(projectRoot, PENDING_ARTIFACT_INDEX), prepared.index);
   return prepared.manifest;
 }

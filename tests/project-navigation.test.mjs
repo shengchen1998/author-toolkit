@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { validatePendingArtifactIndex, validateProjectFiles, validateProjectSchema } from "../scripts/lib/index.mjs";
 import { preparePendingAction, setPendingAction } from "../scripts/lib/pending-artifacts.mjs";
+import { withProjectWriteLock } from "../scripts/lib/write-lock.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const timestamp = "2026-11-11T00:00:00Z";
@@ -189,6 +190,108 @@ test("set-pending indexes long lists and validates index identity and existence"
   assert.equal(missingShort.status, 1);
   assert.match(missingShort.stderr, /required project path does not exist/);
   assert.equal(JSON.parse(await readFile(manifestPath, "utf8")).pending_action.updated_at, timestamp);
+});
+
+test("set-pending --inherit-artifacts carries only paths across transitions and reuses a recovered note", async (t) => {
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit/project.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const original = manifest.pending_action.artifacts[0];
+  const additions = Array.from({ length: 7 }, (_, index) => `reports/item-${index}.md`);
+  for (const artifact of additions) await writeFile(path.join(projectRoot, artifact), "Evidence\n");
+  const base = [
+    "--project-root", projectRoot, "--operation", "diagnostics", "--status", "in_progress",
+    "--reason", "Check current diagnostics.", "--updated-at", timestamp,
+  ];
+  const transition = run("set-pending.mjs", [
+    ...base, "--inherit-artifacts", "--artifact", original,
+    ...additions.flatMap((item) => ["--artifact", item]), "--session-note-stdin", "--digest",
+  ], { input: "Current session\n" });
+  assert.equal(transition.status, 0, transition.stderr);
+  const { pending_action: pending, artifact_count: count, session_note: note } = JSON.parse(transition.stdout);
+  assert.equal(count, 9);
+  assert.equal(pending.operation, "diagnostics");
+  assert.equal(pending.scope_id, undefined);
+  assert.deepEqual(pending.artifacts, [original, ...additions]);
+  const indexPath = path.join(projectRoot, pending.artifact_index);
+  const recovery = run("set-pending.mjs", [
+    ...base, "--inherit-artifacts", "--artifact", note.path, "--artifact", "story-bible.md", "--digest",
+  ]);
+  assert.equal(recovery.status, 0, recovery.stderr);
+  assert.equal(JSON.parse(recovery.stdout).session_note, undefined);
+  assert.equal(await readFile(path.join(projectRoot, note.path), "utf8"), "Current session\n");
+  assert.deepEqual(JSON.parse(await readFile(indexPath, "utf8")).artifacts,
+    [original, ...additions, note.path, "story-bible.md"]);
+  assert.equal((await validatePendingArtifactIndex(JSON.parse(await readFile(manifestPath, "utf8")), manifestPath)).valid, true);
+
+  const replace = run("set-pending.mjs", [...base, "--artifact", note.path]);
+  assert.equal(replace.status, 0, replace.stderr);
+  assert.equal(JSON.parse(replace.stdout).pending_action.artifact_index, undefined);
+  const next = run("set-pending.mjs", [...base, "--inherit-artifacts"]);
+  assert.equal(next.status, 0, next.stderr);
+  assert.deepEqual(JSON.parse(next.stdout).pending_action.artifacts, [note.path]);
+});
+
+test("pending updates reject concurrent writes and invalid inherited paths or indexes without publishing", async (t) => {
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit/project.json");
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const update = { operation: "characters", status: "in_progress", reason: "Continue.", sessionNoteContent: "Note\n" };
+  await withProjectWriteLock(manifestPath, manifest, async () => {
+    for (const inheritArtifacts of [false, true]) {
+      await assert.rejects(setPendingAction(projectRoot, { ...update, inheritArtifacts }, timestamp), { code: "ERR_WRITE_GATE" });
+    }
+  });
+  const inherit = { ...update, inheritArtifacts: true };
+  for (const invalid of ["../escape", "missing.md", "backups/.writes.lock"]) {
+    await assert.rejects(setPendingAction(projectRoot, { ...inherit, artifacts: [invalid] }, timestamp),
+      /invalid pending artifact path|required project path does not exist|write lock/);
+  }
+  manifest.pending_action.artifacts = [".author-toolkit/.tmp/legacy.md"];
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(setPendingAction(projectRoot, inherit, timestamp), /persistent project file/);
+
+  const artifacts = Array.from({ length: 9 }, (_, index) => `reports/pending-${index}.md`);
+  for (const artifact of artifacts) await writeFile(path.join(projectRoot, artifact), "Evidence\n");
+  const seed = await setPendingAction(projectRoot, { ...manifest.pending_action, artifacts }, timestamp);
+  const indexPath = path.join(projectRoot, seed.manifest.pending_action.artifact_index);
+  const before = await readFile(manifestPath, "utf8");
+  const index = await readFile(indexPath, "utf8");
+  // Block only the manifest rename preparation, after the new index and note have been published.
+  const collision = path.join(projectRoot, ".author-toolkit", `.project.json.${process.pid}.tmp`);
+  await mkdir(collision);
+  await assert.rejects(setPendingAction(projectRoot, inherit, timestamp), /EISDIR|EEXIST/);
+  await rm(collision, { recursive: true });
+  assert.equal(await readFile(indexPath, "utf8"), index);
+  const stale = JSON.stringify({ ...seed.index, operation: "characters" });
+  await writeFile(indexPath, stale);
+  await assert.rejects(setPendingAction(projectRoot, inherit, timestamp), /index operation must match/);
+  assert.equal(await readFile(indexPath, "utf8"), stale);
+  assert.equal(await readFile(manifestPath, "utf8"), before);
+  await assert.rejects(readFile(path.join(projectRoot, "sessions/2026-11-11T000000Z_characters.md")), { code: "ENOENT" });
+});
+
+test("set-pending rejects write lock aliases and cannot replace missing inherited session evidence", async (t) => {
+  const projectRoot = await fixture(t);
+  const manifestPath = path.join(projectRoot, ".author-toolkit/project.json");
+  const original = await readFile(manifestPath, "utf8");
+  const update = { operation: "characters", status: "in_progress", reason: "Continue." };
+  await symlink("backups", path.join(projectRoot, "backup-alias"));
+  await symlink("backups/.writes.lock", path.join(projectRoot, "lock-alias"));
+  for (const artifact of ["backup-alias/.writes.lock", "lock-alias"]) {
+    await assert.rejects(setPendingAction(projectRoot, { ...update, artifacts: [artifact] }, timestamp), /write lock/);
+  }
+  assert.equal(await readFile(manifestPath, "utf8"), original);
+
+  const note = "sessions/2026-11-11T000000Z_characters.md";
+  const manifest = JSON.parse(original);
+  manifest.pending_action.artifacts = [note];
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await assert.rejects(setPendingAction(projectRoot, {
+    ...update, inheritArtifacts: true, sessionNoteContent: "Different evidence\n",
+  }, timestamp), /required project path does not exist/);
+  await assert.rejects(readFile(path.join(projectRoot, note)), { code: "ENOENT" });
+  assert.equal(await readFile(manifestPath, "utf8"), JSON.stringify(manifest));
 });
 
 test("indexed pending actions cap inline artifacts without invalidating legacy lists", async () => {

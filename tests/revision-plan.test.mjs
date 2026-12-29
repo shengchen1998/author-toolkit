@@ -43,11 +43,96 @@ async function fixture(t) {
   return project;
 }
 
-function run(script, args, status = 0) {
-  const result = spawnSync(process.execPath, [path.join(root, script), ...args], { encoding: "utf8" });
+function run(script, args, status = 0, input) {
+  const result = spawnSync(process.execPath, [path.join(root, script), ...args], { encoding: "utf8", input });
   assert.equal(result.status, status, result.stderr);
   return result;
 }
+
+function refreshArgs(project) {
+  return ["patch", "--project-root", project, "--plan", "plan.md", "--refresh", "--plan-id", "next",
+    "--revised-at", "2026-01-20T00:00:00Z", "--append-change", "Reassessed findings."];
+}
+
+test("installed patch --refresh replaces only selected pending rows and verifies explicit inputs before printing", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const source = `\uFEFF${plan.replace(file.sha256, sha256("previous")).replace(storyPair, '["story-bible.md","old"]')}\n- Earlier decision\n`
+    .replaceAll("\n", "\r\n");
+  await writeFile(input, source);
+  await writeFile(path.join(project, "draft-baseline.md"), "New draft");
+  const draft = ["draft-baseline.md", sha256("New draft")];
+  const refresh = {
+    inputs: pairs, story_bible: JSON.parse(storyPair), draft_baseline: draft,
+    source_reports: "reports/new.md", other_evidence: "Confirmed request, session C1.",
+    replace_pending: {
+      "Finding actions": [
+        ["STRUCT-002", "warning", "复查 \\| 新线索", file.path, "无", "B5", "—"],
+        ["STRUCT-003", "note", "Recheck `a|b`", file.path, "—", "B5", "—"],
+      ],
+      "Chapter batches": [["B5", "chapter-revision", file.path, "Review clues", "—", "—", "in_progress", "—"]],
+      "Story Bible batches": [],
+    },
+  };
+  const row = { section: "Finding actions", id: "STRUCT-001", set: { "Author decision": "推迟" } };
+  const args = [...refreshArgs(project), "--row", JSON.stringify(row)];
+  const { stdout } = run(cli, args, 0, JSON.stringify(refresh));
+  const formatted = (values) => values.map((cells) => `| ${cells.join(" | ")} |`).join("\r\n");
+  assert.equal(stdout, source.replace("Plan ID: plan", "Plan ID: next").replace("2026-01-18", "2026-01-20")
+    .replace(sha256("previous"), file.sha256).replace('["story-bible.md","old"]', storyPair)
+    .replace("Draft baseline version: unused", `Draft baseline version: ${JSON.stringify(draft)}`)
+    .replace("character reports:", "character reports: reports/new.md")
+    .replace("confirmed requests:", "confirmed requests: Confirmed request, session C1.")
+    .replace(finding, `${finding.replace("—", "推迟")}\r\n${formatted(refresh.replace_pending["Finding actions"])}`)
+    .replace(`${batch}\r\n${dependent}`, formatted(refresh.replace_pending["Chapter batches"]))
+    .replace("- Earlier decision", "- Earlier decision\r\n- Reassessed findings."));
+  assert.equal(await readFile(input, "utf8"), source);
+  await writeFile(path.join(project, "next.md"), stdout, { flag: "wx" });
+  assert.deepEqual(await verify(project, stdout, { plan: "next.md" }), { valid: true, batches: 2, findings: 3 });
+});
+
+test("installed patch --refresh rejects unsafe replacements and stale versions without partial output", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const decided = finding.replace("—", "作者推迟");
+  const source = plan.replace(finding, decided);
+  await writeFile(input, source);
+  const args = refreshArgs(project);
+  const pending = ["STRUCT-001", "note", "Review clues", file.path, "—", "B3", "—"];
+  const replace = (row) => ({ replace_pending: { "Finding actions": [row] } });
+  for (const [change, error] of [
+    [null, /nonempty object/], [{}, /nonempty object/], [{ extra: "unknown" }, /unknown/],
+    ['{"inputs":[],"inputs":[]}', /duplicate keys/], [{ inputs: pairs.toReversed() }, /ordered/],
+    [{ inputs: pairs.with(0, [file.path, sha256("wrong")]) }, /input version/],
+    [{ story_bible: ["story-bible.md", sha256("wrong")] }, /Story Bible version/],
+    [{ source_reports: "line\n- Plan ID: extra" }, /one nonempty line/],
+    [{ replace_pending: { "Chapter batch": [] } }, /template table/],
+    [replace(pending), /duplicate ID/], [replace(pending.slice(1)), /7 single-line/],
+    [replace(pending.with(1, "x|y")), /single Markdown cell/],
+    [replace(pending.with(2, "new\nrow")), /single-line/],
+    [replace(pending.with(6, "approved")), /only pending/],
+    [{ replace_pending: { "Chapter batches": [["B5", "chapter-revision", "../a.md", "Check", "—", "—", "proposed", "—"]] } }, /invalid Files/],
+  ]) {
+    const result = run(cli, args, 1, typeof change === "string" ? change : JSON.stringify(change));
+    assert.match(result.stderr, error);
+    assert.equal(result.stdout, "");
+  }
+  const refresh = JSON.stringify({ replace_pending: { "Finding actions": [], "Chapter batches": [], "Story Bible batches": [] } });
+  const retained = run(cli, args, 0, refresh).stdout;
+  assert.ok(retained.includes(decided) && retained.includes(story) && !retained.includes(batch) && !retained.includes(dependent));
+  for (const [section, id, set, error] of [
+    ["Finding actions", "STRUCT-001", { "Author decision": "—" }, /protected row/],
+    ["Story Bible batches", "B3", { "Revision status": "proposed" }, /protected row/],
+    ["Chapter batches", "B3", { "Intended changes": "New" }, /discard a row edit/],
+  ]) {
+    const result = run(cli, [...args, "--row", JSON.stringify({ section, id, set })], 1, refresh);
+    assert.match(result.stderr, error);
+    assert.equal(result.stdout, "");
+  }
+  assert.equal(run(cli, args.slice(0, -2), 2, refresh).stdout, "");
+  assert.match(run(cli, args.with(args.indexOf("next"), "plan"), 1, refresh).stderr, /new --plan-id/);
+  assert.equal(await readFile(input, "utf8"), source);
+});
 
 test("installed patch changes a finding decision without putting it into B4's approval or a fenced example", async (t) => {
   const project = await fixture(t);
@@ -375,11 +460,48 @@ test("verify distinguishes approval, pending backup, validated receipt and tampe
   await assert.rejects(verifyRevisionPlan(project, patch(approved, ["Backup ID=other"])), /Backup ID/);
   const done = patch(pending, ["Revision status=done"]);
   await assert.rejects(verifyRevisionPlan(project, done), /missing execution receipt/);
+  const source = path.join(project, "plan.md");
+  await writeFile(source, plan);
+  const finish = { section: "Chapter batches", id: "B3", set: {
+    "Revision status": "done", "Backup ID": backup, "Edit approval ID": "EDIT-001",
+  } };
+  const refresh = (inputs) => JSON.stringify({ inputs, replace_pending: { "Chapter batches": [] } });
+  const args = [...refreshArgs(project), "--row", JSON.stringify(finish)];
+  const rejected = run(cli, args, 1, refresh(pairs));
+  assert.equal(rejected.stdout, "");
+  assert.match(rejected.stderr, /missing execution receipt/);
+  await writeFile(source, pending);
+  assert.ok(run(cli, refreshArgs(project), 0, refresh(pairs)).stdout.includes("EDIT-001"));
+  const completeApproved = (set = {}) => [...refreshArgs(project), "--row", JSON.stringify({
+    ...finish, set: { "Revision status": "done", "Result or follow-up": "Verified.", ...set },
+  })];
+  assert.match(run(cli, completeApproved(), 1, refresh(pairs)).stderr, /missing execution receipt/);
+  await writeFile(source, plan);
   run(writes, ["complete-write", ...common, "--batch", batchPath, "--verify", "--propose-scope", "--auto-confirm-scope"]);
   await assert.rejects(verifyRevisionPlan(project, done), /manuscript input version/);
   assert.equal((await verify(project, done, { historical: true })).records_valid, true);
   const current = done.replace(file.sha256, sha256(content));
   assert.equal((await verifyRevisionPlan(project, current)).valid, true);
+  const updated = refresh(pairs.with(0, [file.path, sha256(content)]));
+  const refreshed = run(cli, args, 0, updated).stdout;
+  assert.ok(refreshed.includes(`EDIT-001 | ${backup} | done`) && !refreshed.includes(dependent));
+  const completed = refreshed.replace("done | — |", "done | Verified. |");
+  await writeFile(source, approved);
+  assert.equal(run(cli, completeApproved({ "Backup ID": backup }), 0, updated).stdout, completed);
+  assert.match(run(cli, completeApproved({ "Backup ID": "other" }), 1, updated).stderr, /Backup ID must match/);
+  await writeFile(source, pending);
+  assert.equal(run(cli, completeApproved(), 0, updated).stdout, completed);
+  for (const set of [
+    { "Revision status": "proposed" }, { "Edit approval ID": "EDIT-002" }, { "Backup ID": "other" },
+    { Files: other }, { Operation: "story-bible" }, { "Intended changes": "Another edit" },
+  ]) {
+    const result = run(cli, completeApproved(set), 1, updated);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /protected row/);
+  }
+  await writeFile(source, current);
+  assert.equal(run(cli, refreshArgs(project), 0, updated).stdout, refreshed);
+  assert.match(run(cli, args, 1, updated).stderr, /protected row/);
   await assert.rejects(verifyRevisionPlan(project, pending.replace(file.sha256, sha256(content))), /execution receipt exists/);
   await assert.rejects(verify(project, pending, { historical: true }), /execution receipt exists/);
   await assert.rejects(verifyRevisionPlan(project, patch(current, ["Backup ID=—"])), /Backup ID/);

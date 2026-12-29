@@ -26,7 +26,7 @@ function usage() {
   node scripts/scaffold-report.mjs --manifest FILE
     (--output PATH | --output-dir PATH)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
-    [--review-draft FILE --review-dispositions FILE]
+    [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE]
     [--preset STAGE --scope-id ID [--input PATH ...]]
     [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
@@ -89,8 +89,11 @@ Omit both technique and issue on each named finding. The CLI fills only those
 fields from matching history. Supply the same stage and finding audit, current
 location and all other required fields. Keep new evidence in the report body.
 For current-scope-review and final-review only, always pass two separate files:
---review-draft is the reviewer's original JSON envelope with explicit finding v2
-findings. --review-dispositions is a JSON array with one row per original ID:
+--review-draft is the reviewer's original JSON draft with explicit finding v2
+findings. Pass --review-draft-sha256 and --review-draft-count from the reviewer's
+stage-review.mjs output, including for zero findings. The CLI checks the same
+bytes it parses and records the hash and original count in the report and JSON
+review_draft. --review-dispositions is a JSON array with one row per original ID:
 {"source_id":"READER-012","finding_id":"READER-003"} or
 {"source_id":"READER-013","exclude_reason":"Outside the assigned passage"}.
 Every final finding needs a source of the same audit. Merges are allowed.
@@ -102,7 +105,7 @@ context_source are copied from draft engine.notes when declared. The CLI also
 hashes omitted SHA-256 Markdown inputs named by the draft beneath the registered
 reports path and requires the draft versions to match. Use direct paths without
 aliases. Supply other dependencies explicitly. Verify assignment and provenance.
-For no observations pass {"findings":[]} and []. The CLI adds the Review
+For no observations use explicit findings: [] and dispositions []. The CLI adds the Review
 reconciliation section to the body. Keep the final --envelope separate.
 --cleanup-inputs removes --body, --envelope and both review inputs only after successful report
 publication (and finding ingestion when --record-findings is given), and only
@@ -129,6 +132,8 @@ function options(args) {
     "--body": "body",
     "--envelope": "envelope",
     "--review-draft": "reviewDraftFile",
+    "--review-draft-sha256": "reviewDraftSha256",
+    "--review-draft-count": "reviewDraftCount",
     "--review-dispositions": "reviewDispositionsFile",
     "--created-at": "createdAt",
     "--preset": "preset",
@@ -153,7 +158,13 @@ function options(args) {
       const field = names[argument];
       const value = args[++index];
       if (field === "accumulate" && result[field]) throw argumentError(`duplicate ${argument}`);
-      if (field === "reviewDraftFile" || field === "reviewDispositionsFile") {
+      if (field === "reviewDraftSha256" || field === "reviewDraftCount") {
+        if (result[field] !== undefined) throw argumentError(`duplicate ${argument}`);
+        if (field === "reviewDraftCount" && (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value)))) {
+          throw argumentError("--review-draft-count requires a nonnegative integer");
+        }
+        result[field] = field === "reviewDraftCount" ? Number(value) : value;
+      } else if (field === "reviewDraftFile" || field === "reviewDispositionsFile") {
         if (result[field]) throw argumentError(`duplicate ${argument}`);
         result[field] = path.resolve(value);
       } else if (Array.isArray(result[field])) result[field].push(value);
@@ -226,6 +237,8 @@ try {
       bodyFile: selection.body,
       envelopeFile: selection.envelope,
       reviewDraftFile: selection.reviewDraftFile,
+      reviewDraftSha256: selection.reviewDraftSha256,
+      reviewDraftCount: selection.reviewDraftCount,
       reviewDispositionsFile: selection.reviewDispositionsFile,
       createdAt: selection.createdAt,
       preset: selection.preset,

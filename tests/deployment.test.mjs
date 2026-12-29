@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -227,7 +228,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
 
   const nodeArgs = ["--no-warnings", "--experimental-loader", loader, "--require", preload];
-  for (const script of ["inspect-root.mjs", "scaffold-project.mjs", "initialize.mjs", "install-entry-files.mjs", "preflight.mjs", "check.mjs", "read.mjs", "set-pending.mjs", "validate.mjs", "status.mjs", "project-digest.mjs", "findings.mjs", "intake-inventory.mjs", "range.mjs", "doctor.mjs", "prepare-edit-batch.mjs", "revision-plan.mjs", "writes.mjs", "terminology.mjs", "markdown-sections.mjs", "setup-report.mjs", "scaffold-report.mjs", "review-brief.mjs", "coverage-index.mjs", "record-scope.mjs"]) {
+  for (const script of ["inspect-root.mjs", "scaffold-project.mjs", "initialize.mjs", "install-entry-files.mjs", "preflight.mjs", "check.mjs", "read.mjs", "set-pending.mjs", "validate.mjs", "status.mjs", "project-digest.mjs", "findings.mjs", "intake-inventory.mjs", "range.mjs", "doctor.mjs", "prepare-edit-batch.mjs", "revision-plan.mjs", "writes.mjs", "terminology.mjs", "markdown-sections.mjs", "setup-report.mjs", "stage-review.mjs", "scaffold-report.mjs", "review-brief.mjs", "coverage-index.mjs", "record-scope.mjs"]) {
     const result = spawnSync(
       process.execPath,
       [...nodeArgs, path.join(installedSetup, "scripts", script), "--help"],
@@ -280,6 +281,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.match(scaffoldHelp.stdout, /--output-dir PATH/);
   assert.match(scaffoldHelp.stdout, /--no-baseline-dependency/);
   assert.match(scaffoldHelp.stdout, /--record-findings/);
+  assert.match(scaffoldHelp.stdout, /--review-draft-sha256/);
+  assert.match(scaffoldHelp.stdout, /--review-draft-count/);
   assert.match(scaffoldHelp.stdout, /--cleanup-inputs/);
   assert.match(scaffoldHelp.stdout, /defaults an omitted report_id to/);
 
@@ -660,7 +663,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(doctor.status, 0, doctor.stderr);
-  assert.match(doctor.stdout, /^Setup payload: \d+ files \(\d+ references, 26 CLIs\); digest [a-f\d]{8}\n/);
+  assert.match(doctor.stdout, /^Setup payload: \d+ files \(\d+ references, 27 CLIs\); digest [a-f\d]{8}\n/);
   assert.match(doctor.stdout, /Payload failures: 0\nSibling author-project: 7 required files\nSibling author-project failures: 0\nProject entry check: skipped \(no --project-root\)/);
   assert.doesNotMatch(doctor.stdout, /Project entry failures:/);
   assert.doesNotMatch(doctor.stdout, /AGENTS\.md/);
@@ -773,8 +776,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(installedReport.status, 0, installedReport.stderr);
   assert.match(installedReport.stdout, /## Installation payload\n/);
-  assert.match(installedReport.stdout, /- Initial doctor payload: \d+ files \(\d+ references, 26 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
-  assert.match(installedReport.stdout, /- Final diagnostic-check payload: \d+ files \(\d+ references, 26 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
+  assert.match(installedReport.stdout, /- Initial doctor payload: \d+ files \(\d+ references, 27 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
+  assert.match(installedReport.stdout, /- Final diagnostic-check payload: \d+ files \(\d+ references, 27 CLIs\); digest [a-f\d]{8}; payload failures: 0/);
   assert.match(installedReport.stdout, /Language: zh-CN/);
   assert.match(installedReport.stdout, /Current scope hashes: not applicable/);
   assert.match(installedReport.stdout, /Setup readiness: ready/);
@@ -1341,11 +1344,21 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     path.join(root, "examples", "fiction-revision-en", "audit-tracker.md"),
     path.join(scaffoldProject, "audit-tracker.md"),
   );
-  const scaffoldBody = path.join(temporaryRoot, "scaffold-body.md");
-  const scaffoldEnvelope = path.join(temporaryRoot, "scaffold-envelope.json");
-  const reviewDraft = path.join(temporaryRoot, "review-draft.json");
-  const reviewDispositions = path.join(temporaryRoot, "review-dispositions.json");
-  await writeFile(reviewDraft, JSON.stringify({ findings: [] }));
+  const draft = JSON.stringify({
+    body: "# Report\n\n## Language coverage\n\nfull\n\n## Review coverage\n\nChapter 1\n",
+    engine: { notes: "scope_id=scope-example-revision; review_mode=current-scope; subchecks=standards; reviewer=job-1; unit=chapter-01; context_source=isolated; operation_coverage=full; coverage=full" },
+    findings: [],
+  });
+  const staging = spawnSync(process.execPath, [
+    ...nodeArgs, path.join(installedSetup, "scripts", "stage-review.mjs"), "--project-root", scaffoldProject,
+  ], { input: draft, encoding: "utf8" });
+  assert.equal(staging.status, 0, staging.stderr);
+  const staged = JSON.parse(staging.stdout);
+  const draftSha256 = createHash("sha256").update(draft).digest("hex");
+  assert.equal(staged.sha256, draftSha256);
+  assert.equal(staged.finding_count, 0);
+  const [scaffoldBody, scaffoldEnvelope, reviewDraft, reviewDispositions] =
+    [staged.body_path, staged.envelope_path, staged.path, staged.dispositions_path].map((file) => path.join(scaffoldProject, file));
   await writeFile(reviewDispositions, "[]");
   await writeFile(scaffoldBody, "# Report\n\n## Language coverage\n\nfull\n", "utf8");
   await writeFile(scaffoldEnvelope, JSON.stringify({
@@ -1357,7 +1370,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
       name: "conversational",
       version: "unknown",
       degraded: false,
-      notes: "review_mode=current-scope; operation_coverage=full; subchecks=standards; Language coverage: full (en); unit=chapter-01.",
+      notes: "operation_coverage=full; Language coverage: full (en)",
     },
   }), "utf8");
   const scaffold = spawnSync(
@@ -1374,6 +1387,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
       "--envelope",
       scaffoldEnvelope,
       "--review-draft", reviewDraft,
+      "--review-draft-sha256", staged.sha256,
+      "--review-draft-count", String(staged.finding_count),
       "--review-dispositions", reviewDispositions,
       "--preset",
       "current-scope-review",
@@ -1387,6 +1402,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(scaffold.status, 0, scaffold.stderr);
   assert.equal(JSON.parse(scaffold.stdout).finding_count, 0);
+  assert.deepEqual(JSON.parse(scaffold.stdout).review_draft, { sha256: draftSha256, finding_count: 0 });
   const scaffoldedReport = await readFile(path.join(scaffoldProject, "reports/current-scope-review/scaffold.md"), "utf8");
   assert.match(scaffoldedReport, /"skill": \{\n\s+"name": "author-review",\n\s+"version": "3\.2\.0"\n\s+\}/);
   assert.match(scaffoldedReport, /"findings": \[\]/);

@@ -72,7 +72,7 @@ test("retention protects inline and indexed pending notes even with a later hist
   const inline = cli("set-pending", pending, note).session_note.path;
   const other = ["story-bible.md", "audit-tracker.md", "reports/coverage-index.json", "reports/review_brief.md",
     "manuscript/chapter-01.md", "manuscript/chapter-02.md", "manuscript/chapter-03.md"];
-  const indexed = cli("set-pending", [...pending, ...[inline, ...other].flatMap((file) => ["--artifact", file])], note);
+  const indexed = cli("set-pending", [...pending, "--inherit-artifacts", ...other.flatMap((file) => ["--artifact", file])], note);
   assert.equal(indexed.artifact_count, 9);
   assert.ok(!indexed.pending_action.artifacts.includes(indexed.session_note.path));
   const plan = cli("evidence-retention", args);
