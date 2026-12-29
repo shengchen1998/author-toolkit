@@ -18,8 +18,7 @@ function lineSegments(text) {
   return segments;
 }
 
-function structureMetrics(text, characters) {
-  const segments = lineSegments(text);
+function structureMetrics(segments, characters) {
   const lines = segments.length;
   let paragraphs = 0;
   let inParagraph = false;
@@ -64,6 +63,22 @@ function structureMetrics(text, characters) {
   return { lines, paragraphs, quartiles };
 }
 
+export async function readManuscriptSource(entry) {
+  let contents;
+  try {
+    contents = await readFile(entry.absolute);
+  } catch (error) {
+    throw new Error(`cannot read manuscript ${entry.path}: ${error.message}`);
+  }
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(contents);
+  } catch {
+    throw new Error(`manuscript is not valid UTF-8: ${entry.path}`);
+  }
+  return { sha256: sha256(contents), text, segments: lineSegments(text) };
+}
+
 export async function readIntakeInventory({ projectRoot, manifest }) {
   const inventory = await collectManuscriptInventory(
     projectRoot,
@@ -72,25 +87,13 @@ export async function readIntakeInventory({ projectRoot, manifest }) {
   );
   const files = [];
   for (const entry of inventory.files) {
-    let contents;
-    try {
-      contents = await readFile(entry.absolute);
-    } catch (error) {
-      throw new Error(`cannot read manuscript ${entry.path}: ${error.message}`);
-    }
-    let text;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(contents);
-    } catch {
-      throw new Error(`manuscript is not valid UTF-8: ${entry.path}`);
-    }
-    const characters = [...text].length;
-    const metrics = structureMetrics(text, characters);
+    const source = await readManuscriptSource(entry);
+    const characters = [...source.text].length;
     files.push({
       path: entry.path,
       characters,
-      sha256: sha256(contents),
-      ...metrics,
+      sha256: source.sha256,
+      ...structureMetrics(source.segments, characters),
     });
   }
   return { files, excluded_files: inventory.excludedFiles };

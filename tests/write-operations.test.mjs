@@ -1952,6 +1952,19 @@ test("complete-write --verify alone reports stale hashes even on an eligible rev
   assert.equal(await readFile(project.manifestPath, "utf8"), before);
 });
 
+test("complete-write retains temporary inputs when --verify fails without a scope proposal", async (t) => {
+  const project = await revisionFixture(t);
+  const batch = await readFile(project.batchPath);
+  const result = complete(project, ["--verify", "--cleanup-inputs", "--json"]);
+  assert.equal(result.status, 1, result.stdout);
+  const out = JSON.parse(result.stdout);
+  assert.equal(out.receipt.approval_id, "EDIT-001");
+  assert.equal(out.verification.valid, false);
+  assert.deepEqual(out.cleaned_inputs, []);
+  assert.deepEqual(await readFile(project.batchPath), batch);
+  assert.equal(await readFile(path.join(project.projectRoot, project.contentFile), "utf8"), project.output);
+});
+
 test("complete-write --verify exits 1 while printing complete JSON on post-write validation failure", async (t) => {
   const project = await publicationFixture(t);
   const result = complete(project, ["--verify"]);

@@ -1,7 +1,9 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
+import { readManuscriptSource } from "./intake-inventory.mjs";
 import { validateMarkdownEnvelope } from "./markdown.mjs";
+import { assertRegularFile } from "./report-inputs.mjs";
 import { validateReaderStateSchema, validateRelativePath, validateReviewJobSchema } from "./schemas.mjs";
 import { isInsideRoot } from "./tmp-cleanup.mjs";
 
@@ -365,10 +367,43 @@ export function reviewJobScopeErrors(job, scope) {
   return [];
 }
 
-export async function validateReviewJobWithProject(job, projectRoot, scope) {
+async function readReviewSource(projectRoot, relativePath) {
+  if (!validateRelativePath(relativePath).valid) throw new Error("review source must be project-relative");
+  const absolute = path.resolve(projectRoot, relativePath);
+  await assertRegularFile(projectRoot, absolute);
+  const source = await readManuscriptSource({ absolute, path: relativePath });
+  return { sha256: source.sha256, line_count: source.segments.length };
+}
+
+// Share only file metadata across perspectives in the same inspection.
+export async function reviewJobSourceErrors(job, projectRoot, cache = new Map()) {
+  const errors = [];
+  for (const [index, file] of job.files.entries()) {
+    const field = `/files/${index}`;
+    try {
+      if (!cache.has(file.path)) cache.set(file.path, await readReviewSource(projectRoot, file.path));
+      const source = cache.get(file.path);
+      if (source.sha256 !== file.sha256) {
+        errors.push(reviewError(`${field}/sha256`, "review-source", `${file.path}: manuscript SHA-256 differs from the review job`));
+      } else if (source.line_count !== file.line_count) {
+        errors.push(reviewError(
+          `${field}/line_count`,
+          "review-range",
+          `${file.path}: declared line_count ${file.line_count} differs from manuscript line count ${source.line_count}`,
+        ));
+      }
+    } catch (error) {
+      errors.push(reviewError(`${field}/path`, "review-source", error.message));
+    }
+  }
+  return errors;
+}
+
+export async function validateReviewJobWithProject(job, projectRoot, scope, cache) {
   const result = validateReviewJob(job);
   if (!result.valid) return result;
   const errors = reviewJobScopeErrors(job, scope);
+  if (!errors.length) errors.push(...await reviewJobSourceErrors(job, projectRoot, cache));
   if (job.perspective === "fresh") {
     const state = await inspectReviewReaderState(projectRoot, job);
     for (const error of state.errors) {

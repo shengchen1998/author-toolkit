@@ -31,7 +31,9 @@ The corresponding envelope omits `findings`.
 
 ## Diagnostic finding
 
-For a new `diagnostics` finding, distinguish the observed sequence from a possible motive in the report body and `findings` entry.
+For a new `diagnostics` finding, distinguish the observed sequence from a possible motive in the report body and `findings` entry. This example describes the limits of a recheck in the report body.
+
+> I reread lines 8–20 of manuscript/scene.md for the revised departure and its setup. The earlier report flagged the timetable. The file changed, so I used that report only to locate the passage. I have yet to check the rest of the scene for consequences. Operation coverage remains partial.
 
 > DIAG-001 — The bell precedes the departure (manuscript/scene.md, lines 12–13). The timetable on the same page offers another explanation. Whether the bell prompted the departure remains uncertain.
 

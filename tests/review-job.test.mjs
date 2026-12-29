@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -9,6 +12,7 @@ import {
   validateReviewJob,
   validateReviewJobWithProject,
 } from "../scripts/lib/index.mjs";
+import { root } from "./helpers.mjs";
 
 const timestamp = "2026-11-04T00:00:00Z";
 const hash = "a".repeat(64);
@@ -119,17 +123,33 @@ test("review progress respects the resume pointer and identifies missing synthes
   assert.equal(validateReviewJob(job).next, "chunk:chunk-002");
 });
 
-test("project review jobs require current ordered inputs, with ordered subsets in request mode", async () => {
+async function reviewProject(t) {
+  const output = path.join(root, ".test-output");
+  await mkdir(output, { recursive: true });
+  const directory = await mkdtemp(path.join(output, "review-job-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(path.join(directory, "manuscript"));
   const job = { ...reviewJob(), perspective: "intent" };
-  const scope = {
-    scope_id: job.scope_id,
-    status: "confirmed",
-    files: [
-      { path: "manuscript/prologue.md", sha256: "b".repeat(64) },
-      ...job.files,
-    ],
+  const chapter = job.files[0];
+  const scope = { scope_id: job.scope_id, status: "confirmed", files: [] };
+  const save = async (file, text) => {
+    await writeFile(path.join(directory, file), text);
+    return { path: file, sha256: createHash("sha256").update(text).digest("hex") };
   };
-  const validate = () => validateReviewJobWithProject(job, ".", scope);
+  const update = async (text) => {
+    const source = await save(chapter.path, text);
+    scope.files = [source];
+    chapter.sha256 = source.sha256;
+    for (const chunk of job.chunks) chunk.sources[0].sha256 = source.sha256;
+  };
+  const validate = () => validateReviewJobWithProject(job, directory, scope);
+  return { job, scope, save, update, validate };
+}
+
+test("project review jobs require current ordered inputs, with ordered subsets in request mode", async (t) => {
+  const { job, scope, save, update, validate } = await reviewProject(t);
+  await update("Line\n".repeat(160));
+  scope.files.unshift(await save("manuscript/prologue.md", "Prologue\n"));
   assert.equal((await validate()).valid, false);
   job.mode = "request";
   assert.equal((await validate()).valid, true);
@@ -142,6 +162,72 @@ test("project review jobs require current ordered inputs, with ordered subsets i
   scope.files[1] = job.files[1];
   scope.status = "proposed";
   assert.equal((await validate()).valid, false);
+});
+
+test("project review checks actual file length even when the job and its ranges agree", async (t) => {
+  const { job, update, validate } = await reviewProject(t);
+  job.mode = "current-scope";
+  const chapter = job.files[0];
+  const last = job.chunks[1].sources[0];
+  const body = `${"段落\n".repeat(80)}甲\n\n乙`;
+  await update(body);
+  chapter.line_count = 83;
+  last.line_end = 83;
+  assert.equal((await validate()).next, "collect");
+
+  last.line_end = 81;
+  const gap = await validate();
+  assert.equal(gap.valid, false);
+  assert.equal(gap.coverage.coverage, "partial");
+
+  chapter.line_count = 81;
+  assert.equal(validateReviewJob(job).valid, true);
+  const short = await validate();
+  assert.equal(short.valid, false);
+  assert.equal(short.next, undefined);
+  assert.equal(short.errors[0].instancePath, "/files/0/line_count");
+  assert.match(short.errors[0].message, /81.*83/);
+
+  job.mode = "request";
+  assert.equal((await validate()).valid, false);
+  chapter.line_count = 83;
+  assert.equal((await validate()).next, "collect");
+  job.mode = "final";
+  last.line_end = 83;
+  for (const version of [`${body}\n`, `${body}\n`.replaceAll("\n", "\r\n")]) {
+    await update(version);
+    assert.equal((await validate()).next, "collect");
+  }
+  for (const [version, lines] of [
+    [`${body}\n\n丙`, 85],
+    [body.replace("甲\n\n乙", "甲乙"), 81],
+    [`${body}\n\n`, 84],
+  ]) {
+    await update(version);
+    const changed = await validate();
+    assert.equal(changed.valid, false);
+    assert.equal(changed.errors[0].instancePath, "/files/0/line_count");
+    assert.ok(changed.errors[0].message.endsWith(String(lines)));
+    chapter.line_count = lines;
+    last.line_end = lines;
+    assert.equal((await validate()).valid, true);
+  }
+});
+
+test("review dispatch rejects unreadable sources and same-length changes after scope confirmation", async (t) => {
+  const { job, save, update, validate } = await reviewProject(t);
+  Object.assign(job, { status: "prepared", coverage: "partial", next_chunk_id: "chunk-001" });
+  for (const unit of [...job.chunks, ...job.volumes, job.book]) {
+    Object.assign(unit, { status: "pending", report: null });
+  }
+  await update("A\n".repeat(160));
+  assert.equal((await validate()).next, "chunk:chunk-001");
+  await save(job.files[0].path, "B\n".repeat(160));
+  assert.equal((await validate()).errors[0].instancePath, "/files/0/sha256");
+  await update(Buffer.from([0xff]));
+  assert.match((await validate()).errors[0].message, /not valid UTF-8/);
+  await update("");
+  assert.match((await validate()).errors[0].message, /line count 0/);
 });
 
 test("fresh review sequence numbers are continuous for resumable state", () => {

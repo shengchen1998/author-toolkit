@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
 import { extractReportEnvelope, stageReviewDraft } from "../scripts/lib/index.mjs";
-import { readReport, root } from "./helpers.mjs";
+import { trackerAuditRunReports } from "../scripts/lib/tracker.mjs";
+import { exampleRoot, readManifest, readReport, root } from "./helpers.mjs";
 
 async function fixture(t) {
   const output = path.join(root, ".test-output");
@@ -16,7 +18,8 @@ async function fixture(t) {
 }
 
 const finding = extractReportEnvelope(await readReport()).findings[0];
-const notes = "scope_id=s1; unit=volume-1; review_mode=current-scope; subchecks=standards; reviewer=job-1; context_source=isolated; operation_coverage=full; coverage=partial";
+const { current_scope: scope, paths } = await readManifest();
+const notes = `scope_id=${scope.scope_id}; unit=volume-1; review_mode=current-scope; subchecks=standards; reviewer=job-1; context_source=isolated; operation_coverage=full; coverage=partial`;
 const draft = {
   body: "观察依据\n\n## Language coverage\n\npartial\n\n## Review coverage\n\n第一卷",
   engine: { notes },
@@ -44,11 +47,13 @@ test("concurrent review attempts need no project history and stage exact bytes a
   assert.equal((await readdir(path.join(project, ".author-toolkit/.tmp"))).length, 2);
 });
 
-test("review staging rejects incomplete observations, conflicting identity and ambiguous JSON before writing", async (t) => {
+test("review staging rejects invalid bodies, observations, identity and ambiguous JSON before writing", async (t) => {
   const project = await fixture(t);
   await mkdir(path.join(project, ".author-toolkit"));
   for (const [patch, message] of [
     [{ body: " " }, /body/],
+    [{ body: `${draft.body}\n## Review reconciliation\n` }, /CLI supplies the Review reconciliation heading/],
+    [{ body: `${draft.body}\r\n   ##\tReview reconciliation ##\r\n` }, /CLI supplies the Review reconciliation heading/],
     [{ engine: {} }, /scope_id/],
     [{ engine: { notes: notes.replace("unit=volume-1", "") } }, /unit/],
     [{ engine: { notes: notes + "; reviewer=job-2" } }, /conflicting.*reviewer/],
@@ -71,4 +76,49 @@ test("review staging leaves linked toolkit or temporary directories untouched", 
     await assert.rejects(stageReviewDraft(project, Buffer.from(JSON.stringify(draft))), /non-symlink/);
     assert.deepEqual(await readdir(target), []);
   }
+});
+
+test("installed review CLIs retain all four inputs on failure and clean them after registration", async (t) => {
+  const project = await fixture(t);
+  await cp(exampleRoot(), project, { recursive: true });
+  const scripts = path.join(root, "skills/setup-author-toolkit/scripts");
+  const options = { cwd: project, encoding: "utf8" };
+  const engine = { name: "conversational", version: "unknown", degraded: false, notes };
+  const input = JSON.stringify(draft);
+  const staged = spawnSync(process.execPath, [path.join(scripts, "stage-review.mjs"), "--project-root", ".", "--json"],
+    { ...options, input });
+  assert.equal(staged.status, 0, staged.stderr);
+  const review = JSON.parse(staged.stdout);
+  const { id, audit } = draft.findings[0];
+  const files = [review.path, review.body_path, review.envelope_path, review.dispositions_path];
+  const contents = [
+    input, `${draft.body}\n## Review reconciliation`,
+    JSON.stringify({ audit, skill: { name: "author-review" }, engine, findings: draft.findings }),
+    JSON.stringify([{ source_id: id, finding_id: id }]),
+  ];
+  for (let i = 1; i < files.length; i++) await writeFile(path.join(project, files[i]), contents[i]);
+  const publish = () => spawnSync(process.execPath, [
+    path.join(scripts, "scaffold-report.mjs"), "--manifest", ".author-toolkit/project.json",
+    "--preset", "current-scope-review", "--scope-id", scope.scope_id, "--output-dir", "reports/reviews",
+    "--body", review.body_path, "--envelope", review.envelope_path,
+    "--review-draft", review.path, "--review-dispositions", review.dispositions_path,
+    "--review-draft-sha256", review.sha256, "--review-draft-count", String(review.finding_count),
+    "--record-findings", "--cleanup-inputs", "--json",
+  ], options);
+  const rejected = publish();
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.match(rejected.stderr, /CLI supplies the Review reconciliation heading/);
+  assert.deepEqual(await Promise.all(files.map((file) => readFile(path.join(project, file), "utf8"))), contents);
+
+  await writeFile(path.join(project, review.body_path), draft.body);
+  const published = publish();
+  assert.equal(published.status, 0, published.stderr);
+  const output = JSON.parse(published.stdout);
+  assert.deepEqual(output.cleaned_inputs.sort(), files.sort());
+  assert.deepEqual(await readdir(path.join(project, ".author-toolkit/.tmp")), []);
+  const report = await readFile(path.join(project, output.path), "utf8");
+  assert.equal(createHash("sha256").update(report).digest("hex"), output.sha256);
+  assert.deepEqual(extractReportEnvelope(report).findings, draft.findings);
+  const tracker = await readFile(path.join(project, paths.audit_tracker), "utf8");
+  assert.ok(trackerAuditRunReports(tracker).reports.has(output.path));
 });

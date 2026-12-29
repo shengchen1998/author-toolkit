@@ -315,6 +315,17 @@ test("project review validation checks the selected fresh job and its reader-sta
   const ready = runValidator(options);
   assert.equal(ready.status, 0, ready.stderr);
   assert.match(ready.stdout, /perspective=fresh .*chunks=0\/1 .*next=chunk:chunk-001/);
+  const short = structuredClone(job);
+  short.files[0].line_count -= 1;
+  short.chunks[0].sources[0].line_end -= 1;
+  const shortened = await writeJson(project, "sessions/short.json", short);
+  const stale = runValidator(["--project-root", project, "--review-job", file, "--review-job", shortened, "--json"]);
+  assert.equal(stale.status, 1);
+  const checks = JSON.parse(stale.stdout).checks;
+  assert.equal(checks.at(-2).next, "chunk:chunk-001");
+  assert.equal(checks.at(-1).next, undefined);
+  assert.equal(checks.at(-1).errors[0].instancePath, "/files/0/line_count");
+  assert.equal(runValidator(["--review-job", shortened]).status, 0);
   const external = await writeJson(directory, "external.json", reader);
   await symlink(external, path.join(project, "sessions/escape.json"));
   await writeJson(project, "sessions/job.json", { ...job, reviewer_state_path: "sessions/escape.json" });

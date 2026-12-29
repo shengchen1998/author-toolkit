@@ -130,20 +130,23 @@ test("installed preview through session selection, approval, backup and verified
   assert.equal(await readFile(tracker, "utf8"), before);
   const common = ["--manifest", manifestPath, "--operation", "chapter-revision", "--scope-id", scopeId, "--approval-id", "EDIT-001"];
   const accepted = `${note}#C4 and ${note}#C5`;
-  installed("writes.mjs", ["record-approval", ...common, "--type", "edit", "--path", file.path,
+  installed("writes.mjs", ["record-approval", ...common, "--json", "--type", "edit", "--path", file.path,
     "--reason", `Accepted ${accepted} action=modify input_sha256=${file.input_sha256}`]);
   const approved = await readFile(tracker, "utf8");
   assert.ok(approved.includes(accepted));
   assert.ok(!approved.includes(`${note}#C6`));
   const batch = [...common, "--batch", summary.path];
-  const backup = installed("writes.mjs", ["record-backup", ...batch]);
+  const backup = installed("writes.mjs", ["record-backup", ...batch, "--json"]);
   assert.equal(await readFile(path.join(project, manifest.paths.backups, backup.backup_id, file.path), "utf8"), original);
-  const result = installed("writes.mjs", ["complete-write", ...batch, "--verify", "--propose-scope", "--auto-confirm-scope", "--cleanup-inputs"]);
+  const result = installed("writes.mjs", ["complete-write", ...batch, "--verify", "--propose-scope", "--auto-confirm-scope", "--cleanup-inputs", "--json"]);
   assert.equal(result.verification.valid, true);
   assert.equal(result.scope_proposal.current_scope.status, "confirmed");
   assert.deepEqual(result.receipt.files, [hashes]);
   assert.equal(await readFile(filePath, "utf8"), content);
   assert.deepEqual(result.cleaned_inputs, [output]);
+  assert.deepEqual(await readdir(path.dirname(batchPath)), []);
+  assert.equal(await readFile(path.join(project, manifest.paths.backups, backup.backup_id, file.path), "utf8"), original);
+  assert.equal((await stat(path.join(project, result.receipt.evidence.path))).isFile(), true);
 });
 
 test("selects complete items across registered notes and files without relying on line numbers", async (t) => {

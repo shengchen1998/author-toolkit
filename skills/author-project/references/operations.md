@@ -4,7 +4,9 @@ Use the installed `setup-author-toolkit` root as `<setup-skill-root>` and its `a
 
 Inspect the projection, scope, tracker sections and named artifacts. Reserve full manifest reads for inconsistencies. For backup-index conflicts use read-only `check-index --explain` per [Read and validate](read-operations.md#read-and-validate).
 
-State writes use a shared lock. Check results and exit codes (2 for arguments, 1 for failures) because verification can fail after writing. After each logical shared-state operation refresh the navigation cache per [Digest](read-operations.md#digest). See `node <setup-skill-root>/scripts/<cli>.mjs --help` for options.
+For automation request `--json` where supported, including `scaffold-report.mjs` and all `writes.mjs` subcommands. Check exit status and parse only documented stdout. On missing or unreadable output verify the report and `Audit runs` row or approval, backup, receipt and scope before retrying. Resume only missing work.
+
+State writes share a lock. Exit 2 indicates argument errors and 1 indicates failure, possibly after writing. Refresh the navigation cache per [Digest](read-operations.md#digest) after each logical shared-state operation. See `node <setup-skill-root>/scripts/<cli>.mjs --help` for options.
 
 ## Paths and manifest identity
 
@@ -64,7 +66,7 @@ node <setup-skill-root>/scripts/findings.mjs next-finding-id <PREFIX> --manifest
 
 Split the returned `ids` into disjoint provisional ranges for reviewers and callees. Allocation reads tracker and report history, including stale reports, without reserving IDs. Reconcile concurrent conflicts on ingestion.
 
-Reconcile finding identity first. For one report use `scaffold-report.mjs --record-findings` even when clean. For multi-report batches or standalone ingestion submit the complete set together.
+Reconcile IDs. For single reports, even clean ones, use `scaffold-report.mjs --record-findings --cleanup-inputs --json` for disposable inputs. Submit multi-report batches together.
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs record-findings --manifest <project-root>/.author-toolkit/project.json --report <report-path> [--report <report-path>...]
@@ -119,15 +121,15 @@ Use [Report envelope](../../revise-fiction/references/state-and-findings.md#repo
 node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
-Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path` and `report_id` including suffixes. JSON includes `sha256` of the published Markdown.
+Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path`, `report_id` (including suffixes) and Markdown `sha256`.
 
 Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` projects `--preset prose` accepts `en` or `zh` tags in `envelope.language`. Repeat `--dependency` to hash non-scope files. If `draft-baseline.md` exists at the project root, `--preset diagnostics` or `--preset characters` requires it in inputs or explicit `--no-baseline-dependency`. The CLI verifies `location.quote` verbatim or as ordered `…`/`...` fragments against matching current hashes.
 
-For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation) for selection, units and synthesis. If index publication or retention fails after ingestion, keep the recorded report. Inspect the tracker and index, recover only missing registration via [Coverage index](#coverage-index) and recheck the selection.
+For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation). After ingestion, keep the report on index or retention failure. Check tracker and index, recover only missing [registration](#coverage-index) and recheck selection.
 
-For `revise-draft` intake omit `--input`. For `current-scope-review` and `final-review`, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings) for reviewer-supplied hashes and counts, dispositions, preset fields and dependency checks, even when clean.
+For `revise-draft` intake omit `--input`. For every `current-scope-review` and `final-review`, including clean reports, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
 
-Pass `--record-findings` to publish and ingest the report into the tracker under one lock. Ingestion failure rolls back the report or names its leftover path. For [reconciled repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID and omit `technique` and `issue` in the final envelope only.
+Stage disposable inputs under `<project-root>/.author-toolkit/.tmp/` and use `--record-findings --cleanup-inputs --json`. Omit cleanup during consolidation or recovery if originals are needed. `--record-findings` publishes and ingests the report into the tracker under one lock. Failed ingestion rolls back the report or identifies its path. For [repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID and omit `technique` and `issue` only in the final envelope.
 
 `--cleanup-inputs` removes regular non-symlink body, envelope and review inputs strictly within `<project-root>/.author-toolkit/.tmp/` on success (after ingestion when `--record-findings` is set). See `cleaned_inputs` in JSON. It removes nothing when validation or publication fails.
 
@@ -266,14 +268,14 @@ For `creation-commit`, follow [`../../write-fiction/references/creation-state.md
 After `record-backup`, supply the approved publication batch JSON (`files` with `path`, `action`, `input_sha256`, plus either inline UTF-8 `content` with `output_sha256` or, for non-delete actions, `content_file` instead of `content` with an optional `output_sha256`—a distinct regular UTF-8 file inside the project root, auto-hashed when omitted; `delete` requires null `content`/`output_sha256` and rejects `content_file`):
 
 ```bash
-node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>] [--cleanup-inputs] [--verify] [--propose-scope] [--auto-confirm-scope]
+node <setup-skill-root>/scripts/writes.mjs complete-write --manifest <project-root>/.author-toolkit/project.json --operation <operation> --scope-id <scope-id> --approval-id <approval-id> --batch <publication-batch-file> [--commit <creation-commit-journal>] [--cleanup-inputs] [--verify] [--propose-scope] [--auto-confirm-scope] [--json]
 ```
 
-For `chapter-revision`, `prose` or `ai-cleanup` batches that only `modify` manuscript files in the matching confirmed scope, use `--verify --propose-scope --auto-confirm-scope` without `--commit`. For an author-requested pause or check before scope confirmation, omit `--auto-confirm-scope`. Ineligible batches omit both scope flags. For authorized membership, reading-order or exclusion changes, publish without `--verify`, reconcile actual outputs against the receipt, then propose the new scope and run the checks below. Follow [Revision scope after edits](#revision-scope-after-edits) for manuscript revision.
+For `chapter-revision`, `prose` or `ai-cleanup` batches that only `modify` manuscript files in the matching confirmed scope, use `--verify --propose-scope --auto-confirm-scope --cleanup-inputs --json` for the temporary batch from `prepare-edit-batch.mjs`, without `--commit`. Omit cleanup for retained inputs. For an author-requested pause or check before scope confirmation, omit `--auto-confirm-scope`. Ineligible batches omit both scope flags. For authorized membership, reading-order or exclusion changes, publish without `--verify`, reconcile actual outputs against the receipt, then propose the new scope and run the checks below. Follow [Revision scope after edits](#revision-scope-after-edits) for manuscript revision.
 
 Relative `--batch` and `--commit` resolve against project root. The CLI rechecks inputs and pending backups, publishes files atomically, verifies outputs, preserves immutable evidence under `<paths.backups>/executions/`, and records one linked receipt per approval in `<paths.backups>/index.json`. Require exit 0 and, with `--verify`, `verification.valid: true`.
 
-`--cleanup-inputs` removes `--batch` and referenced `content_file` inputs on success only if regular non-symlink files strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`; rejected on `record-backup` and all other `writes.mjs` subcommands). Current scope exclusions are retained. The writing skill supplies decided content but performs no manuscript-write counterpart. Per-file writes are atomic, but multi-file publication is not one filesystem transaction; preserve interrupted batches for reconciliation. With `--commit`, the journal records written/verified transitions and stays `in_progress` while story state/scope publish.
+`--cleanup-inputs` removes `--batch` and referenced `content_file` inputs after the receipt and any requested verification succeed, only if regular non-symlink files strictly inside `<project-root>/.author-toolkit/.tmp/` (`cleaned_inputs`; rejected on `record-backup` and all other `writes.mjs` subcommands). Current scope exclusions are retained. The writing skill supplies decided content but performs no manuscript-write counterpart. Per-file writes are atomic, but multi-file publication is not one filesystem transaction; preserve interrupted batches for reconciliation. With `--commit`, the journal records written/verified transitions and stays `in_progress` while story state/scope publish.
 
 Prefer `--verify` on `complete-write` (rejected on all other `writes.mjs` subcommands) to run post-write project validation and the strict scoped execution-gate check in one invocation (attaching `verification` to JSON output and exiting 1 on failure while still printing complete JSON). Without `--verify`, run these installed post-write checks:
 

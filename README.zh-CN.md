@@ -465,7 +465,8 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
 当前策略必须请作者选择继续寻找证据, 或结束恢复并明确该范围未达到当前草稿修订收敛; 不能把重跑修订、新范围或新基线当作执行证据的替代品.
 独立 `read.mjs`、`validate.mjs` 和 `status.mjs` 保留用于定向投影、独立产物校验、严格执行门禁和详细诊断;
 组合启动成功后不再重复调用它们.
-[`read.mjs` 等默认返回 JSON 的命令](docs/architecture.md#cli-guide) 也接受 `--json`，输出结构不变。`validate.mjs` 默认输出文本，程序读取校验结果时加 `--json`。中文计量结果直接读取 `literals` 数组，分页列表分别读取 `sentences.items` 和 `triples.items`。
+[`read.mjs` 等默认返回 JSON 的命令](docs/architecture.md#cli-guide) 也接受 `--json`，输出结构不变。`validate.mjs` 和 `scaffold-report.mjs` 默认输出文本。程序调用这两条命令和 `writes.mjs` 时显式加 `--json`，先检查退出状态。如果输出无法解析，重试前先核实报告及其登记记录或执行回执。
+中文计量结果直接读取 `literals` 数组，分页列表分别读取 `sentences.items` 和 `triples.items`。
 
 - `project.json`: 项目登记, 产物路径, 以及可选的 `current_scope` 和 `pending_action`.
   不包含 `workflow.name`, `current_stage` 或 `stages`.
@@ -598,9 +599,11 @@ hash 或故事状态.
 `stale` 的覆盖单元和综合报告单元都不能复用. 无关修改可保留未受影响的局部覆盖单元, 但受影响的卷,
 故事阶段, 当前范围或全书综合报告必须按当前输入重新评价.
 
+报告和会话记录要区分本轮实际读过的文本、执行的检查、复用的证据和剩余缺口。仅取得文件或读过节选不足以证明全文重读。文件或依赖变化会使相关证据失效。
+
 在授权范围内，[`author-review`](skills/author-review/SKILL.md#run-layered-reviews) 会直接分派可执行的复核任务。隔离上下文数量有限时依次执行。只有你指定交接、宿主无法隔离或实际分派失败且无法恢复时，才转为独立会话交接并记录原因。
 
-大稿件的 `author-review` 先阅读实际正文 chunks, 再综合卷或故事阶段, 最后综合全书. `intent` 与
+`author-review` 分层复核时先按块阅读正文，再按卷或故事阶段综合，最后综合全书。只有一份子报告且覆盖相同文本时，综合报告可以简写，仍要单独给出判断并记录子报告哈希。 `intent` 与
 `standards` 可以并行。新读者按顺序阅读，每个新版本都从独立上下文开始。续读只能恢复同一复核任务、
 同一版本且已核验的读者状态。读过旧版或收到指定问题提示的读者可以做定向复读，结果单独记录，
 不计入独立复核覆盖度。`collect` 会逐一核对每个单元和综合报告的逻辑复核人及上下文来源。
@@ -710,7 +713,7 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 ```
 
 `validate.mjs --review-job FILE` 逐项显示通过校验的复核任务所声明的进度和下一步。
-分派前加 `--project-root DIR` 校验已确认范围、文件顺序、哈希和新读者任务关联的读者状态。新建任务时先准备独立的零进度读者状态文件。
+分派前加 `--project-root DIR` 校验已确认范围、文件顺序、实际稿件哈希、行数和新读者任务关联的读者状态。即使请求复核只选部分段落，`line_count` 也要使用 `intake-inventory.mjs` 返回的整份文件 `lines`。`check --full` 同样核对与已确认范围匹配的所选任务行数。新建任务时先准备独立的零进度读者状态文件。
 调用者核实证据后，在授权范围内同轮推进到分卷和全书综合报告及结果汇总。
 单独指定 `collect` 时，仅评估已有证据并列出缺口。
 
@@ -740,13 +743,15 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 （提供 `location.line` 时限定在 `location.line` 至可选 `location.end_line` 行区间内）.
 CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设仍使用 scope 中记录的哈希.
 
-新建 `current-scope-review`（含请求复核）和 `final-review` 报告时，复核人运行 `stage-review.mjs --project-root DIR`，从标准输入提交 JSON 原稿。每次提交都会得到独立的原稿路径和三份最终输入文件各自的文件名。
+新建 `current-scope-review`（含请求复核）和 `final-review` 报告时，复核人运行 `stage-review.mjs --project-root DIR`，从标准输入提交 JSON 原稿。`## Review reconciliation` 标题由 CLI 生成，暂存和发布时都会检查所交正文是否误含该标题。每次提交都会得到独立的原稿路径和三份最终输入文件各自的文件名。
 发布时，将复核人交回的 `path`、`sha256` 和 `finding_count` 分别传给 `scaffold-report.mjs` 的 `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`。在 `--review-dispositions FILE` 中为每个临时 ID 指明最终发现项或排除原因。没有意见时，原稿仍须包含 `findings: []`，数量填 `0`，处置列表用 `[]`。
 CLI 核对原稿字节和数量，在 `Review reconciliation` 中保留每条完整观察、当前位置和去向。复用 ID 时，最终信封的 `issue` 沿用历史描述。旧报告仍可读取。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
 使用复核预设时，CLI 从原始草稿补齐省略的身份字段，并核对草稿已声明、最终输入中省略的
 登记报告目录下的 Markdown 子报告哈希。调用者仍须核实复核人隔离情况和实际覆盖。
 JSON 结果中的 `sha256` 对应发布后的报告文件。
+
+使用 `.author-toolkit/.tmp/` 下的一次性输入时，单份报告用 `scaffold-report.mjs --record-findings --cleanup-inputs --json`，临时修订批次在 `writes.mjs complete-write` 上加 `--cleanup-inputs`。报告登记或写入回执成功、所请求的验证通过后，CLI 只清理本次传入的临时输入。后续汇总或恢复仍需使用的输入要保留。
 
 调用者核实是同一问题且报告 `stage` 和发现项 `audit` 相同后，可在 `scaffold-report.mjs --record-findings`
 中为每个重复发现项传入一次 `--reuse-finding-id ID`，同时省略 `technique` 和 `issue`。

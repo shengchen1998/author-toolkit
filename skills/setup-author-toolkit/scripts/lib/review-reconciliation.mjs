@@ -91,8 +91,15 @@ function originalFindings(draft) {
   return sources;
 }
 
+function rejectReconciliationHeading(body) {
+  if (/^ {0,3}##[ \t]+Review reconciliation(?:[ \t]+#+)?[ \t]*$/m.test(body)) {
+    throw new Error("the CLI supplies the Review reconciliation heading");
+  }
+}
+
 export function inspectReviewDraft(draft) {
   if (typeof draft?.body !== "string" || !draft.body.trim()) throw new Error("review draft requires a body");
+  rejectReconciliationHeading(draft.body);
   const fields = reviewNotes(draft.engine?.notes, "draft");
   const perspective = fields.get("subchecks");
   const combined = perspective === "intent,standards,fresh";
@@ -124,9 +131,7 @@ export function reconcileReview(body, envelope, draft, dispositions, draftEviden
   if (!Array.isArray(draft?.findings) || !Array.isArray(dispositions)) {
     throw new Error(`${envelope.stage} requires --review-draft with explicit findings and a --review-dispositions array`);
   }
-  if (/^ {0,3}##[ \t]+Review reconciliation(?:[ \t]+#+)?[ \t]*$/m.test(body)) {
-    throw new Error("the CLI supplies the Review reconciliation heading");
-  }
+  rejectReconciliationHeading(body);
   for (const field of ["stage", "audit"]) {
     if (field in draft && draft[field] !== envelope[field]) throw new Error(`review draft ${field} conflicts with report`);
   }

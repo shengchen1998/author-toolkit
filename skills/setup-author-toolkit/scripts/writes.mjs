@@ -76,6 +76,9 @@ function usage() {
   node scripts/writes.mjs reconcile-executions --manifest FILE --evidence FILE...
     [--write] [--recorded-at TIMESTAMP]
 
+All subcommands return JSON by default. An explicit --json after the
+subcommand and required positionals preserves the same result.
+
 next-approval-id is read-only (without acquiring the write lock) and allocates
 consecutive unused approval IDs for an uppercase PREFIX from the tracker's
 Approvals table. record-approval validates and atomically appends one approval
@@ -105,7 +108,7 @@ check-index --explain is read-only and explains backup and approval identity
 differences without selecting a historical repair or changing project state.
 --cleanup-inputs is accepted only by complete-write; it removes --batch and any
 referenced content_file inputs only after successful publication and receipt
-recording, and only when each is a regular non-symlink file inside
+recording and any requested verification, and only for regular non-symlink files inside
 <project-root>/.author-toolkit/.tmp/. Current scope exclusions are retained.
 --verify is accepted only by complete-write; after publication and receipt
 recording, it runs post-write project validation and the strict scoped
@@ -128,8 +131,8 @@ function options(args) {
   const result = { evidence: [], paths: [], supersede: [] };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (argument === "--json") result.json = true;
-    else if (argument === "--write") result.write = true;
+    if (argument === "--json") continue;
+    if (argument === "--write") result.write = true;
     else if (argument === "--explain") result.explain = true;
     else if (argument === "--cleanup-inputs") result.cleanupInputs = true;
     else if (argument === "--verify") result.verify = true;
@@ -177,8 +180,8 @@ function validateArguments(operation, selection) {
   if (selection.verify && operation !== "complete-write") {
     throw argumentError(`${operation} does not accept --verify`);
   }
-  if ((selection.proposal !== undefined || selection.json) && operation !== "publish-baseline") {
-    throw argumentError(`${operation} does not accept --proposal or --json`);
+  if (selection.proposal !== undefined && operation !== "publish-baseline") {
+    throw argumentError(`${operation} does not accept --proposal`);
   }
   if (operation === "next-approval-id") {
     if (typeof selection.prefix !== "string" || !/^[A-Z][A-Z0-9]*$/.test(selection.prefix)) {

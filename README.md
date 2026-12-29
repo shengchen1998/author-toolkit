@@ -816,6 +816,9 @@ revision convergence by itself.
 [`read.mjs` and other commands that return JSON by default](docs/architecture.md#cli-guide)
 accept an explicit `--json` with the same result. For machine-readable
 artifact checks use `validate.mjs --json`. Its default output is text.
+For automated publication select `--json` on `scaffold-report.mjs` and
+`writes.mjs`. Check the exit status. If the result cannot be parsed, check
+the report and tracker or execution receipt before repeating a write.
 Use standalone `read.mjs`, `validate.mjs`, and `status.mjs` for targeted
 projections, independent artifact validation, strict execution gates, and
 detailed diagnostics rather than repeating them after a successful combined
@@ -1021,12 +1024,19 @@ synthesis units cannot be reused. Unchanged local units can survive unrelated
 edits, but every affected volume, phase, current-scope, or whole-book synthesis
 must be reevaluated for current inputs.
 
+Reports and session notes distinguish the current text actually examined,
+the checks performed, any reused evidence and remaining gaps. Retrieving a
+file or seeing excerpts alone cannot establish a complete reread. A changed
+file or dependency invalidates the affected evidence.
+
 For authorized reviews, [`author-review`](skills/author-review/SKILL.md#run-layered-reviews)
 dispatches ready work directly in isolated contexts, serially if capacity is limited.
 It records the reason for a separate-session handoff when you request one,
 isolation is unavailable or an actual dispatch failure cannot be recovered.
-For large manuscripts, `author-review` reads actual manuscript chunks, then
-synthesizes volume or story-phase results, and finally the book. Intent and
+For layered reviews, `author-review` reads actual manuscript chunks, then
+synthesizes volume or story-phase results, and finally the book. With one
+child covering the same text, the synthesis can be brief. It still records
+a separate judgment and links the child report by hash. Intent and
 standards reviewers may run in parallel. Fresh-reader review proceeds in reading
 order through one logical reviewer carrying only that reviewer's isolated
 reader-state. Start each new version in an isolated context. Continue only from
@@ -1143,7 +1153,10 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 
 `validate.mjs --review-job FILE` shows each valid job's declared progress and
 next structural step. Before dispatch, add `--project-root DIR` to verify the
-confirmed scope, file order, hashes and each fresh job's linked reader-state.
+confirmed scope, file order, actual hashes and line counts and each fresh
+job's linked reader-state. Use `lines` from `intake-inventory.mjs` for each
+file's `line_count` even when request review covers only selected passages.
+`check --full` verifies counts for selected jobs matching the confirmed scope.
 A new fresh job needs a separate state file with zero completed chunks.
 The caller checks evidence and continues authorized work
 through volume and book synthesis and collection in the same turn. `collect`
@@ -1193,7 +1206,9 @@ synthesis dependencies; other presets retain recorded-hash semantics.
 
 For each new `current-scope-review` (including request review) or `final-review`,
 the reviewer runs `stage-review.mjs --project-root DIR` with the draft JSON on
-stdin. Each attempt gets a unique path and separate names for the final inputs.
+stdin. Leave the `## Review reconciliation` heading to the CLI. Staging and
+publication reject that heading in the supplied body. Each attempt gets a
+unique path and separate names for the final inputs.
 Pass the returned `path`, `sha256` and `finding_count` to `scaffold-report.mjs`
 as `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`.
 Supply `--review-dispositions FILE` mapping every provisional ID to a final
@@ -1207,6 +1222,13 @@ With a review preset, the CLI copies omitted identity fields from the original
 draft and checks the hashes of omitted Markdown child reports declared there
 under the registered reports path. The caller verifies reviewer isolation and
 actual coverage. The JSON result includes `sha256` of the published report.
+
+For disposable inputs under `.author-toolkit/.tmp/`, use
+`scaffold-report.mjs --record-findings --cleanup-inputs --json` and add
+`--cleanup-inputs` to `writes.mjs complete-write` for temporary revision batches.
+Cleanup targets only the supplied inputs after successful registration or
+receipt and any requested verification. Retain inputs needed for consolidation
+or recovery.
 
 After matching a repeat to the same issue, `stage` and finding `audit`, the
 caller can run `scaffold-report.mjs --record-findings` with one

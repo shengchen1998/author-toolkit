@@ -14,6 +14,7 @@ The isolated reviewer supplies one UTF-8 JSON draft on stdin, for example:
 Use the assigned scope, mode, perspective, logical reviewer, unit and context.
 Include actual coverage, applicable inputs and every current observation as a
 complete finding v2 with a unique provisional ID. Use [] only for no observations.
+Omit the "## Review reconciliation" heading. The CLI adds it at publication.
 For caller consolidation use subchecks=intent,standards,fresh and unit=book.
 
 Only the original bytes are written, create-only under .author-toolkit/.tmp/.

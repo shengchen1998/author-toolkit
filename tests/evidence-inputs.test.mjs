@@ -125,11 +125,15 @@ test("full check separates selected review jobs from current versions, modes and
   await writeFile(file(fourth.path), await readFile(file(chapter)));
   files.push(fourth);
   await writeFile(manifestPath, JSON.stringify(manifest));
+  const sources = await Promise.all(files.map(async (source) => {
+    const text = await readFile(file(source.path), "utf8");
+    return { ...source, line_count: text.replace(/\n$/, "").split("\n").length };
+  }));
   for (const perspective of ["intent", "standards", "fresh"]) {
     const name = `${jobs}/review-${perspective}-r2.json`;
     const job = await read(name);
-    job.files = files.map((source) => ({ ...source, line_count: 1 }));
-    job.chunks[0].sources = files.map((source) => ({ ...source, line_start: 1, line_end: 1 }));
+    job.files = sources;
+    job.chunks[0].sources = sources.map(({ line_count, ...source }) => ({ ...source, line_start: 1, line_end: line_count }));
     await save(name, job);
     if (perspective === "fresh") {
       const reader = await read(job.reviewer_state_path);
@@ -144,6 +148,21 @@ test("full check separates selected review jobs from current versions, modes and
   assert.equal(all.request.standards, null);
   assert.equal(all.request.jobs_complete, false);
   const changed = await read(intentJob);
+  const shortened = structuredClone(changed);
+  shortened.files[1].line_count -= 1;
+  shortened.chunks[0].sources[1].line_end -= 1;
+  await save(intentJob, shortened);
+  const failed = JSON.parse(run(path.join(setup, "scripts/check.mjs"), [...args, "--json", "--summary"], 1));
+  const coverage = failed.evidence.review_coverage["current-scope"];
+  assert.equal(coverage.jobs_complete, false);
+  assert.equal(coverage.intent.valid, false);
+  assert.equal(coverage.fresh.valid, true);
+  assert.equal(failed.evidence.checks.find((row) => row.path === intentJob).errors[0].instancePath, "/files/1/line_count");
+  // A historical version is still inspectable, but never satisfies current coverage.
+  shortened.files[1].sha256 = mismatch.version;
+  shortened.chunks[0].sources[1].sha256 = mismatch.version;
+  await save(intentJob, shortened);
+  assert.equal(check().evidence.review_coverage["current-scope"].intent.inputs_match_scope, false);
   changed.files[3].sha256 = mismatch.version;
   changed.chunks[0].sources[3].sha256 = mismatch.version;
   await save(intentJob, changed);

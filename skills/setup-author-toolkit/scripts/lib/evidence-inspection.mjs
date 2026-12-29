@@ -9,7 +9,7 @@ import { trackerHistoryAsReports, validateTrackerFindingHistory } from "./tracke
 import { extractReportEnvelope, validateEvidenceReport, validateMarkdownReport } from "./markdown.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { validateReviewBrief } from "./review-brief.mjs";
-import { inspectReviewReaderState, reviewJobScopeErrors, validateReviewJob } from "./review.mjs";
+import { inspectReviewReaderState, reviewJobScopeErrors, reviewJobSourceErrors, validateReviewJob } from "./review.mjs";
 import { validateCoverageUnitSchema, validateRelativePath } from "./schemas.mjs";
 import { trackerAuditRunReports } from "./tracker.mjs";
 
@@ -331,9 +331,16 @@ export async function inspectProjectEvidence(manifest, manifestPath, { scopeId, 
   }
   const selectedJobs = await selectProjectReviewJobs(projectRoot, manifest, selectedScopeId);
   const inspectedJobs = [];
+  const reviewSources = new Map();
   for (const record of selectedJobs) {
     const { path: pathLabel, ...job } = record;
-    const validation = validateReviewJob(job);
+    let validation = validateReviewJob(job);
+    // An older job can still be the latest for its perspective. Its line
+    // numbers describe that version, so only check sources on a scope match.
+    if (validation.valid && !reviewJobScopeErrors(job, manifest.current_scope).length) {
+      const errors = await reviewJobSourceErrors(job, projectRoot, reviewSources);
+      if (errors.length) validation = { valid: false, errors };
+    }
     const validJob = check(pathLabel, validation);
     for (const report of [...job.chunks, ...job.volumes, job.book].map((unit) => unit?.report)) {
       if (report) linkReport(report, validJob);

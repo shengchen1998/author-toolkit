@@ -1367,7 +1367,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
   assert.match(beforeScopeConfirmation, /Then stop for confirmation of the proposed scope/);
   assert.match(beforeScopeConfirmation, /Defer the intake-report template and all intake-report preparation, including the Report envelope, until after explicit scope confirmation/);
   assert.match(bothRoutes, /Confirm that exact unchanged record through `record-scope`/);
-  assert.match(bothRoutes, /Follow the Writing a report route and Intake procedure with the complete intake report template, and publish and ingest the intake report \(including clean reports\) in one locked invocation through `scaffold-report --record-findings` so its Audit runs row is registered in the tracker \(use `findings\.mjs record-findings` for multi-report batches or standalone ingestion\)\./);
+  assert.match(bothRoutes, /Follow the Writing a report route and Intake procedure with the complete intake report template, and publish and ingest the intake report \(including clean reports\) in one locked invocation through `scaffold-report --record-findings --cleanup-inputs --json` with disposable inputs so its Audit runs row is registered in the tracker \(use `findings\.mjs record-findings` for multi-report batches or standalone ingestion\)\./);
   assert.ok(
     bothRoutes.indexOf("scaffold-report --record-findings") >= 0 &&
       bothRoutes.indexOf("scaffold-report --record-findings") <
@@ -2303,6 +2303,9 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(handoff, /every observation in the original `findings` array.*`findings: \[\]`.*`reviewer=<job_id>`.*`context_source=isolated`/);
   assert.match(review, /scaffold-report --record-findings --review-draft FILE --review-dispositions FILE.*clean reports/);
   assert.match(protocol, /unedited envelope.*Never reconstruct originals from selected findings/);
+  assert.match(protocol, /intake-inventory\.mjs.*confirmed reading order.*`line_count` to `lines` even for request review/);
+  assert.match(protocol, /single child.*separate draft.*child hash and report for each level/);
+  assert.match(protocol, /--review-draft-count N --cleanup-inputs --json.*Omit `--cleanup-inputs` if consolidation or recovery/);
   assert.match(protocol, /one row per original ID.*source_id.*finding_id.*exclude_reason.*zero observations supply `\[\]`/);
   assert.match(protocol, /`current-scope`, `request` and `final` modes.*including clean reports/);
   assert.match(state, /partial recurrences.*ID suffix or passage cannot justify exclusion.*distinct remaining issue a new ID/);
@@ -2441,6 +2444,9 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(backupCommit, /optional publication fields \(`content`, `content_file`, `output_sha256`\)/);
   assert.match(backupCommit, /ignores those publication fields during backup while still rejecting any unrecognized fields/);
   assert.match(completeWrite, /complete-write[^\n]*\[--cleanup-inputs\]/);
+  assert.match(completeWrite, /--verify --propose-scope --auto-confirm-scope --cleanup-inputs --json/);
+  assert.match(reportEnvelope, /complete reread.*all current text.*cached output/);
+  assert.match(reportEnvelope, /changed and affected ranges.*reusable report or unit references.*missing coverage/);
   assert.match(completeWrite, /rejected on `record-backup` and all other `writes\.mjs` subcommands/);
   assert.match(scaffoldReport, /\(--output <project-relative-report-path> \| --output-dir <project-relative-report-dir>\)/);
   assert.match(scaffoldReport, /`envelope\.report_id` is optional when a valid `stage` or `--preset` is provided/);
@@ -2797,7 +2803,7 @@ test("operations, state, revise-draft gates, and architecture docs stay synchron
 
   assert.match(findingAllocation, /--record-findings/);
   assert.match(scaffoldReport, /\[--record-findings\]/);
-  assert.match(scaffoldReport, /Pass `--record-findings` to publish and ingest the report into the tracker/);
+  assert.match(scaffoldReport, /`--record-findings --cleanup-inputs --json`.*Omit cleanup.*consolidation or recovery.*publishes and ingests the report into the tracker/);
   assert.match(scaffoldReport, /after ingestion when `--record-findings` is set/);
   assert.match(setPending, /--session-note-stdin/);
   assert.match(setPending, /strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`/);
@@ -2869,7 +2875,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M8
   assert.match(reviewerPrompt, /full citation \+ brief rationale in cell 3; unchanged assertion in cell 5, no citation/);
   assert.match(sourceFidelity, /preserve the reviewer's cell 3 rationale \(never strip it down to a bare path-and-line citation\)/);
   assert.match(bothPublicationRoutes, /rechecks scope currency and exact input versions; do not run a redundant `intake-inventory\.mjs` or separate hash check beforehand/);
-  assert.match(bothDiagnosticsRoutes, /publish and ingest a single report \(including clean reports\) in one locked invocation through \[Scaffold report\][^\n]*with `--record-findings`/);
+  assert.match(bothDiagnosticsRoutes, /publish and ingest a single report \(including clean reports\) in one locked invocation through \[Scaffold report\][^\n]*with `--record-findings --cleanup-inputs --json`/);
   assert.match(bothDiagnosticsRoutes, /or publish each report and record a multi-report batch together through `findings\.mjs record-findings`/);
 
   assert.doesNotMatch(draft, /Write the session note with `Operation: intake` first/);

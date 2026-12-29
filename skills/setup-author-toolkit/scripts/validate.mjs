@@ -98,8 +98,9 @@ With exactly one --project-root, draft-baseline Markdown also receives
 current-scope citation checks and derived baselines must match the confirmed
 scope and current manuscript versions; standalone and pure --manifest modes stay structural.
 Each passing --review-job prints declared progress and the next structural step.
-Add --project-root DIR to check ordered versions against the confirmed scope
-and validate each fresh job's linked reader-state. Request jobs may use a subset.
+Add --project-root DIR to check ordered versions against the confirmed scope,
+verify file hashes and line counts against the manuscript and validate each
+fresh job's linked reader-state. Request jobs may use a subset.
 Check authorization and evidence separately, including before collection.
 Passing draft-baseline checks also print an indented disposition summary line
 and any non-blocking warning lines. Passing project checks also print any
@@ -276,6 +277,7 @@ async function main() {
   }
 
   let reviewScope;
+  const reviewSources = new Map();
   for (const file of selection.manifests) {
     const inspection = await inspectProjectManifest(file);
     const { warnings } = inspection.valid && inspection.manifest
@@ -378,7 +380,7 @@ async function main() {
         } else {
           value = await readJson(file);
           result = type.key === "reviewJobs" && checkReviewProject
-            ? await validateReviewJobWithProject(value, selectedProjectRoot, reviewScope)
+            ? await validateReviewJobWithProject(value, selectedProjectRoot, reviewScope, reviewSources)
             : type.validate(value);
         }
         check(displayPath(file), result, type.key === "reviewJobs" ? value : null);

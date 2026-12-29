@@ -188,7 +188,7 @@
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
-      "sha256": "016b7bdd3b4d679d02508698bf95e648292cfd64506396d281ffefa4e86dc316"
+      "sha256": "8002a79148376e8d591dd0d74b73080d282f4e8f8a9be36766d6c4c61af09614"
     },
     {
       "path": "scripts/lib/evidence-retention.mjs",
@@ -228,7 +228,7 @@
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
-      "sha256": "7512eaaddd55a3fb5bff76e96e694cd3bd90162c60f569a54c8c03538605ff5b"
+      "sha256": "45f156b5bc1850e02d780e24537d54548952a1cf3751c1c67a8e5591045a2c49"
     },
     {
       "path": "scripts/lib/manifest.mjs",
@@ -304,11 +304,11 @@
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",
-      "sha256": "a0ae1bbf1ba83e83eb8d72817d219015e774702dd3226cdf4159613ce607e89a"
+      "sha256": "5c42d17114b8407cf06cbad1367bda30f2bb12b36b857f039ff6270eb8e8b57c"
     },
     {
       "path": "scripts/lib/review.mjs",
-      "sha256": "d31b681b241cce903ebeb38b50a59d0f3169efcf426297f85e9e56b9983f7bf6"
+      "sha256": "a21ca81a3e5c0207e291f0e30fbe19edf0bad71e22b6cd47bcf60f1863324e61"
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
@@ -368,7 +368,7 @@
     },
     {
       "path": "scripts/lib/write-operations.mjs",
-      "sha256": "751202ca8d21ffa8dd0f18b494198245680f8e1f38ab47ac141642fbb0e92497"
+      "sha256": "e5f02434d32e1db7b3631dfcbcd188e933d18c864476eb963d6d8db0898ee0f5"
     },
     {
       "path": "scripts/licenses/ajv-formats.txt",
@@ -448,7 +448,7 @@
     },
     {
       "path": "scripts/stage-review.mjs",
-      "sha256": "4c755ffb27d2d546c820c996cf5af079084c9ecdebd4db77143544389286ecd3"
+      "sha256": "aea073a7834858e959e776b19b4216086510e7a6d722d3ecc0b6a97d4628d313"
     },
     {
       "path": "scripts/status.mjs",
@@ -460,11 +460,11 @@
     },
     {
       "path": "scripts/validate.mjs",
-      "sha256": "5887ae23f9ac611cb2350b93d444e3388888ffedc5d5d782305ce9d12403702a"
+      "sha256": "13c3679a71e47a69e60d4f2ba35f91c399b0e668b279b55b8b3adc4bb89d80e7"
     },
     {
       "path": "scripts/writes.mjs",
-      "sha256": "2b3ccb5c5acc51921f6dfa42b7383a576d12b3b842a96fe7ba5657be13d60f4a"
+      "sha256": "e9f7541c798525eca4c327ee45fd1d046a19d825b8a7ca7ae4aa57f2afe1b28f"
     }
   ]
 }

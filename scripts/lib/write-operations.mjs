@@ -683,10 +683,12 @@ export async function completeWrite(manifestPath, selection, { locked = false } 
         output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
         output.verification.valid = false;
       }
-      if (!output.verification.valid) return output;
+    } else if (selection.verify) {
+      output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
     }
-    if (selection.cleanupInputs) output.cleaned_inputs = await cleanupWriteInputs(project, cleanupTargets);
-    if (selection.verify && !selection.proposeScope) output.verification = await verifyPostWrite(manifestPath, selection.scopeId);
+    if (selection.cleanupInputs && (!selection.verify || output.verification.valid)) {
+      output.cleaned_inputs = await cleanupWriteInputs(project, cleanupTargets);
+    }
     return output;
   }
 
