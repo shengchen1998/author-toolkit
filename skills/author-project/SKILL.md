@@ -23,11 +23,12 @@ Accept one operation per invocation. Return the result to the active strategy, w
 | `check --digest` | `node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --digest --json [--require-sibling NAME ...]` | Run one installation, requested-sibling, entry-file, project-validation, and ordinary-status check; return the bounded validated projection in JSON and refresh the navigation cache |
 | `status --digest` | `node <setup-skill-root>/scripts/project-digest.mjs --project-root <project-root>` | Generate the bounded `PROJECT_STATE.md` navigation cache after complete project validation, with a UTC generation-time snapshot, finding counts, current-scope execution evidence, latest pointers, and the recorded next action when execution evidence permits; otherwise show the reconciliation route |
 | `next-finding-id` | Uppercase audit prefix and positive batch count | Return an unused consecutive ID block after all tracker and immutable-report history |
+| `review-matches` | Manifest, draft, hash and count | Preview prior observations and decisions for the caller |
 | `record-findings` | Project root and one or more immutable report paths beneath the registered reports path | Under the shared write lock, validate and atomically insert or update finding rows and one Audit runs row per report while preserving author decisions |
 | `decide` | Manifest, finding ID, status, reason, optional report and timestamp | Record one author decision or invalidation under lock |
 | `decide-batch` | Manifest and undecided findings with linked reports | Validate and publish invalidations or revalidations together, then refresh brief and cache |
 | `intake-inventory` | Project root or manifest path | Return every manuscript path, Unicode code-point count, SHA-256 hash, and non-manuscript exclusion as read-only JSON; reading order remains a scope decision |
-| `scaffold-report` | Manifest, destination, body, skill name and report v2 envelope or preset fields. Reviews also require the original draft, its SHA-256 and finding count, and dispositions | Fill skill version and presets, default omitted final findings to `findings: []`, reconcile review IDs and validate before create-only writing |
+| `scaffold-report` | Manifest, body, envelope, destination or preview. Reviews require draft, hash, count and dispositions | Fill presets and skill version, map observations, validate and preview review findings or publish create-only |
 | `coverage-index` | Project manifest and one complete operation entry | Validate the referenced full local coverage units and reports, preserve other operations, and atomically update the living coverage index |
 | `evidence-retention` | Project root; optional operation; explicit enable and apply for migration | Preview bounded audit-evidence retention or migrate and apply it while protecting current and recovery references |
 | `review-brief` | Project root, living tracker, and optional output path | Regenerate every resolved and dismissed tracker decision with exact locations, reasons, and report paths; validate and atomically replace the disposable brief |
@@ -51,6 +52,7 @@ For each operation below, read the [opening project-operation rules](references/
 | Operations | Required sections in `operations.md` |
 |---|---|
 | `next-finding-id` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Finding allocation and ingestion](references/operations.md#finding-allocation-and-ingestion) |
+| `review-matches` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity) and [Review matches](references/operations.md#review-matches) |
 | `record-findings` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Shared scope and evidence](references/operations.md#shared-scope-and-evidence); [Finding allocation and ingestion](references/operations.md#finding-allocation-and-ingestion) |
 | `decide`, `decide-batch` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Recording finding decisions](references/operations.md#recording-finding-decisions); [Review brief](references/operations.md#review-brief) |
 | `intake-inventory` | [Paths and manifest identity](references/operations.md#paths-and-manifest-identity); [Intake inventory](references/operations.md#intake-inventory) |

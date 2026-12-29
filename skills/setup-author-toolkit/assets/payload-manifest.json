@@ -92,11 +92,11 @@
     },
     {
       "path": "assets/references/terminology.md",
-      "sha256": "dd158da29ea4421b65555cacb18652b64b67761ded39188265f405942f95ca8a"
+      "sha256": "2f504bc1788ca8dd453cba51ef9523f08dd4db092b66caca07415ca5c40fbe47"
     },
     {
       "path": "assets/references/workflow-reporting.md",
-      "sha256": "cd52378f407fb4a120a4a4743fc0503a8b0d73b5d5feb4069401916d48552b3a"
+      "sha256": "3559aeea6bda16b90d9039e88fdbad181b30695f64e156fab30033938d4e9fd5"
     },
     {
       "path": "assets/setup/existing-project.md",
@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "19b58783fd8dafafbe21d904b7e65333df47e8c1c2885ad215f3d79a8fb42974"
+      "sha256": "31d4e6857fd3408e2f6752e1e96923c6350c5108c2fb8ad214261e6185604eb8"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -180,7 +180,7 @@
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
-      "sha256": "eaf5543e522ae68afa1fe82a63ec5dc98626e6ef3e4545f5d341d535bdc3190e"
+      "sha256": "0ab666ec78c30be75606b7793562800ca84b60f16df1f62c752c011cd499589b"
     },
     {
       "path": "scripts/lib/edit-batch.mjs",
@@ -220,11 +220,11 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "a68363cd068dfb0e78540f72169516fff9678cdcb503e098335b61d1d2d7c994"
+      "sha256": "b2471c474d506c9b9b21252ad630d4d491b514c09a031179a1a7c4740e57ae5c"
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "71f18fc1adc86621889bcdd4553c42978778eccac48e0449292a9676cc6337b7"
+      "sha256": "d9d669d3067b56cfac68bc36b65623983496f67d84f1997ee42fb367c46c77f1"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -288,11 +288,11 @@
     },
     {
       "path": "scripts/lib/report-inputs.mjs",
-      "sha256": "3fe0fb3cce4fd32178d7069b30302a83afec29fc8605bcd40ce17a50bef6074e"
+      "sha256": "63703297b08b09805fcdeb063f4ba401340f1cbb5b596fa88740d05335b4b71d"
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "01c4b18302457820363c6cc7c5d78ffe54d6837875ea59cb15413194e8c48f05"
+      "sha256": "6eb8b53bae7adff7a3d5054de3b20381b78f118a298b8bdff9069476504f373c"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -303,8 +303,16 @@
       "sha256": "b67125c6e58d8a7135bb038a4e49868e71bfa4e769963ff1b6ddb5f0bf313601"
     },
     {
+      "path": "scripts/lib/review-matches.mjs",
+      "sha256": "5a3eecf41144f7fbdaaede0d370079513eac6103d7599a09dbb6035c5dad5982"
+    },
+    {
       "path": "scripts/lib/review-reconciliation.mjs",
-      "sha256": "5c42d17114b8407cf06cbad1367bda30f2bb12b36b857f039ff6270eb8e8b57c"
+      "sha256": "72bcba8343a6bdeef6356f305ce551588811d747b01dddca66d2af9c3d87348f"
+    },
+    {
+      "path": "scripts/lib/review-synthesis.mjs",
+      "sha256": "2ac323815501954aefbf0ada2c08dcef987ec1e470f303e9a0905362f88deade"
     },
     {
       "path": "scripts/lib/review.mjs",
@@ -436,7 +444,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "68caca175bef79b8f27a845264c37cc8d69c2b0478c5ddc91a9543cafd3d6577"
+      "sha256": "1c2097bd066709412d69cb44113d2e430f43768a41de024a3762873e6ca86d5d"
     },
     {
       "path": "scripts/set-pending.mjs",
@@ -460,7 +468,7 @@
     },
     {
       "path": "scripts/validate.mjs",
-      "sha256": "13c3679a71e47a69e60d4f2ba35f91c399b0e668b279b55b8b3adc4bb89d80e7"
+      "sha256": "1f1c9aa50e0ca3795a98cffb40138bcaa73c4a520b870d9abf992a9c317a6521"
     },
     {
       "path": "scripts/writes.mjs",

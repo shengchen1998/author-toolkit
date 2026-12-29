@@ -243,6 +243,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
     { encoding: "utf8" },
   );
   assert.equal(findingsHelp.status, 0, findingsHelp.stderr);
+  assert.match(findingsHelp.stdout, /review-matches .*--review-draft-sha256 HASH --review-draft-count N/);
   assert.match(
     findingsHelp.stdout,
     /findings\.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT \[--report PATH\] \[--updated-at TIMESTAMP\]/,
@@ -283,6 +284,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   assert.match(scaffoldHelp.stdout, /--record-findings/);
   assert.match(scaffoldHelp.stdout, /--review-draft-sha256/);
   assert.match(scaffoldHelp.stdout, /--review-draft-count/);
+  assert.match(scaffoldHelp.stdout, /--preview/);
+  assert.match(scaffoldHelp.stdout, /adjustment_reason/);
   assert.match(scaffoldHelp.stdout, /--cleanup-inputs/);
   assert.match(scaffoldHelp.stdout, /defaults an omitted report_id to/);
 

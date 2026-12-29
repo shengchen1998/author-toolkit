@@ -68,6 +68,7 @@ export { recordScope } from "./scope.mjs";
 export { reportInputHashes } from "./report-inputs.mjs";
 export { parseJson, resolveProjectInput } from "./state-files.mjs";
 export { stageReviewDraft } from "./review-draft.mjs";
+export { reviewMatches } from "./review-matches.mjs";
 export { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
 export { inspectManifestValue, inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
 export { initializeExistingProject } from "./project-initialization.mjs";

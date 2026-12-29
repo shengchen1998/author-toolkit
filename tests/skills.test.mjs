@@ -824,6 +824,7 @@ test("author-project routes operations to targeted reference sections", async ()
 
   const operationNames = [
     "next-finding-id",
+    "review-matches",
     "record-findings",
     "decide",
     "decide-batch",
@@ -2280,6 +2281,12 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /intent` and `standards` chunk work may run in parallel/i);
   assert.match(protocol, /fresh` reading is strictly sequential/i);
   assert.match(protocol, /same logical reviewer/i);
+  assert.match(protocol, /--synthesis-input --child-sha256 'PATH=HASH' --json/);
+  assert.match(protocol, /only `synthesis_input`.*Never open child reports in the reviewer context/);
+  assert.match(protocol, /actual inputs sent.*synthesis_input_sha256.*Never give it to `fresh`/);
+  assert.match(handoff, /separately supplied `synthesis_input`.*never open the named reports/);
+  assert.match(protocol, /review-matches.*Replace provisional IDs/);
+  assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence.*--preview/);
   assert.match(protocol, /only its own reader-state/i);
   assert.match(protocol, /three perspectives remain isolated/i);
   assert.match(protocol, /final fresh[\s\S]*actual manuscript text/i);

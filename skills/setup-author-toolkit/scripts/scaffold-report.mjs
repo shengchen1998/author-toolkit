@@ -24,13 +24,13 @@ function argumentError(message) {
 function usage() {
   console.log(`Usage:
   node scripts/scaffold-report.mjs --manifest FILE
-    (--output PATH | --output-dir PATH)
+    (--output PATH | --output-dir PATH | --preview)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE]
     [--preset STAGE --scope-id ID [--input PATH ...]]
     [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
-    [--record-findings [--reuse-finding-id ID ...]] [--cleanup-inputs] [--json]
+    [--record-findings] [--reuse-finding-id ID ...] [--cleanup-inputs] [--json]
 
 Create one report v2 beneath the manifest's registered reports path.
 Supply either --output PATH or --output-dir PATH (mutually exclusive).
@@ -41,7 +41,7 @@ The body must not contain fenced code blocks; the CLI appends the single
 fenced report v2 \`json\` block. The envelope supplies report fields and findings;
 skill.name selects the installed sibling SKILL.md whose declared version fills
 skill.version. A conflicting supplied skill.version is rejected. The CLI defaults
-a missing findings field to [] and defaults an omitted report_id to
+a missing findings field to [] outside reviews and defaults an omitted report_id to
 <STAGE>-<YYYYMMDDTHHMMSSZ> when a valid stage is present. created_at is optional;
 when both --created-at and envelope.created_at are omitted, the CLI uses the current UTC time.
 Same-second reruns can add -002, -003, ... after Z to automatic filenames and
@@ -96,7 +96,15 @@ bytes it parses and records the hash and original count in the report and JSON
 review_draft. --review-dispositions is a JSON array with one row per original ID:
 {"source_id":"READER-012","finding_id":"READER-003"} or
 {"source_id":"READER-013","exclude_reason":"Outside the assigned passage"}.
-Every final finding needs a source of the same audit. Merges are allowed.
+For one source per retained ID, omit envelope.findings to carry forward the
+draft observations with the mapped IDs. Repeat --reuse-finding-id for repeats.
+Only technique and issue come from history. For merges or editorial changes
+supply the full final findings array (omit technique and issue on named repeats).
+Every final finding needs a source of the same audit. On each mapping where
+severity or confidence changes, include a nonblank adjustment_reason.
+Use --preview with the same review inputs and reuse flags to see final findings
+and changed fields as JSON. It writes nothing, does not reserve IDs or ingest
+findings, and excludes --cleanup-inputs. Recheck at publication.
 Preserve each declared draft input path, version type and version. Additional
 inputs are allowed. Keep identity fields consistent in engine.notes and never
 raise declared operation or language coverage.
@@ -148,6 +156,9 @@ function options(args) {
     const argument = args[index];
     if (argument === "--json") {
       result.json = true;
+    } else if (argument === "--preview") {
+      result.preview = true;
+      result.json = true;
     } else if (argument === "--cleanup-inputs") {
       result.cleanupInputs = true;
     } else if (argument === "--no-baseline-dependency") {
@@ -179,7 +190,10 @@ function options(args) {
   if (result.output && result.outputDir) {
     throw argumentError("--output and --output-dir are mutually exclusive");
   }
-  if (!result.output && !result.outputDir) {
+  if (result.preview && (!result.reviewDraftFile || result.cleanupInputs || result.accumulate)) {
+    throw argumentError("--preview requires --review-draft and excludes --cleanup-inputs and --accumulate");
+  }
+  if (!result.output && !result.outputDir && !result.preview) {
     throw argumentError("either --output or --output-dir is required");
   }
   for (const field of ["manifest", "body", "envelope"]) {
@@ -204,7 +218,7 @@ function options(args) {
       result.audits.some((name) => !proseAudits.has(name)))) {
     throw argumentError("--audit requires --preset prose and unique standard audit names");
   }
-  if (result.reuseFindingIds.length && !result.recordFindings) {
+  if (result.reuseFindingIds.length && !result.recordFindings && !result.preview) {
     throw argumentError("--reuse-finding-id requires --record-findings");
   }
   if (new Set(result.reuseFindingIds).size !== result.reuseFindingIds.length) {
@@ -251,8 +265,9 @@ try {
       audits: selection.audits,
       reuseFindingIds: selection.reuseFindingIds,
       cleanupInputs: selection.cleanupInputs,
+      preview: selection.preview,
     });
-    const warnings = timestampWarnings(result.created_at, "created_at");
+    const warnings = result.preview ? [] : timestampWarnings(result.created_at, "created_at");
     if (selection.json) {
       console.log(JSON.stringify({ valid: true, ...result, ...(warnings.length ? { warnings } : {}) }, null, 2));
     } else {

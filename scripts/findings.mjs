@@ -14,6 +14,7 @@ import {
   recordFindings,
   reportFindingIdentities,
   resolveProjectInput,
+  reviewMatches,
   trackerFindingHistory,
   trackerFindingRows,
   validateManifest,
@@ -29,11 +30,21 @@ function argumentError(message) {
 function usage() {
   console.log(`Usage:
   node scripts/findings.mjs next-finding-id PREFIX --manifest FILE [--count N]
+  node scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N [--json]
   node scripts/findings.mjs record-findings --manifest FILE --report FILE...
   node scripts/findings.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT [--report PATH] [--updated-at TIMESTAMP]
   node scripts/findings.mjs decide-batch --manifest FILE --batch FILE|- [--json]
 
 JSON is the default output. The optional --json flag preserves it.
+
+review-matches is a read-only preview for the caller after independent review.
+Pass the staged path (relative to the project root), digest and count unchanged.
+For each original observation it shows up to 12 tracker candidates and the
+omitted_count. If a decision cites a clean report, report names the latest
+registered observation and current_report names the decision's evidence.
+Inspect unavailable and omitted_unavailable_count for missing observations.
+Check the actual issue, text and decision in the linked reports.
+Signals never assign IDs or decide whether to merge, reopen or exclude.
 
 Allocate IDs from all tracker and immutable-report history. Record a complete
 report batch under the shared write lock as one finding batch upsert, atomically
@@ -59,13 +70,24 @@ cache, or session notes. Relative --report paths resolve against the manifest's
 project root; absolute paths are preserved.`);
 }
 
-function options(args) {
+function options(args, operation) {
   const result = { reports: [] };
+  const reviewFlags = {
+    "--review-draft": "reviewDraftFile",
+    "--review-draft-sha256": "reviewDraftSha256",
+    "--review-draft-count": "reviewDraftCount",
+  };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--json") continue;
     const hasValue = args[index + 1] && args[index + 1] !== "--json";
     if (args[index] === "--manifest" && hasValue) result.manifest = path.resolve(args[++index]);
-    else if (args[index] === "--count" && hasValue) result.count = Number(args[++index]);
+    else if (operation === "review-matches") {
+      const flag = args[index];
+      if (!Object.hasOwn(reviewFlags, flag) || !hasValue || args[index + 1].startsWith("--") || result[reviewFlags[flag]] !== undefined) {
+        throw argumentError(`Unknown, duplicate or incomplete review-matches argument: ${flag}`);
+      }
+      result[reviewFlags[flag]] = args[++index];
+    } else if (args[index] === "--count" && hasValue) result.count = Number(args[++index]);
     else if (args[index] === "--report" && hasValue) result.reports.push(args[++index]);
     else if (args[index] === "--finding-id" && hasValue) result.findingId = args[++index];
     else if (args[index] === "--status" && hasValue) result.status = args[++index];
@@ -87,13 +109,19 @@ async function main() {
   }
   const operation = args.shift();
   const prefix = operation === "next-finding-id" ? args.shift() : undefined;
-  const selection = options(args);
-  if (!selection.manifest || !["next-finding-id", "record-findings", "decide", "decide-batch"].includes(operation)) {
-    throw argumentError("expected next-finding-id PREFIX, record-findings, decide or decide-batch, plus --manifest FILE");
+  const selection = options(args, operation);
+  if (!selection.manifest || !["next-finding-id", "review-matches", "record-findings", "decide", "decide-batch"].includes(operation)) {
+    throw argumentError("expected next-finding-id PREFIX, review-matches, record-findings, decide or decide-batch, plus --manifest FILE");
   }
   const decisionFlags = ["findingId", "status", "reason", "updatedAt"]
     .filter((name) => selection[name] !== undefined);
-  if (operation === "decide-batch") {
+  if (operation === "review-matches") {
+    if (!selection.reviewDraftFile || !selection.reviewDraftSha256 || !/^(0|[1-9]\d*)$/.test(selection.reviewDraftCount) ||
+        !Number.isSafeInteger(Number(selection.reviewDraftCount))) {
+      throw argumentError("review-matches requires --review-draft FILE --review-draft-sha256 HASH --review-draft-count N");
+    }
+    selection.reviewDraftCount = Number(selection.reviewDraftCount);
+  } else if (operation === "decide-batch") {
     if (!selection.batch || selection.reports.length || selection.count !== undefined || decisionFlags.length) {
       throw argumentError("decide-batch requires --batch FILE|- and no other decision flags");
     }
@@ -121,6 +149,10 @@ async function main() {
     throw new Error("findings tools require a valid v3.1 project manifest");
   }
   selection.reports = selection.reports.map((report) => resolveProjectInput(projectRoot, report));
+  if (operation === "review-matches") {
+    console.log(JSON.stringify(await reviewMatches(selection, manifest), null, 2));
+    return;
+  }
   if (operation === "decide-batch") {
     const input = selection.batch === "-" ? await text(process.stdin)
       : await readFile(resolveProjectInput(projectRoot, selection.batch), "utf8");

@@ -1,6 +1,7 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
+import { readManuscriptSource } from "./intake-inventory.mjs";
 import { reportEvidenceValue } from "./markdown.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
@@ -10,6 +11,29 @@ export async function assertRegularFile(root, target) {
   if (!(await lstat(target)).isFile() || !isInsideRoot(await realpath(root), await realpath(target))) {
     throw new Error(`expected a regular file beneath ${root}: ${target}`);
   }
+}
+
+export function quotationMatches(source, quotation) {
+  if (!/[…]|\.\.\./.test(quotation)) return source.includes(quotation);
+  const fragments = quotation.split(/…|\.\.\./).filter((fragment) => fragment.length > 0);
+  if (fragments.length === 0) return false;
+  let offset = 0;
+  for (const fragment of fragments) {
+    const index = source.indexOf(fragment, offset);
+    if (index === -1) return false;
+    offset = index + fragment.length;
+  }
+  return true;
+}
+
+export async function readReviewSource(root, file, expectedHash) {
+  if (!validateRelativePath(file).valid) throw new Error("expected a portable manuscript path");
+  const absolute = path.resolve(root, file);
+  await assertRegularFile(root, absolute);
+  const manuscript = await readManuscriptSource({ absolute, path: file });
+  if (manuscript.sha256 !== expectedHash) throw new Error(`manuscript changed: ${file}`);
+  const text = manuscript.text.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
+  return { text, lines: text.split("\n", manuscript.segments.length) };
 }
 
 // Cache within one inspection only. Publication and subsequent checks need a

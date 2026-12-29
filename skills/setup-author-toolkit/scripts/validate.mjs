@@ -29,11 +29,14 @@ import {
   resolveProjectInput,
 } from "./lib/index.mjs";
 import { assertRegularFile, inspectReportInputs, reportInputHashes } from "./lib/report-inputs.mjs";
+import { synthesisInput } from "./lib/review-synthesis.mjs";
 import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
+import { sha256 } from "./lib/state-files.mjs";
 import { isInsideRoot } from "./lib/tmp-cleanup.mjs";
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
+const synthesis = args.includes("--synthesis-input");
 const details = args.includes("--details");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const examples = ["fiction-revision-en", "fiction-revision-zh"];
@@ -78,6 +81,7 @@ function usage() {
   node scripts/validate.mjs [--draft-baseline FILE]...
   node scripts/validate.mjs [--coverage-unit FILE] [--coverage-index FILE]...
   node scripts/validate.mjs [--review-job FILE] [--review-brief FILE --tracker FILE] [--reader-state FILE] [--story-state FILE]...
+  node scripts/validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 PATH=HASH [--child-sha256 PATH=HASH]... --json
 
 With no inputs, all schemas, example manifests, and reports are checked.
 Add --json to any invocation for { valid, checks, failures } on stdout
@@ -101,6 +105,13 @@ Each passing --review-job prints declared progress and the next structural step.
 Add --project-root DIR to check ordered versions against the confirmed scope,
 verify file hashes and line counts against the manuscript and validate each
 fresh job's linked reader-state. Request jobs may use a subset.
+For one intent or standards job at next volume or book, --synthesis-input
+requires each direct child report's project-relative path and published SHA-256.
+After successful validation give only the job check's synthesis_input to the
+reviewer. Its inputs identify draft dependencies. Keep the reports private.
+Missing reconciliation evidence blocks projection. Record the accompanying
+synthesis_input_sha256 (SHA-256 of UTF-8 JSON.stringify(synthesis_input))
+with the actual dispatch. A digest alone cannot prove reviewer isolation.
 Check authorization and evidence separately, including before collection.
 Passing draft-baseline checks also print an indented disposition summary line
 and any non-blocking warning lines. Passing project checks also print any
@@ -122,6 +133,7 @@ async function markdownFiles(directory) {
 }
 
 function parseArguments(args) {
+  const childHashes = new Map();
   const selection = {
     manifests: [],
     projectRoots: [],
@@ -139,7 +151,13 @@ function parseArguments(args) {
 
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
-    if (argument === "--json" || argument === "--details") continue;
+    if (argument === "--json" || argument === "--details" || argument === "--synthesis-input") continue;
+    if (argument === "--child-sha256") {
+      const match = args[++index]?.match(/^(.+)=([a-f0-9]{64})$/);
+      if (!match || childHashes.has(match[1])) throw new Error("--child-sha256 requires a distinct PATH=HASH");
+      childHashes.set(match[1], match[2]);
+      continue;
+    }
     const destination = destinations[argument];
     if (!Object.hasOwn(destinations, argument) || !args[index + 1] || args[index + 1].startsWith("--")) {
       throw new Error(`Unknown or incomplete argument: ${argument}`);
@@ -148,7 +166,14 @@ function parseArguments(args) {
     selection[destination].push(["manifests", "projectRoots"].includes(destination) ? path.resolve(value) : value);
     index += 1;
   }
-  return selection;
+  if (synthesis || childHashes.size) {
+    const count = Object.values(selection).reduce((sum, files) => sum + files.length, 0);
+    if (!synthesis || !childHashes.size || !json || count !== 2 ||
+        selection.reviewJobs.length !== 1 || selection.projectRoots.length !== 1) {
+      throw new Error("--synthesis-input requires --json, one --project-root, one --review-job and --child-sha256 for each child");
+    }
+  }
+  return { selection, childHashes };
 }
 
 function diagnostic({ instancePath, keyword, code, message }) {
@@ -171,7 +196,7 @@ function reviewProgress(job, coverage) {
 }
 
 async function main() {
-  const selection = parseArguments(args);
+  const { selection, childHashes } = parseArguments(args);
   selection.manifests.push(...selection.projectRoots.map((projectRoot) =>
     path.join(projectRoot, ".author-toolkit", "project.json"),
   ));
@@ -234,6 +259,10 @@ async function main() {
       if (result.warnings?.length) row.warnings = result.warnings.map(diagnostic);
       if (hasDraftBaselineSummary(result.summary)) row.summary = result.summary;
       if (result.report) row.report = result.report;
+      if (result.synthesis_input) {
+        row.synthesis_input = result.synthesis_input;
+        row.synthesis_input_sha256 = sha256(JSON.stringify(row.synthesis_input));
+      }
       if (progress) Object.assign(row, { progress, next: result.next });
       rows.push(row);
       return;
@@ -276,7 +305,7 @@ async function main() {
     }
   }
 
-  let reviewScope;
+  let reviewManifest;
   const reviewSources = new Map();
   for (const file of selection.manifests) {
     const inspection = await inspectProjectManifest(file);
@@ -292,7 +321,7 @@ async function main() {
         );
       }
     }
-    if (inspection.valid && checkReviewProject) reviewScope = inspection.manifest.current_scope;
+    if (inspection.valid && checkReviewProject) reviewManifest = inspection.manifest;
     if (!json) {
       for (const warning of warnings) {
         console.log(`  warning: ${warning.instancePath || "/"} ${warning.message}`);
@@ -378,10 +407,14 @@ async function main() {
                 ...(type.key === "reviewBriefs" ? [await readFile(selection.trackers[0], "utf8")] : []),
               );
         } else {
+          if (synthesis) await assertRegularFile(selectedProjectRoot, file);
           value = await readJson(file);
           result = type.key === "reviewJobs" && checkReviewProject
-            ? await validateReviewJobWithProject(value, selectedProjectRoot, reviewScope, reviewSources)
+            ? await validateReviewJobWithProject(value, selectedProjectRoot, reviewManifest?.current_scope, reviewSources)
             : type.validate(value);
+          if (synthesis && result.valid) {
+            result.synthesis_input = await synthesisInput(selectedProjectRoot, reviewManifest, value, result.next, childHashes);
+          }
         }
         check(displayPath(file), result, type.key === "reviewJobs" ? value : null);
       } catch (error) {

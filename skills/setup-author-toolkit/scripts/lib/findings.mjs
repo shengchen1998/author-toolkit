@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { compareReports } from "./artifact-time.mjs";
 import { findingIdentity, sameFindingIdentity, validateFindingIdentity } from "./finding-identity.mjs";
 import {
   languageCoverageFromEngineNotes,
@@ -8,7 +9,7 @@ import {
   validateEvidenceReport,
 } from "./markdown.mjs";
 import { validateRelativePath } from "./schemas.mjs";
-import { splitTrackerRow, trackerFindingRows, trackerReportPath } from "./tracker.mjs";
+import { splitTrackerRow, trackerAuditRunReports, trackerFindingRows, trackerReportPath } from "./tracker.mjs";
 import { codeSpan, syncTrackerFindingHistory, trackerFindingHistory, validateTrackerFindingHistory } from "./tracker-history.mjs";
 
 export const EVIDENCE_REPORT_STAGES = new Set(["draft-baseline", "diagnostics", "current-scope-review", "final-review"]);
@@ -89,8 +90,21 @@ export function validateFindingBatch(reports, trackerMarkdown, history = [], { b
   return { valid: errors.length === 0, errors };
 }
 
+// A decision can cite the clean report that verified a fix. Its absence of
+// observations must never turn a different issue at that location into a match.
+export function findingReportForRow(row, history, registeredPaths) {
+  const path = trackerReportPath(row.report);
+  const current = history.find((report) => report.path === path);
+  if (!current || current.envelope.findings?.some((finding) => finding.id === row.id)) return current;
+  if (!["resolved", "dismissed"].includes(row.status)) return undefined;
+  return history.filter((report) => registeredPaths.has(report.path) && report.envelope.stage === row.stage &&
+    report.envelope.findings?.some((finding) => finding.id === row.id && finding.audit === row.audit))
+    .sort(compareReports).at(-1);
+}
+
 export function reuseFindingIdentities(envelope, ids, tracker, history, { bounded }) {
   const rows = trackerFindingRows(tracker);
+  const registered = trackerAuditRunReports(tracker).reports;
   if (bounded) {
     if ((tracker.match(/^ {0,3}##[ \t]+Finding history[ \t]*$/gm) ?? []).length !== 1) {
       throw new Error("expected exactly one ## Finding history section for bounded reuse");
@@ -110,8 +124,8 @@ export function reuseFindingIdentities(envelope, ids, tracker, history, { bounde
     }
     const row = rows.find((candidate) => candidate.id === id);
     const entry = entries.find((candidate) => candidate.id === id);
-    const reportPath = row ? trackerReportPath(row.report) : entry?.report;
-    const current = history.find((report) => report.path === reportPath);
+    const current = row ? findingReportForRow(row, history, registered)
+      : history.find((report) => report.path === entry?.report);
     const source = !row && !current && entry?.retention === "retired"
       ? entry
       : current?.envelope.findings?.find((candidate) => candidate.id === id);
@@ -172,6 +186,7 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
   const lines = markdown.split(/\r?\n/);
   const table = trackerTable(lines, "Findings", "Finding ID");
   const existing = trackerFindingRows(markdown);
+  const registered = trackerAuditRunReports(markdown).reports;
   const rowIndexes = new Map(table.rows.map((row, index) => [existing[index]?.id, row]));
   const inserted = [];
   const updated = [];
@@ -181,8 +196,7 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
     for (const finding of report.envelope.findings) {
       const old = existing.find((candidate) => candidate.id === finding.id);
       if (old) {
-        const reportPath = trackerReportPath(old.report);
-        const current = history.find((candidate) => candidate.path === reportPath);
+        const current = findingReportForRow(old, history, registered);
         const previousIdentity = bounded
           ? trackerFindingHistory(markdown).find((candidate) => candidate.id === finding.id)
           : current?.envelope.findings.find((candidate) => candidate.id === finding.id);

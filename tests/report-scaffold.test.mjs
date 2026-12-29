@@ -1730,7 +1730,7 @@ test("scaffold CLI guards diagnostics and characters presets when draft-baseline
   );
 });
 
-async function reuseFixture(t, firstFinding = {}) {
+async function reuseFixture(t, firstFinding = {}, secondFinding = {}) {
   const values = await fixture(t);
   const { project, manifest, source } = values;
   const example = path.join(root, "examples", "fiction-revision-en");
@@ -1754,6 +1754,7 @@ async function reuseFixture(t, firstFinding = {}) {
     location: { file: file.path, scope: "file" }, recommendation: "Check timing.",
   }));
   Object.assign(originals[0], firstFinding);
+  Object.assign(originals[1], secondFinding);
   const first = "reports/current-scope-review/first.md";
   await writeFile(values.bodyPath, values.body);
   await writeFile(values.envelopePath, JSON.stringify({ ...source, findings: originals }));
@@ -2580,4 +2581,89 @@ test("review publication checks declared versions, coverage and identity before 
   assert.deepEqual(report.inputs[0], input);
   assert.equal(report.inputs[1].path, "dependency.md");
   assert.match(await readFile(tracker, "utf8"), /operation_coverage=partial; findings=0/);
+});
+
+test("review preview and publication keep current judgments in both directions on reused IDs", async (t) => {
+  const v = await reuseFixture(t, { severity: "warning", confidence: "deterministic" }, { severity: "suggestion" });
+  const observations = v.originals.map((original, index) => ({
+    ...original, id: `INTENT-01${index}`, issue: `Current wording ${index}`, technique: "new description",
+    severity: index ? "warning" : "suggestion", confidence: "judgment",
+    location: { ...v.repeats[index].location, line: 73, quote: "concrete is a moral position" },
+    recommendation: `Consider the current paragraph ${index}.`, exemplar: "This version only.",
+  }));
+  const fresh = { ...observations[0], id: "INTENT-012", issue: "A separate problem." };
+  const dropped = { ...fresh, id: "INTENT-013" };
+  const rows = [
+    ...observations.map((source, index) => ({ source_id: source.id, finding_id: v.originals[index].id })),
+    { source_id: fresh.id, finding_id: fresh.id },
+    { source_id: dropped.id, exclude_reason: "Duplicate observation." },
+  ];
+  const { reviewDraftFile, reviewDispositionsFile } = v.reviewFiles;
+  await writeFile(reviewDraftFile, JSON.stringify({ findings: [...observations, fresh, dropped] }));
+  await writeFile(reviewDispositionsFile, JSON.stringify(rows));
+  const { findings, ...summary } = v.source;
+  await writeFile(v.envelopePath, JSON.stringify(summary));
+  const preview = [...argumentsFor(v, v.output), ...v.flags, "--preview"];
+  const expected = [...observations.map((observation, index) => {
+    const { id, issue, technique } = v.originals[index];
+    return { ...observation, id, issue, technique };
+  }), fresh];
+  const inspected = run(preview);
+  assert.equal(inspected.status, 0, inspected.stderr);
+  const result = JSON.parse(inspected.stdout);
+  assert.equal(result.preview, true);
+  assert.deepEqual(result.findings, expected);
+  assert.deepEqual(result.changes[0].changed_fields.sort(), ["issue", "technique"]);
+  assert.deepEqual(result.changes[2].changed_fields, []);
+  assert.deepEqual(result.changes[3], rows[3]);
+  assert.equal(run([...preview, "--cleanup-inputs"]).status, 2);
+  assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+  await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+
+  const publish = [...v.args, ...v.flags];
+  for (const patch of [{ severity: "warning" }, { confidence: "deterministic" }]) {
+    const overridden = [{ ...observations[0], ...patch, id: v.originals[0].id, issue: undefined, technique: undefined },
+      { ...expected[1], issue: undefined, technique: undefined }, fresh];
+    await writeFile(v.envelopePath, JSON.stringify({ ...summary, findings: overridden }));
+    const rejected = run(publish);
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /INTENT-010 requires adjustment_reason/);
+    assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+    await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+    assert.equal(await readFile(v.bodyPath, "utf8"), v.body);
+  }
+  await writeFile(v.envelopePath, JSON.stringify(summary));
+  const published = run(publish);
+  assert.equal(published.status, 0, published.stderr);
+  const report = await readFile(path.join(v.project, v.output), "utf8");
+  assert.deepEqual(extractReportEnvelope(report).findings, result.findings);
+  assert.match(await readFile(v.tracker, "utf8"), /INTENT-001 .*line 73 .*dismissed .*Intentional gap/);
+});
+
+test("a decision citing a clean report reuses only a registered identity and preserves the decision", async (t) => {
+  const v = await reuseFixture(t);
+  const [old] = v.originals;
+  const verification = "reports/current-scope-review/verified.md";
+  await v.stageReview([]);
+  await writeFile(v.envelopePath, JSON.stringify({ ...v.source, report_id: "CLEAN-001", findings: [] }));
+  const clean = run([...argumentsFor(v, verification), "--record-findings"]);
+  assert.equal(clean.status, 0, clean.stderr);
+  const prior = (await readFile(v.tracker, "utf8")).replace(v.first, verification);
+  const original = { ...old, id: "INTENT-010", issue: "New evidence after a partial fix." };
+  const { findings, ...summary } = v.source;
+  await writeFile(v.envelopePath, JSON.stringify(summary));
+  await v.stageReview([original]);
+  await writeFile(v.reviewFiles.reviewDispositionsFile, JSON.stringify([{ source_id: original.id, finding_id: old.id }]));
+  const args = [...argumentsFor(v, v.output), "--record-findings", "--reuse-finding-id", old.id];
+  const missing = prior.split("\n").filter((line) => !line.startsWith("| current-scope-review ") || !line.includes(v.first)).join("\n");
+  await writeFile(v.tracker, missing);
+  const rejected = run(args);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /missing finding history/);
+  assert.equal(await readFile(v.tracker, "utf8"), missing);
+  await writeFile(v.tracker, prior);
+  const published = run(args);
+  assert.equal(published.status, 0, published.stderr);
+  assert.deepEqual(JSON.parse(published.stdout).record_findings.updated, [old.id]);
+  assert.match(await readFile(v.tracker, "utf8"), /INTENT-001 .*dismissed .*repeat.md.*Intentional gap/);
 });

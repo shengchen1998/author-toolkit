@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { extractReportEnvelope, validateEvidenceReport } from "../scripts/lib/index.mjs";
 import { scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
+import { readReviewObservations } from "../scripts/lib/review-reconciliation.mjs";
 import { readReport } from "./helpers.mjs";
 
 const body = "# Review\n\n## Language coverage\n\nfull\n\n## Review coverage\n\nfull";
@@ -87,4 +88,50 @@ test("review notes reject conflicting declarations in draft or final evidence", 
   assert.doesNotThrow(() => prepare(draft, [mapping], { envelope: downgraded }));
   const notes = "scope_id=book;subchecks=fresh\nreviewer=job-1 context_source=reader-state; operation_coverage=full; coverage=full";
   assert.doesNotThrow(() => prepare({ ...draft, engine: { notes } }, [mapping]));
+});
+
+test("judgment changes need a reason per affected observation, including merged sources", () => {
+  const source = draft.findings[0];
+  const second = { ...source, id: "READER-032", severity: "warning", confidence: "deterministic" };
+  const combined = { ...draft, findings: [source, second] };
+  const extra = { ...mapping, source_id: second.id };
+  const explicit = { ...envelope, findings: [{ ...finding, severity: "suggestion", confidence: "judgment" }] };
+  const first = { ...mapping, adjustment_reason: "The preceding line narrows the effect." };
+  assert.throws(() => prepare(combined, [first, extra], { envelope: explicit }), /READER-032 requires adjustment_reason/);
+  assert.throws(() => prepare(combined, [mapping, extra], { envelope: { ...envelope, findings: undefined } }), /must be an array/);
+  const { findings, ...omitted } = envelope;
+  assert.throws(() => prepare(combined, [mapping, extra], { envelope: omitted }), /explicit envelope.findings.*merged/);
+  for (const adjustment_reason of ["", "  ", null, 5]) {
+    assert.throws(() => prepare(combined, [first, { ...extra, adjustment_reason }], { envelope: explicit }), /nonblank adjustment_reason/);
+  }
+  assert.throws(() => prepare(draft, [{ ...exclusion, adjustment_reason: "Unrelated" }]), /requires only/);
+  const reason = "Reviewer's `quote`\n## Heading\n```\n<unsafe> needs context.";
+  const result = prepare(combined, [first, { ...extra, adjustment_reason: reason }], { envelope: explicit,
+    draftEvidence: { sha256: "a".repeat(64), finding_count: 2 } });
+  assert.match(result.markdown, /READER-032` → `READER-007` adjusted — .*needs context/);
+  assert.doesNotMatch(result.markdown, /<unsafe>|\n## Heading/);
+  assert.deepEqual(readReviewObservations(result.markdown, result.envelope), [source, second]);
+});
+
+test("review trace returns only retained original observations and rejects incomplete or ambiguous traces", () => {
+  const source = { ...draft.findings[0], issue: "Original \n `note` — <context>" };
+  const hidden = { ...source, id: "READER-057", issue: "Excluded note" };
+  const rows = [mapping, { ...exclusion, source_id: hidden.id }];
+  const result = prepare({ ...draft, findings: [source, hidden] }, rows, {
+    draftEvidence: { sha256: "a".repeat(64), finding_count: 2 },
+  });
+  const read = (text) => readReviewObservations(text, result.envelope);
+  assert.deepEqual(read(result.markdown.replaceAll("\n", "\r\n")), [source]);
+  for (const text of [
+    result.markdown.replace("Review reconciliation", "Other"),
+    result.markdown + "\n## Review reconciliation\n",
+    result.markdown.replace('"finding_count":2', '"finding_count":1'),
+    result.markdown.replace("`READER-057` excluded", "`READER-031` excluded"),
+    result.markdown.replace("→ `READER-007`", "→ `READER-008`"),
+    result.markdown.replace("- `READER-031`", "bad row"),
+    result.markdown.replace("Original draft", "Missing evidence"),
+  ]) assert.throws(() => read(text));
+  const clean = prepare({ findings: [] }, [], { envelope: { ...envelope, findings: [] },
+    draftEvidence: { sha256: "b".repeat(64), finding_count: 0 } });
+  assert.deepEqual(readReviewObservations(clean.markdown, clean.envelope), []);
 });

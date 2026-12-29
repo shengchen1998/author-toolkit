@@ -29,6 +29,8 @@ List only the inputs assigned to this perspective in `author-review/SKILL.md`.
 - Standards: manuscript paths and `skills/author-review/references/checklists.md`, plus `skills/author-review/references/chinese-writing-standards.md` for Chinese work; no baselines, plans, or prior reports.
 - Fresh: the next actual manuscript unit in reading order, target reader description, this reviewer's own reader-state path after the first unit, and `skills/author-review/references/checklists.md` only; no baselines, plans, prior reports, other reader-state, or author explanations.
 
+For intent or standards synthesis only, use the caller's separately supplied `synthesis_input`. Include its `inputs` in the draft and never open the named reports. Report a gap if the projection is missing. Keep observations out of this handoff.
+
 Delete the two lines that do not apply. State the fresh target reader inline in one concise metadata line without author explanation or plot summary. Keep all three perspectives isolated.
 
 ## Review task

@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { languageCoverageFromEngineNotes } from "./markdown.mjs";
 import { validateFindingV2 } from "./schemas.mjs";
+import { parseJson } from "./state-files.mjs";
 
 function inputsByPath(inputs, source) {
   if (!Array.isArray(inputs)) throw new Error(`review ${source} inputs must be an array`);
@@ -12,7 +15,7 @@ function inputsByPath(inputs, source) {
   return byPath;
 }
 
-function reviewNotes(notes = "", source) {
+export function reviewNotes(notes = "", source) {
   if (typeof notes !== "string") throw new Error(`review ${source} engine.notes must be a string`);
   const fields = new Map();
   function record(key, value) {
@@ -117,8 +120,65 @@ export function inspectReviewDraft(draft) {
   if ("inputs" in draft) inputsByPath(draft.inputs, "draft");
   return {
     reviewer: fields.get("reviewer"), unit: fields.get("unit"), scope_id: fields.get("scope_id"),
+    review_mode: fields.get("review_mode"),
     subchecks: perspective, finding_count: originalFindings(draft).size,
   };
+}
+
+function dispositionRows(sources, dispositions) {
+  const rows = new Map();
+  for (const [index, row] of dispositions.entries()) {
+    const id = row?.source_id;
+    if (!sources.has(id)) throw new Error(`unknown or missing source_id in review disposition ${index}: ${id}`);
+    if (rows.has(id)) throw new Error(`duplicate review disposition: ${id}`);
+    const retained = Object.hasOwn(row, "finding_id");
+    const allowed = retained ? ["source_id", "finding_id", "adjustment_reason"] : ["source_id", "exclude_reason"];
+    if (!Object.hasOwn(row, allowed[1]) || Object.keys(row).some((key) => !allowed.includes(key))) {
+      throw new Error(`review disposition ${id} requires only source_id and either finding_id or exclude_reason (adjustment_reason allowed with finding_id)`);
+    }
+    for (const field of ["exclude_reason", "adjustment_reason"]) {
+      if (field in row && (typeof row[field] !== "string" || !row[field].trim())) {
+        throw new Error(`review disposition ${id} requires a nonblank ${field}`);
+      }
+    }
+    rows.set(id, row);
+  }
+  for (const id of sources.keys()) {
+    if (!rows.has(id)) throw new Error(`missing review disposition: ${id}`);
+  }
+  return rows;
+}
+
+export function deriveReviewFindings(draft, dispositions, reuseFindingIds) {
+  const sources = originalFindings(draft);
+  const rows = dispositionRows(sources, dispositions);
+  const findings = new Map();
+  for (const [sourceId, source] of sources) {
+    const row = rows.get(sourceId);
+    if ("exclude_reason" in row) continue;
+    const id = row.finding_id;
+    if (findings.has(id)) throw new Error(`supply explicit envelope.findings for merged review finding ${id}`);
+    const finding = { ...source, id };
+    if (reuseFindingIds.includes(id)) {
+      delete finding.issue;
+      delete finding.technique;
+    }
+    findings.set(id, finding);
+  }
+  return [...findings.values()];
+}
+
+export function reviewChanges(draft, dispositions, findings) {
+  const sources = new Map(draft.findings.map((finding) => [finding.id, finding]));
+  const finals = new Map(findings.map((finding) => [finding.id, finding]));
+  return dispositions.map((row) => {
+    if ("exclude_reason" in row) return row;
+    const source = sources.get(row.source_id);
+    const target = finals.get(row.finding_id);
+    const fields = new Set([...Object.keys(source), ...Object.keys(target)]);
+    const changed = [...fields].filter((key) => key !== "id" && !isDeepStrictEqual(source[key], target[key]));
+    return { ...row, changed_fields: changed };
+  });
 }
 
 export function reconcileReview(body, envelope, draft, dispositions, draftEvidence) {
@@ -140,35 +200,66 @@ export function reconcileReview(body, envelope, draft, dispositions, draftEviden
   const sources = originalFindings(draft);
   const finals = new Map(envelope.findings.map((finding) => [finding?.id, finding]));
   const mapped = new Set();
-  const outcomes = new Map();
-  for (const [index, row] of dispositions.entries()) {
-    const id = row?.source_id;
-    if (!sources.has(id)) throw new Error(`unknown or missing source_id in review disposition ${index}: ${id}`);
-    if (outcomes.has(id)) throw new Error(`duplicate review disposition: ${id}`);
-    if (Object.keys(row).length !== 2 || !("finding_id" in row || "exclude_reason" in row)) {
-      throw new Error(`review disposition ${id} requires only source_id and either finding_id or exclude_reason`);
-    }
+  const rows = dispositionRows(sources, dispositions);
+  const lines = [];
+  for (const [id, finding] of sources) {
+    const row = rows.get(id);
+    let outcome;
     if ("finding_id" in row) {
       const target = finals.get(row.finding_id);
       if (!target) throw new Error(`unknown final finding for ${id}: ${row.finding_id}`);
-      if (target.audit !== sources.get(id).audit) throw new Error(`review finding audit mismatch: ${id}`);
-      mapped.add(target.id);
-      outcomes.set(id, `→ \`${target.id}\``);
-    } else {
-      if (typeof row.exclude_reason !== "string" || !row.exclude_reason.trim()) {
-        throw new Error(`review disposition ${id} requires a nonblank exclude_reason`);
+      if (target.audit !== finding.audit) throw new Error(`review finding audit mismatch: ${id}`);
+      if (target.severity && target.confidence &&
+          (target.severity !== finding.severity || target.confidence !== finding.confidence) && !row.adjustment_reason) {
+        throw new Error(`review disposition ${id} requires adjustment_reason for changed severity or confidence`);
       }
-      outcomes.set(id, `excluded — ${inline(row.exclude_reason)}`);
+      mapped.add(target.id);
+      outcome = `→ \`${target.id}\`` + (row.adjustment_reason ? ` adjusted — ${inline(row.adjustment_reason)}` : "");
+    } else {
+      outcome = `excluded — ${inline(row.exclude_reason)}`;
     }
-  }
-  const lines = [];
-  for (const [id, finding] of sources) {
-    if (!outcomes.has(id)) throw new Error(`missing review disposition: ${id}`);
-    lines.push(`- \`${id}\` ${outcomes.get(id)} — ${inline(finding)}`);
+    lines.push(`- \`${id}\` ${outcome} — ${inline(finding)}`);
   }
   for (const id of finals.keys()) {
     if (!mapped.has(id)) throw new Error(`final finding has no review source: ${id}`);
   }
   const evidence = draftEvidence ? `\n\nOriginal draft ${inline(draftEvidence)}` : "";
   return `${body.trimEnd()}\n\n## Review reconciliation\n\n${lines.join("\n") || "No reviewer observations."}${evidence}`;
+}
+
+// Only the generated trace preserves the reviewer's wording across ID reuse.
+// Read the original findings, never the caller's prose or historical issue text.
+export function readReviewObservations(markdown, envelope) {
+  const sections = markdown.replaceAll("\r\n", "\n").split(/^ {0,3}##[ \t]+Review reconciliation(?:[ \t]+#+)?[ \t]*$/m);
+  if (sections.length !== 2) throw new Error("expected one Review reconciliation section");
+  const trace = sections[1].split("\n```json\n")[0].trim();
+  const match = trace.match(/^([\s\S]+)\n\nOriginal draft `([^`]+)`$/);
+  if (!match) throw new Error("missing Review reconciliation draft evidence");
+  const evidence = parseJson(match[2], "original draft evidence");
+  const lines = match[1] === "No reviewer observations." ? [] : match[1].split("\n");
+  if (!/^[a-f0-9]{64}$/.test(evidence?.sha256) || evidence?.finding_count !== lines.length) {
+    throw new Error("invalid Review reconciliation draft hash or count");
+  }
+  const draft = { findings: [] };
+  const dispositions = [];
+  const observations = [];
+  for (const line of lines) {
+    const row = line.match(/^- `([^`]+)` (?:→ `([^`]+)`(?: adjusted — `([^`]+)`)?|excluded — `([^`]+)`) — `([^`]+)`$/);
+    if (!row) throw new Error("invalid Review reconciliation row");
+    const [, source_id, finding_id, adjustment, exclusion, original] = row;
+    const finding = parseJson(original, "original review observation");
+    if (finding?.id !== source_id) throw new Error("Review reconciliation source ID mismatch");
+    draft.findings.push(finding);
+    if (finding_id) {
+      const disposition = { source_id, finding_id };
+      if (adjustment) disposition.adjustment_reason = parseJson(adjustment, "review adjustment");
+      dispositions.push(disposition);
+      observations.push(finding);
+    } else {
+      dispositions.push({ source_id, exclude_reason: parseJson(exclusion, "review exclusion") });
+    }
+  }
+  // Use the publication checks for completeness, audit, judgments and ID mapping.
+  reconcileReview("", envelope, draft, dispositions, evidence);
+  return observations;
 }

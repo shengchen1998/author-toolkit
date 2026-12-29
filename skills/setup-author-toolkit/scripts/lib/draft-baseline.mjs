@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { validateManifest } from "./manifest.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
+import { quotationMatches } from "./report-inputs.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { cleanTrackerCell, splitTrackerRow } from "./tracker.mjs";
 
@@ -679,19 +680,6 @@ function selectedSource(lines, ranges) {
     for (let line = range.start; line <= range.end; line += 1) selected.add(line);
   }
   return [...selected].sort((left, right) => left - right).map((line) => lines[line - 1]).join("\n");
-}
-
-function quotationMatches(source, quotation) {
-  if (!/[…]|\.\.\./.test(quotation)) return source.includes(quotation);
-  const fragments = quotation.split(/…|\.\.\./).filter((fragment) => fragment.length > 0);
-  if (fragments.length === 0) return false;
-  let offset = 0;
-  for (const fragment of fragments) {
-    const index = source.indexOf(fragment, offset);
-    if (index === -1) return false;
-    offset = index + fragment.length;
-  }
-  return true;
 }
 
 function citationTargets(lines) {

@@ -439,7 +439,11 @@ A quick run looks like this:
    the requested pass with the remaining gaps recorded.
    Concrete edit proposals also default to one active item at a time.
    If you request a batch, you can decide on each item separately, including
-   partial acceptance and batch splitting. Before presenting each concrete
+   partial acceptance and batch splitting. For example, “Show me three independent
+   edits on this version. I’ll decide by ID. Combine only the ones I accept.”
+   Each item still needs its own decision. The agent checks the accepted edits
+   together before a single write and refreshes affected evidence afterward.
+   Before presenting each concrete
    proposal or feedback-driven rewrite, the agent completes a context-fit check
    against the whole local scene and necessary history: references and continuity,
    character and object familiarity, repeated wording and actions, voice and
@@ -1050,6 +1054,15 @@ line ranges in sequence and cannot establish a full-target reader chain. Report
 `full` coverage only for the units required by the selected review mode, never as
 a claim that unread target-scope text was covered.
 
+Before an intent or standards synthesis, the caller runs
+`validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`
+with each direct child's published hash. The reviewer receives only
+`synthesis_input` from the job check alongside the permitted assignment inputs.
+It carries this round's observations and source ranges without ID mappings,
+decision history or caller commentary. The caller records the actual dispatch
+and `synthesis_input_sha256`. A hash cannot prove what a reviewer saw.
+See [Perspective isolation](skills/author-review/references/chunked-review.md#perspective-isolation).
+
 ### Finding, report, and creation artifact schemas
 
 Finding schema v1 remains at `references/finding-schema.json` for repository
@@ -1191,7 +1204,7 @@ and recorded current-scope hashes while the caller supplies semantic fields and
 any non-scope input versions. Repeatable `--dependency PATH` (with or without
 `--preset`) hashes non-scope regular files inside the project root and appends
 them as `sha256` inputs, rejecting duplicates. It supplies `findings: []` when
-that field is omitted and validates the complete report before publication. With
+that field is omitted outside reviews and validates the complete report before publication. With
 `--preset intake` and `skill.name` set to `revise-draft`, it also requires every
 bullet label and level-two heading from the installed intake report template, in
 any order. This intake mode checks current scope currency and requires exactly
@@ -1218,6 +1231,15 @@ then records each complete observation, its current location and outcome under
 `Review reconciliation`. A repeated ID preserves its historical `issue` in the
 final envelope. Earlier reports remain readable. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
+The caller can use `findings.mjs review-matches` with the manifest and the same
+draft path, hash and count to compare prior observations and decisions. A line
+match alone cannot establish identity. With one source per retained ID, omit
+final `findings` to keep the current judgments, locations and recommendations.
+Supply the full final array for merges or corrections. Each mapping that changes
+`severity` or `confidence` requires an `adjustment_reason`. Use
+`scaffold-report.mjs --preview` to check the resulting findings and changed
+fields without publishing or updating the tracker.
+
 With a review preset, the CLI copies omitted identity fields from the original
 draft and checks the hashes of omitted Markdown child reports declared there
 under the registered reports path. The caller verifies reviewer isolation and
@@ -1233,7 +1255,7 @@ or recovery.
 After matching a repeat to the same issue, `stage` and finding `audit`, the
 caller can run `scaffold-report.mjs --record-findings` with one
 `--reuse-finding-id ID` per repeat. Omit both `technique` and `issue` for those IDs. The CLI
-fills them from history under the write lock. Supply current locations and
+fills them from history under the write lock. Use current locations and
 keep new evidence in the body by ID.
 
 `review-brief.mjs --help` describes the deterministic review brief generator.

@@ -55,3 +55,16 @@ For a new `diagnostics` finding, distinguish the observed sequence from a possib
   "confidence": "judgment"
 }
 ```
+
+## Repeated review observation
+
+Suppose the caller confirms that provisional `STANDARD-016` is the same issue as `STANDARD-004`. Use `--reuse-finding-id STANDARD-004` and omit final `findings` to preserve the original observation's current judgments, location and recommendation. A second, unrelated observation on the same line keeps its unused ID. The dispositions are:
+
+```json
+[
+  { "source_id": "STANDARD-016", "finding_id": "STANDARD-004" },
+  { "source_id": "STANDARD-017", "finding_id": "STANDARD-017" }
+]
+```
+
+For an editorial adjustment, supply the complete final array, omitting `technique` and `issue` on the repeat. If the first severity changes from `warning` to `suggestion`, add `"adjustment_reason": "The previous sentence identifies the speaker, leaving only a brief hesitation."` to its mapping. Check the changes with `--preview`. The original judgment remains in the report.

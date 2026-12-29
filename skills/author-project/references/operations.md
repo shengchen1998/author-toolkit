@@ -74,6 +74,14 @@ node <setup-skill-root>/scripts/findings.mjs record-findings --manifest <project
 
 Use new immutable reports under `paths.reports` (relative to project root). Require the standard `Audit runs` table before ingestion. Each report upserts one row by path, including `findings=0` when clean. New findings enter as `open`. Existing IDs update only location and current report, preserving status, reason and timestamp. Handle decisions, currency and brief/cache refresh separately. Reserve manual tracker edits for recovery.
 
+## Review matches
+
+```bash
+node <setup-skill-root>/scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N
+```
+
+Caller only. Use the staged path, hash and count. Inspect omitted or unavailable history and both report links when they differ. Signals never assign IDs.
+
 ## Recording finding decisions
 
 Use `decide-batch` for evidence changes on undecided findings. Restore previously undecided rows to `open` only under [Revalidating stale findings](../../revise-fiction/references/state-and-findings.md#revalidating-stale-findings). Check the same issue and author history first.
@@ -129,7 +137,9 @@ For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanic
 
 For `revise-draft` intake omit `--input`. For every `current-scope-review` and `final-review`, including clean reports, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
 
-Stage disposable inputs under `<project-root>/.author-toolkit/.tmp/` and use `--record-findings --cleanup-inputs --json`. Omit cleanup during consolidation or recovery if originals are needed. `--record-findings` publishes and ingests the report into the tracker under one lock. Failed ingestion rolls back the report or identifies its path. For [repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID and omit `technique` and `issue` only in the final envelope.
+To preview review findings, replace the destination with `--preview` and omit cleanup.
+
+Stage disposable inputs under `<project-root>/.author-toolkit/.tmp/` and use `--record-findings --cleanup-inputs --json`. Omit cleanup during consolidation or recovery if originals are needed. `--record-findings` publishes and ingests the report into the tracker under one lock. Failed ingestion rolls back the report or identifies its path. For [repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID. Omit `technique` and `issue` on those final findings.
 
 `--cleanup-inputs` removes regular non-symlink body, envelope and review inputs strictly within `<project-root>/.author-toolkit/.tmp/` on success (after ingestion when `--record-findings` is set). See `cleaned_inputs` in JSON. It removes nothing when validation or publication fails.
 

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { accumulateProseReport, prepareProsePublication } from "./coverage-index.mjs";
 import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
-import { EVIDENCE_REPORT_STAGES, reportFindingIdentities, reuseFindingIdentities } from "./findings.mjs";
+import { EVIDENCE_REPORT_STAGES, reportFindingIdentities, reuseFindingIdentities, validateFindingBatch } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
 import {
   reportEvidenceValue,
@@ -16,10 +16,11 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
+import { quotationMatches } from "./report-inputs.mjs";
 import { verifyReviewDraft } from "./review-draft.mjs";
-import { applyReviewDraftIdentity, reconcileReview } from "./review-reconciliation.mjs";
+import { applyReviewDraftIdentity, deriveReviewFindings, reconcileReview, reviewChanges } from "./review-reconciliation.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
-import { sha256 } from "./state-files.mjs";
+import { parseJson, sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
 import { splitTrackerRow } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
@@ -60,7 +61,8 @@ export function scaffoldReport({ body, envelope, createdAt, reviewDraft, reviewD
     ...envelope,
     ...(generatedReportId !== undefined ? { report_id: generatedReportId } : {}),
     created_at: resolvedCreatedAt,
-    findings: envelope.findings ?? [],
+    findings: envelope.findings ?? (reviewDraft && Array.isArray(reviewDispositions)
+      ? deriveReviewFindings(reviewDraft, reviewDispositions, []) : []),
   };
   const content = reconcileReview(body, resolved, reviewDraft, reviewDispositions, draftEvidence);
   const markdown = `${content.trimEnd()}\n\n\`\`\`json\n${JSON.stringify(resolved, null, 2)}\n\`\`\`\n`;
@@ -189,7 +191,7 @@ async function readDispositions(file) {
   if (!file) return undefined;
   const bytes = await readFile(file);
   try {
-    return JSON.parse(new TextDecoder("utf8", { fatal: true }).decode(bytes));
+    return parseJson(new TextDecoder("utf8", { fatal: true }).decode(bytes), "--review-dispositions");
   } catch (error) {
     throw reportError(`--review-dispositions must be valid UTF-8 JSON: ${error.message}`);
   }
@@ -455,19 +457,6 @@ function normalizedLines(normalizedText) {
   return lines;
 }
 
-function quotationMatches(source, quotation) {
-  if (!/[…]|\.\.\./.test(quotation)) return source.includes(quotation);
-  const fragments = quotation.split(/…|\.\.\./).filter((fragment) => fragment.length > 0);
-  if (fragments.length === 0) return false;
-  let offset = 0;
-  for (const fragment of fragments) {
-    const index = source.indexOf(fragment, offset);
-    if (index === -1) return false;
-    offset = index + fragment.length;
-  }
-  return true;
-}
-
 async function readVerifiedSource(projectRoot, rootReal, relativePath) {
   const target = path.resolve(projectRoot, relativePath);
   let stats;
@@ -617,18 +606,22 @@ export async function writeScaffoldedReport({
   audits = [],
   reuseFindingIds = [],
   cleanupInputs = false,
+  preview = false,
   removeFile = rm,
 }) {
+  if (preview && (!reviewDraftFile || cleanupInputs || accumulate)) {
+    throw reportError("--preview requires --review-draft and excludes --cleanup-inputs and --accumulate");
+  }
   if ((accumulate && (accumulate !== "prose" || !recordFindings)) || ((accumulate || audits.length) && preset !== "prose")) {
     throw reportError("--accumulate prose requires --record-findings; --accumulate and --audit require --preset prose");
   }
-  if (reuseFindingIds.length && !recordFindings) {
+  if (reuseFindingIds.length && !recordFindings && !preview) {
     throw reportError("--reuse-finding-id requires --record-findings");
   }
   if (destination && outputDir) {
     throw reportError("--output and --output-dir are mutually exclusive");
   }
-  if (!destination && !outputDir) {
+  if (!destination && !outputDir && !preview) {
     throw reportError("either --output or --output-dir is required");
   }
   let resolvedDestination = destination;
@@ -638,7 +631,7 @@ export async function writeScaffoldedReport({
   if (destination) {
     ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, destination));
     await assertAbsent(target);
-  } else {
+  } else if (outputDir) {
     ({ reportsRoot, normalizedDir: normalizedOutputDir } = resolveReportOutputDir(projectRoot, manifest, outputDir));
   }
   const inputFiles = [bodyFile, envelopeFile, ...[reviewDraftFile, reviewDispositionsFile].filter(Boolean)];
@@ -664,7 +657,7 @@ export async function writeScaffoldedReport({
   }
   let envelope;
   try {
-    envelope = JSON.parse(envelopeText);
+    envelope = parseJson(envelopeText, "envelope");
   } catch (error) {
     throw reportError(`envelope must be valid JSON: ${error.message}`);
   }
@@ -682,6 +675,9 @@ export async function writeScaffoldedReport({
   if (reviewDraft && ["current-scope-review", "final-review"].includes(preset)) {
     resolvedEnvelope = applyReviewDraftIdentity(resolvedEnvelope, reviewDraft);
     implicitReports = missingReviewReports(manifest, reviewDraft, resolvedEnvelope, dependencyPaths);
+  }
+  if (reuseFindingIds.length && reviewDraft && Array.isArray(reviewDispositions) && !("findings" in resolvedEnvelope)) {
+    resolvedEnvelope.findings = deriveReviewFindings(reviewDraft, reviewDispositions, reuseFindingIds);
   }
   if (dependencyPaths.length || implicitReports.size) {
     const dependencyInputs = await resolveDependencyInputs(projectRoot, dependencyPaths, implicitReports);
@@ -708,6 +704,24 @@ export async function writeScaffoldedReport({
     const prepared = scaffoldReport({ ...reportInputs, envelope: input, createdAt });
     await verifyFindingQuotes(projectRoot, prepared.envelope);
     return prepared;
+  }
+  async function prepareWithHistory(history) {
+    const tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
+    const bounded = manifest.evidence_retention?.mode === "bounded";
+    if (reuseFindingIds.length) {
+      return prepareReport(reuseFindingIdentities(resolvedEnvelope, reuseFindingIds, tracker, history, { bounded }));
+    }
+    const prepared = await prepareReport(resolvedEnvelope);
+    checkResult(validateFindingBatch([{ path: null, envelope: prepared.envelope }], tracker, history, { bounded }));
+    return prepared;
+  }
+  if (preview) {
+    const history = await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds);
+    const prepared = await prepareWithHistory(history);
+    return {
+      preview: true, review_draft: draftEvidence, findings: prepared.envelope.findings,
+      changes: reviewChanges(reviewDraft, reviewDispositions, prepared.envelope.findings),
+    };
   }
   let result = reuseFindingIds.length ? null : await prepareReport(resolvedEnvelope);
   const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
@@ -794,12 +808,7 @@ export async function writeScaffoldedReport({
       const lockedHistory = autoId || autoFilename || reuseFindingIds.length
         ? await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds)
         : undefined;
-      if (reuseFindingIds.length) {
-        const tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
-        const bounded = manifest.evidence_retention?.mode === "bounded";
-        const reused = reuseFindingIdentities(resolvedEnvelope, reuseFindingIds, tracker, lockedHistory, { bounded });
-        result = await prepareReport(reused);
-      }
+      if (reuseFindingIds.length) result = await prepareWithHistory(lockedHistory);
       await writeAndVerifyReport(lockedHistory);
       if (!recordFindings) return null;
       let recorded;

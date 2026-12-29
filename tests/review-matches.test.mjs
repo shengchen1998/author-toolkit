@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+
+import { extractReportEnvelope, reviewMatches, stageReviewDraft, upsertTrackerAuditRuns, upsertTrackerFindings } from "../scripts/lib/index.mjs";
+import { sha256 } from "../scripts/lib/state-files.mjs";
+import { exampleRoot, readManifest, readReport, readTracker, root } from "./helpers.mjs";
+
+const original = extractReportEnvelope(await readReport());
+const { path: file } = (await readManifest()).current_scope.files[0];
+const audit = "author-review-standards";
+const notes = "scope_id=scope-example-revision; review_mode=current-scope; unit=part; subchecks=standards; reviewer=job; context_source=isolated; operation_coverage=full; coverage=full";
+const text = "\uFEFFFirst line\r\n\r\nSecond paragraph\r\n\r\nNing tried the lock.\r\nThe key broke.\r\n";
+const historyPath = "reports/history.md";
+
+function observation(number, line, technique, issue, quote) {
+  return {
+    id: `STANDARD-${String(number).padStart(3, "0")}`, audit, technique, issue,
+    location: { file, scope: "line", line, ...(quote && { quote }) },
+    severity: "suggestion", confidence: "judgment", recommendation: "Revisit this passage.",
+  };
+}
+
+async function fixture(t, findings, prior = []) {
+  const output = path.join(root, ".test-output");
+  await mkdir(output, { recursive: true });
+  const project = await mkdtemp(path.join(output, "review-matches-"));
+  t.after(() => rm(project, { force: true, recursive: true }));
+  await cp(exampleRoot(), project, { recursive: true });
+  const manifest = await readManifest();
+  const manifestPath = path.join(project, ".author-toolkit/project.json");
+  manifest.current_scope.files[0].sha256 = sha256(text);
+  await writeFile(path.join(project, file), text);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const envelope = { ...original, stage: "current-scope-review", audit, engine: { ...original.engine, notes }, findings: prior };
+  const markdown = `## Language coverage\n\nfull\n\n## Review coverage\n\nfull\n\n\`\`\`json\n${JSON.stringify(envelope)}\n\`\`\`\n`;
+  await writeFile(path.join(project, historyPath), markdown);
+  const tracker = upsertTrackerFindings(await readTracker(), [{ path: historyPath, envelope }]).markdown;
+  const trackerFile = path.join(project, manifest.paths.audit_tracker);
+  await writeFile(trackerFile, tracker.replace(/^(\| STANDARD-001 .*?) open (.*)No author decision recorded\./m, "$1 resolved $2Revised the timing."));
+  const draft = { body: "Current observations", engine: { notes }, findings };
+  const staged = await stageReviewDraft(project, Buffer.from(JSON.stringify(draft)));
+  const options = {
+    manifest: manifestPath, reviewDraftFile: staged.path, reviewDraftSha256: staged.sha256, reviewDraftCount: staged.finding_count,
+  };
+  const run = (...extra) => spawnSync(process.execPath, [
+    path.join(root, "scripts/findings.mjs"), "review-matches", "--manifest", manifestPath,
+    "--review-draft", staged.path, "--review-draft-sha256", staged.sha256,
+    "--review-draft-count", String(staged.finding_count), "--json", ...extra,
+  ], { cwd: root, encoding: "utf8" });
+  return { run, project, trackerFile, manifest, options };
+}
+
+test("review-matches keeps same-line issues distinct, finds shifted quotations and preserves prior decisions", async (t) => {
+  const shifted = observation(21, 5, "Blocking", "No one gave Ning the key.");
+  const partial = observation(22, 6, "Physical   logic", "She still has no free hand.");
+  const fresh = observation(23, 3, "Diction", "Unrelated wording concern.");
+  const other = observation(4, 5, "Blocking", "No one gave Ning the key.");
+  const { run, trackerFile } = await fixture(t, [shifted, partial, fresh], [
+    observation(1, 5, "Timing", "The clock was off."),
+    observation(2, 5, "Pacing", "The scene stalls."),
+    observation(3, 3, "Setup", "The lock was not introduced.", "Ning…lock."),
+    { ...other, audit: "author-review-intent" },
+    { ...other, id: "STANDARD-005", location: { ...other.location, file: "manuscript/chapter-02.md" } },
+    observation(6, 1, "Physical logic", "Ning needs two hands for both actions."),
+  ]);
+  const before = await readFile(trackerFile);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const { stage, observations } = JSON.parse(result.stdout);
+  assert.equal(stage, "current-scope-review");
+  assert.deepEqual(observations.map((item) => item.source), [shifted, partial, fresh]);
+  const [first, second, last] = observations;
+  assert.equal(first.excerpt, "Ning tried the lock.");
+  assert.deepEqual(first.candidates.map((item) => [item.id, item.signals]), [
+    ["STANDARD-003", ["quote"]], ["STANDARD-001", ["lines"]], ["STANDARD-002", ["lines"]],
+  ]);
+  assert.equal(first.candidates[1].status, "resolved");
+  assert.equal(first.candidates[1].reason, "Revised the timing.");
+  assert.equal(first.candidates[1].report, historyPath);
+  assert.equal(first.candidates[0].location.line, 3);
+  assert.equal(first.candidates[0].issue, "The lock was not introduced.");
+  assert.deepEqual(second.candidates.map((item) => [item.id, item.signals]), [["STANDARD-006", ["technique"]]]);
+  assert.deepEqual(last.candidates.map((item) => item.id), ["STANDARD-003"]);
+  assert.equal("finding_id" in first, false);
+  assert.deepEqual(await readFile(trackerFile), before);
+});
+
+test("review-matches keeps empty results and bounds history after ranking corroborating signals", async (t) => {
+  const issue = observation(30, 1, "Rhythm", "Abrupt opening.", "First line");
+  const other = observation(31, 3, "Setting", "The room is unclear.");
+  const prior = Array.from({ length: 14 }, (_, i) => observation(i + 1, 1, "Sound", `Noise ${i}`));
+  prior.push({ ...issue, id: "STANDARD-015" });
+  prior.push(observation(16, 6, "Diction", issue.issue));
+  const { options, manifest } = await fixture(t, [issue, other], prior);
+  const { observations: [first, second] } = await reviewMatches(options, manifest);
+  assert.equal(first.candidates.length, 12);
+  assert.equal(first.excerpt, "First line");
+  assert.equal(first.omitted_count, 4);
+  assert.equal(first.candidates[0].id, "STANDARD-015");
+  assert.equal(first.candidates[1].id, "STANDARD-016");
+  assert.deepEqual(second.candidates, []);
+  assert.equal(second.omitted_count, 0);
+});
+
+test("a clean verification link preserves the decision and only registered reports supply the older observation", async (t) => {
+  const old = observation(1, 5, "Timing", "The clock was off.");
+  const next = observation(2, 5, "Blocking", "The door is too far away.");
+  const { project, trackerFile, options, manifest } = await fixture(t, [next], [old]);
+  const report = await readFile(path.join(project, historyPath), "utf8");
+  const envelope = extractReportEnvelope(report);
+  const clean = { ...envelope, stage: "characters", report_id: "clean", findings: [] };
+  const verification = "reports/verified.md";
+  await writeFile(path.join(project, verification), report.replace(JSON.stringify(envelope), JSON.stringify(clean)));
+  const tracker = (await readFile(trackerFile, "utf8")).replace(historyPath, verification);
+  await writeFile(trackerFile, tracker);
+  const missing = await reviewMatches(options, manifest);
+  assert.deepEqual(missing.unavailable, [{ id: old.id, status: "resolved", current_report: verification }]);
+  assert.deepEqual(missing.observations[0].candidates, []);
+  const registered = upsertTrackerAuditRuns(tracker, [{ path: historyPath, envelope }]);
+  await writeFile(trackerFile, registered.markdown);
+  const result = await reviewMatches(options, manifest);
+  assert.deepEqual(result.unavailable, []);
+  const [candidate] = result.observations[0].candidates;
+  assert.equal(candidate.current_report, verification);
+  assert.equal(candidate.report, historyPath);
+  assert.equal(candidate.status, "resolved");
+  assert.equal(candidate.issue, old.issue);
+  assert.deepEqual(candidate.signals, ["lines"]);
+});
+
+test("review-matches rejects drift, mixed operations and unsafe report links", async (t) => {
+  const item = observation(1, 5, "Causality", "Where is the key?");
+  const { run, project, manifest, options } = await fixture(t, [item], [item]);
+  assert.equal(run("--report", historyPath).status, 2);
+  assert.equal(run("--review-draft-count", "2").status, 2);
+  await assert.rejects(reviewMatches({ ...options, reviewDraftSha256: "a".repeat(64) }, manifest), /original bytes/);
+  await assert.rejects(reviewMatches({ ...options, reviewDraftCount: 0 }, manifest), /explicit findings/);
+  await assert.rejects(reviewMatches(options, { ...manifest, current_scope: { ...manifest.current_scope, scope_id: "other" } }), /confirmed current scope/);
+  await writeFile(path.join(project, file), "drift");
+  await assert.rejects(reviewMatches(options, manifest), /manuscript changed/);
+  await writeFile(path.join(project, file), text);
+  const report = path.join(project, historyPath);
+  await rename(report, `${report}.old`);
+  await symlink(`${report}.old`, report);
+  await assert.rejects(reviewMatches(options, manifest), /regular file/);
+});
+
+test("request review searches current-scope-review while final review has separate history", async (t) => {
+  const old = observation(1, 5, "Physical logic", "The key turned without a hand.");
+  const { project, options, manifest } = await fixture(t, [], [old]);
+  assert.deepEqual((await reviewMatches(options, manifest)).observations, []);
+  async function preview(mode, finding, inputs) {
+    const draft = {
+      body: "Review", engine: { notes: notes.replace("current-scope", mode) },
+      findings: [finding], inputs,
+    };
+    const staged = await stageReviewDraft(project, Buffer.from(JSON.stringify(draft)));
+    return reviewMatches({
+      ...options, reviewDraftFile: staged.path, reviewDraftSha256: staged.sha256, reviewDraftCount: 1,
+    }, manifest);
+  }
+  const current = { ...old, id: "STANDARD-033" };
+  const request = await preview("request", current);
+  assert.equal(request.stage, "current-scope-review");
+  assert.equal(request.observations[0].candidates[0].id, old.id);
+  const final = await preview("final", current);
+  assert.equal(final.stage, "final-review");
+  assert.deepEqual(final.observations[0].candidates, []);
+  await assert.rejects(preview("final", current, [{ path: file, version_type: "sha256", version: "0".repeat(64) }]), /input conflicts/);
+  await assert.rejects(preview("request", { ...current, location: { ...current.location, line: 7 } }), /invalid location/);
+  await assert.rejects(preview("request", { ...current, location: { ...current.location, quote: "First line" } }), /quotation/);
+});
