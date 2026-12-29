@@ -7,7 +7,7 @@ import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { parseJson, patchRevisionPlan, readRevisionPlan, verifyRevisionPlan } from "./lib/index.mjs";
 
 const usage = `Usage:
-  node scripts/revision-plan.mjs verify --project-root DIR --plan PATH [--historical] [--json]
+  node scripts/revision-plan.mjs verify --project-root DIR --plan PATH [--historical | --summary] [--json]
   node scripts/revision-plan.mjs patch --project-root DIR --plan PATH
     [--plan-id ID] [--revised-at UTC] [--append-change TEXT]
     [--row JSON ... | --section NAME --id ID --set 'Column=value' ...]
@@ -18,6 +18,10 @@ Use a project-relative template plan. verify checks Plan ID against <ID>.md,
 ordered confirmed scope inputs, declared baselines and batch records. For older
 template plans, --historical checks records for the stated scope only. Its JSON
 reports records_valid and cannot establish current identity or versions.
+For a current plan, --summary groups Finding actions IDs by tracker status
+(including unmatched), counts rows with no Author decision and totals batch
+statuses across both tables. These counts do not establish evidence currency
+or current-draft revision convergence.
 
 patch prints draft Markdown only. Supply at least one change. Use --plan-id for
 the new filename stem and --revised-at for a UTC timestamp ending in Z.
@@ -71,6 +75,7 @@ if (hasHelpFlag(args)) {
       options.set = { type: "string", multiple: true };
     } else {
       options.historical = { type: "boolean" };
+      options.summary = { type: "boolean" };
       options.json = { type: "boolean" };
     }
     const { values, tokens } = parseArgs({ args, options, tokens: true });
@@ -84,6 +89,7 @@ if (hasHelpFlag(args)) {
       : !values.row && !planId && !revisedAt && !appendChange);
     const invalidRefresh = values.refresh && (!planId || !revisedAt || !appendChange || process.stdin.isTTY);
     if (!["verify", "patch"].includes(command) || !root || !values.plan || invalidPatch || invalidRefresh ||
+        (values.historical && values.summary) ||
         Object.keys(values).some((key) => !values[key] || (!options[key].multiple && tokens.filter((token) => token.name === key).length !== 1))) {
       console.error(usage);
       process.exitCode = 2;

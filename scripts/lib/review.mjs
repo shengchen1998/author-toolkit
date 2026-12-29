@@ -2,9 +2,11 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { readManuscriptSource } from "./intake-inventory.mjs";
+import { collectManuscriptInventory } from "./manuscript.mjs";
 import { validateMarkdownEnvelope } from "./markdown.mjs";
 import { assertRegularFile } from "./report-inputs.mjs";
 import { validateReaderStateSchema, validateRelativePath, validateReviewJobSchema } from "./schemas.mjs";
+import { resolveProjectInput } from "./state-files.mjs";
 import { isInsideRoot } from "./tmp-cleanup.mjs";
 
 function reviewError(instancePath, keyword, message) {
@@ -367,12 +369,45 @@ export function reviewJobScopeErrors(job, scope) {
   return [];
 }
 
-async function readReviewSource(projectRoot, relativePath) {
+async function readReviewSourceMetadata(projectRoot, relativePath) {
   if (!validateRelativePath(relativePath).valid) throw new Error("review source must be project-relative");
   const absolute = path.resolve(projectRoot, relativePath);
   await assertRegularFile(projectRoot, absolute);
   const source = await readManuscriptSource({ absolute, path: relativePath });
   return { sha256: source.sha256, line_count: source.segments.length };
+}
+
+export async function currentReviewFiles(root, manifest) {
+  if (manifest.current_scope?.status !== "confirmed") throw new Error("review job requires the confirmed current scope");
+  const inventory = await collectManuscriptInventory(root, manifest.manuscript_root, manifest.paths);
+  const remaining = new Set(inventory.files.map((file) => file.path));
+  const files = new Map();
+  for (const file of manifest.current_scope.files) {
+    if (!remaining.delete(file.path)) throw new Error(`missing or duplicate manuscript path: ${file.path}`);
+    const source = await readReviewSourceMetadata(root, file.path);
+    if (source.sha256 !== file.sha256) throw new Error(`manuscript SHA-256 changed: ${file.path}`);
+    files.set(file.path, { path: file.path, ...source });
+  }
+  if (remaining.size) throw new Error("manuscript inventory differs from the confirmed scope");
+  return files;
+}
+
+// Publication and advancement must both accept the same durable job path.
+export async function readReviewJobBytes(root, manifest, jobPath) {
+  if (!path.isAbsolute(jobPath) && !validateRelativePath(jobPath).valid) {
+    throw new Error("expected a portable project-relative review job path");
+  }
+  const file = resolveProjectInput(root, jobPath);
+  const roots = [".author-toolkit/reviews", manifest.paths.sessions];
+  if (!file.endsWith(".json") || !roots.some((dir) => isInsideRoot(path.resolve(root, dir), file))) {
+    throw new Error("review job must be in .author-toolkit/reviews or the registered sessions directory");
+  }
+  await assertRegularFile(root, file);
+  const expected = path.resolve(await realpath(root), path.relative(root, file));
+  if ((await lstat(file)).nlink !== 1 || await realpath(file) !== expected) {
+    throw new Error("unexpected review job alias");
+  }
+  return readFile(file);
 }
 
 // Share only file metadata across perspectives in the same inspection.
@@ -381,7 +416,7 @@ export async function reviewJobSourceErrors(job, projectRoot, cache = new Map())
   for (const [index, file] of job.files.entries()) {
     const field = `/files/${index}`;
     try {
-      if (!cache.has(file.path)) cache.set(file.path, await readReviewSource(projectRoot, file.path));
+      if (!cache.has(file.path)) cache.set(file.path, await readReviewSourceMetadata(projectRoot, file.path));
       const source = cache.get(file.path);
       if (source.sha256 !== file.sha256) {
         errors.push(reviewError(`${field}/sha256`, "review-source", `${file.path}: manuscript SHA-256 differs from the review job`));
@@ -406,6 +441,7 @@ export async function validateReviewJobWithProject(job, projectRoot, scope, cach
   if (!errors.length) errors.push(...await reviewJobSourceErrors(job, projectRoot, cache));
   if (job.perspective === "fresh") {
     const state = await inspectReviewReaderState(projectRoot, job);
+    if (state.valid) result.state_id = state.state_id;
     for (const error of state.errors) {
       errors.push({ ...error, message: `${job.reviewer_state_path}: ${error.message}` });
     }
@@ -427,9 +463,10 @@ export async function inspectReviewReaderState(projectRoot, job) {
     try {
       state = JSON.parse(text);
     } catch {
-      return validateMarkdownEnvelope(text, (value) => validateReaderStateForJob(value, job));
+      const { envelope, ...result } = validateMarkdownEnvelope(text, (value) => validateReaderStateForJob(value, job));
+      return { ...result, state_id: envelope?.state_id };
     }
-    return validateReaderStateForJob(state, job);
+    return { ...validateReaderStateForJob(state, job), state_id: state?.state_id };
   } catch (error) {
     return { valid: false, errors: [reviewError("/reviewer_state_path", "reader-state", error.message)] };
   }

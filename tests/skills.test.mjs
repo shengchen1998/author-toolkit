@@ -2310,7 +2310,12 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(handoff, /every observation in the original `findings` array.*`findings: \[\]`.*`reviewer=<job_id>`.*`context_source=isolated`/);
   assert.match(review, /scaffold-report --record-findings --review-draft FILE --review-dispositions FILE.*clean reports/);
   assert.match(protocol, /unedited envelope.*Never reconstruct originals from selected findings/);
-  assert.match(protocol, /intake-inventory\.mjs.*confirmed reading order.*`line_count` to `lines` even for request review/);
+  assert.match(protocol, /review-job\.mjs prepare --project-root DIR.*confirmed `scope_id`/);
+  assert.match(protocol, /confirmed reading order.*Request review requires explicit passages.*full file lengths/);
+  assert.match(protocol, /review-job\.mjs advance.*--job-sha256 HASH.*--report-sha256 HASH.*completion conditions/);
+  assert.match(protocol, /--review-job PATH.*review_unit\.inputs/);
+  assert.match(protocol, /--preview.*--preview-sha256 HASH.*ID reuse alone/);
+  assert.match(protocol, /recently edited passage.*reader effect.*optional polish/);
   assert.match(protocol, /single child.*separate draft.*child hash and report for each level/);
   assert.match(protocol, /--review-draft-count N --cleanup-inputs --json.*Omit `--cleanup-inputs` if consolidation or recovery/);
   assert.match(protocol, /one row per original ID.*source_id.*finding_id.*exclude_reason.*zero observations supply `\[\]`/);

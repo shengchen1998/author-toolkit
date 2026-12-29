@@ -5,7 +5,7 @@ import { parseApprovalPaths } from "./approval-paths.mjs";
 import { inspectManifestValue } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { readJson, sha256 } from "./state-files.mjs";
-import { cleanTrackerCell, parseApprovalsMarkdown, splitTrackerRow } from "./tracker.mjs";
+import { TRACKER_STATUSES, cleanTrackerCell, parseApprovalsMarkdown, splitTrackerRow, trackerFindingsTable } from "./tracker.mjs";
 
 const batchColumns = ["Batch", "Operation", "Files", "Intended changes", "Edit approval ID", "Backup ID", "Revision status", "Result or follow-up"];
 const tables = new Map([
@@ -419,7 +419,28 @@ async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatch
   }
 }
 
-export async function verifyRevisionPlan(root, markdown, { plan, historical = false } = {}) {
+function summarizePlan(sections, trackerMarkdown) {
+  const { error, rows, columns } = trackerFindingsTable(trackerMarkdown);
+  if (error) throw new Error(error);
+  const statuses = new Map(rows.map(({ cells }) =>
+    [cleanTrackerCell(cells[columns.id]), cleanTrackerCell(cells[columns.status]).toLowerCase()]));
+  const groups = Object.fromEntries([...TRACKER_STATUSES, "unmatched"].map((status) => [status, { count: 0, ids: [] }]));
+  let undecided = 0;
+  for (const [id, row] of sections.get("Finding actions").rows) {
+    const group = groups[statuses.get(id) ?? "unmatched"];
+    group.ids.push(id);
+    group.count += 1;
+    if (pendingRow("Finding actions", row.cells)) undecided += 1;
+  }
+  const batches = { proposed: 0, in_progress: 0, approved: 0, done: 0, deferred: 0 };
+  for (const name of ["Chapter batches", "Story Bible batches"]) {
+    for (const row of sections.get(name).rows.values()) batches[cleanTrackerCell(row.cells[6])] += 1;
+  }
+  return { findings_by_status: groups, undecided_rows: undecided, batches_by_status: batches };
+}
+
+export async function verifyRevisionPlan(root, markdown, { plan, historical = false, summary = false } = {}) {
+  if (historical && summary) throw new Error("--summary requires a current plan");
   const { sections, fields } = parsePlan(markdown);
   const manifestPath = path.join(root, ".author-toolkit/project.json");
   const inspection = await inspectManifestValue(await readJson(manifestPath), manifestPath, { exactInventory: !historical });
@@ -436,7 +457,8 @@ export async function verifyRevisionPlan(root, markdown, { plan, historical = fa
     await verifyInputs(root, plan, fields, scope, paths.story_bible, sections.get("Story Bible batches").rows.size > 0);
     scopeId = scope.scope_id;
   }
-  const tracker = parseApprovalsMarkdown(await readFile(path.join(root, paths.audit_tracker), "utf8"));
+  const trackerMarkdown = await readFile(path.join(root, paths.audit_tracker), "utf8");
+  const tracker = parseApprovalsMarkdown(trackerMarkdown);
   const index = await readJson(path.join(root, paths.backups, "index.json"));
   const used = new Set();
   let batches = 0;
@@ -450,7 +472,7 @@ export async function verifyRevisionPlan(root, markdown, { plan, historical = fa
   if (!batches) throw new Error("expected at least one revision batch");
   const findings = sections.get("Finding actions").rows.size;
   if (historical) return { historical: true, records_valid: true, scope_id: scopeId, batches, findings };
-  return { valid: true, batches, findings };
+  return { valid: true, batches, findings, ...(summary && { summary: summarizePlan(sections, trackerMarkdown) }) };
 }
 
 async function readRegularFile(projectRoot, relative, label) {

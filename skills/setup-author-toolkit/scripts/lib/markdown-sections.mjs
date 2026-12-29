@@ -411,15 +411,29 @@ function formatUnknownSectionError(missing, headings) {
   return `${prefix} (available sections: ${available.join(", ")})`;
 }
 
-export async function readMarkdownSections({ filePath, sections = [], preamble = false }) {
+function headingAnchor(title) {
+  return title.toLowerCase().replace(/[^\p{L}\p{M}\p{N}_ -]/gu, "").replaceAll(" ", "-");
+}
+
+export async function readMarkdownSections({ filePath, sections = [], preamble = false, allowAnchors = false }) {
   const text = await readFile(filePath, "utf8");
   const headings = markdownHeadings(text);
-  const requested = [...new Set(sections)];
-  const missing = requested.filter((section) => !headings.some((heading) => heading.title === section));
+  const titles = [];
+  const missing = [];
+  const ambiguous = [];
+  for (const section of new Set(sections)) {
+    let matches = headings.filter((heading) => heading.title === section);
+    if (allowAnchors && matches.length === 0) {
+      const anchor = section.replace(/^#/, "");
+      if (anchor) matches = headings.filter((heading) => headingAnchor(heading.title) === anchor);
+    }
+    if (matches.length === 0) missing.push(section);
+    else if (matches.length > 1) ambiguous.push(section);
+    else titles.push(matches[0].title);
+  }
   if (missing.length > 0) throw new Error(formatUnknownSectionError(missing, headings));
-  const ambiguous = requested.filter((section) => headings.filter((heading) => heading.title === section).length > 1);
   if (ambiguous.length > 0) throw new Error(`ambiguous Markdown section: ${ambiguous.join(", ")}`);
-  return selectMarkdownSections(text, requested, { preamble }).join("\n\n");
+  return selectMarkdownSections(text, titles, { preamble }).join("\n\n");
 }
 
 function unknownRouteError(route) {

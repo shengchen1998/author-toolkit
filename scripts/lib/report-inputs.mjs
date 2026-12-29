@@ -7,6 +7,24 @@ import { validateRelativePath } from "./schemas.mjs";
 import { sha256 } from "./state-files.mjs";
 import { isInsideRoot } from "./tmp-cleanup.mjs";
 
+export function reportError(message) {
+  const error = new Error(message);
+  error.code = "ERR_REPORT_SCAFFOLD";
+  return error;
+}
+
+export function resolveReportDestination(projectRoot, manifest, destination) {
+  if (!validateRelativePath(destination).valid || !destination.endsWith(".md")) {
+    throw reportError("--output must be a portable project-relative Markdown path");
+  }
+  const reportsRoot = path.resolve(projectRoot, manifest.paths.reports);
+  const target = path.resolve(projectRoot, destination);
+  if (path.dirname(target) !== reportsRoot && !path.dirname(target).startsWith(`${reportsRoot}${path.sep}`)) {
+    throw reportError("report destination must be beneath the registered reports path");
+  }
+  return { reportsRoot, target };
+}
+
 export async function assertRegularFile(root, target) {
   if (!(await lstat(target)).isFile() || !isInsideRoot(await realpath(root), await realpath(target))) {
     throw new Error(`expected a regular file beneath ${root}: ${target}`);

@@ -714,15 +714,20 @@ node scripts/intake-inventory.mjs --project-root /path/to/writing-project
 node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:1:56-71"
 ```
 
+调用者通过 `review-job.mjs prepare --project-root DIR` 从标准输入提交 JSON 阅读安排。单文件可一次读完时可省略分块，请求复核始终要指定行范围。CLI 按已确认范围核对正文，生成任务，并为新读者建立独立的零进度读者状态。详见[复核任务和单元](skills/author-review/references/chunked-review.md#review-job-and-units)。
+
 `validate.mjs --review-job FILE` 逐项显示通过校验的复核任务所声明的进度和下一步。
-分派前加 `--project-root DIR` 校验已确认范围、文件顺序、实际稿件哈希、行数和新读者任务关联的读者状态。即使请求复核只选部分段落，`line_count` 也要使用 `intake-inventory.mjs` 返回的整份文件 `lines`。`check --full` 同样核对与已确认范围匹配的所选任务行数。新建任务时先准备独立的零进度读者状态文件。
+分派前加 `--project-root DIR` 校验已确认范围、文件顺序、实际稿件哈希、行数和新读者任务关联的读者状态。同时按任务核对已完成单元的正文和直接子报告版本。加 `--json` 可取得 `job_sha256` 和下一单元的 `review_unit`，供调用者核对身份、阅读范围和必需输入。`check --full` 同样核对与已确认范围匹配的所选任务行数。
+每个单元用 `scaffold-report.mjs --review-job PATH` 发布。确认阅读和覆盖情况、保存适用的读者状态后，用 `review-job.mjs advance` 提交任务及已登记报告的路径和哈希。校验失败时任务保持原样。中断后按[调用流程](skills/author-review/references/chunked-review.md#caller-loop)恢复。
 调用者核实证据后，在授权范围内同轮推进到分卷和全书综合报告及结果汇总。
 单独指定 `collect` 时，仅评估已有证据并列出缺口。
 
 意图与一致性、写作标准两个视角进行综合复核前，调用者运行
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`，逐份提供直接子报告发布时的路径和哈希。
-除该视角允许的任务材料外，只将校验结果中的 `synthesis_input` 交给复核人。它保留本轮观察和正文范围，剔除编号映射、历史决定和调用者批注。
+除该视角允许的任务材料外，只将校验结果中的 `synthesis_input` 交给复核人。它保留正文和子报告版本、本轮观察和正文范围，剔除编号映射、历史决定和调用者批注。
 调用者记录实际派发内容和 `synthesis_input_sha256`。哈希本身无法证明复核人读了哪些材料。新读者仍只沿用自己的读者状态。详见[视角隔离](skills/author-review/references/chunked-review.md#perspective-isolation)。
+
+`revision-plan.mjs verify --summary` 只统计已通过校验的当前计划。它按跟踪表状态列出发现项 ID，单列未匹配的 ID，并统计尚未填写作者决定的行数和各状态的批次数。发现项移出计划不能证明已解决，全项目的失效发现项数量也不能代表本轮剩余工作。
 
 `revision-plan.mjs patch --project-root DIR --plan PATH` 输出 Markdown 草稿。重复传入 `--row` 可一次更新关联的发现项和批次。可用 `expect` 核对单元格原值，用 `--append-change` 在 `Plan changes` 下追加一条记录。
 同一范围内重新规划时，`patch --refresh` 从标准输入的 JSON 读取明确给出的输入版本、报告引用及待处理行，保留已记录的作者决定和已完成批次，输出前校验草稿。调用者仍须判断哪些证据与发现项适用。任一检查失败就不输出草稿。成功后用新的计划 ID 另存，复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
@@ -747,13 +752,13 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 `envelope.inputs` 和 `--dependency` 输入. 仅新建发布前, 凡带有 `location.quote` 且
 `location.file` 匹配当前哈希 `sha256` 输入的发现项, CLI 都会按原文或有序省略号片段核对引文
 （提供 `location.line` 时限定在 `location.line` 至可选 `location.end_line` 行区间内）.
-CLI 不推断复核发现项, 语义覆盖度或综合报告依赖; 其他预设仍使用 scope 中记录的哈希.
+复核任务提供必需输入，复核人判断实际覆盖情况和发现项。其他预设仍使用范围中记录的哈希。
 
 新建 `current-scope-review`（含请求复核）和 `final-review` 报告时，复核人运行 `stage-review.mjs --project-root DIR`，从标准输入提交 JSON 原稿。`## Review reconciliation` 标题由 CLI 生成，暂存和发布时都会检查所交正文是否误含该标题。每次提交都会得到独立的原稿路径和三份最终输入文件各自的文件名。
 发布时，将复核人交回的 `path`、`sha256` 和 `finding_count` 分别传给 `scaffold-report.mjs` 的 `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`。在 `--review-dispositions FILE` 中为每个临时 ID 指明最终发现项或排除原因。没有意见时，原稿仍须包含 `findings: []`，数量填 `0`，处置列表用 `[]`。
 CLI 核对原稿字节和数量，在 `Review reconciliation` 中保留每条完整观察、当前位置和去向。复用 ID 时，最终信封的 `issue` 沿用历史描述。旧报告仍可读取。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
-调用者可将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。行号相同不足以认定是同一问题。每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。
+调用者可将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。行号相同不足以认定是同一问题。每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
 
 使用复核预设时，CLI 从原始草稿补齐省略的身份字段，并核对草稿已声明、最终输入中省略的
 登记报告目录下的 Markdown 子报告哈希。调用者仍须核实复核人隔离情况和实际覆盖。

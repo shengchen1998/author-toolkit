@@ -54,6 +54,50 @@ function refreshArgs(project) {
     "--revised-at", "2026-01-20T00:00:00Z", "--append-change", "Reassessed findings."];
 }
 
+test("installed verify --summary separates plan decisions, tracker matches and verified batch counts", async (t) => {
+  const project = await fixture(t);
+  const tracker = path.join(project, "audit-tracker.md");
+  const tracked = (await readFile(tracker, "utf8"))
+    .replace(/(\| STRUCT-002 .*)\| open \|/, "$1| resolved |")
+    .replace(/(\| STRUCT-003 .*)\| open \|/, "$1| stale |");
+  await writeFile(tracker, tracked);
+  const input = path.join(project, "plan.md");
+  const current = plan.replace(finding, [
+    finding.replace("STRUCT-001", "`STRUCT-003`").replace("—", "-"),
+    finding.replace("—", "Accepted for later revision"),
+    finding.replace("STRUCT-001", "STRUCT-002").replace("—", "Fixed"),
+    finding.replace("STRUCT-001", "REQUEST-001"),
+  ].join("\n"));
+  await writeFile(input, current);
+  const args = ["verify", "--project-root", project, "--plan", "plan.md"];
+  const totals = { valid: true, batches: 3, findings: 4 };
+  assert.deepEqual(JSON.parse(run(cli, args).stdout), totals);
+  const result = JSON.parse(run(cli, [...args, "--summary", "--json"]).stdout);
+  assert.deepEqual(result, {
+    ...totals,
+    summary: {
+      findings_by_status: {
+        open: { count: 1, ids: ["STRUCT-001"] },
+        resolved: { count: 1, ids: ["STRUCT-002"] },
+        deferred: { count: 0, ids: [] },
+        dismissed: { count: 0, ids: [] },
+        stale: { count: 1, ids: ["STRUCT-003"] },
+        unmatched: { count: 1, ids: ["REQUEST-001"] },
+      },
+      undecided_rows: 2,
+      batches_by_status: { proposed: 1, in_progress: 1, approved: 0, done: 0, deferred: 1 },
+    },
+  });
+  assert.equal(await readFile(input, "utf8"), current);
+  assert.equal(await readFile(tracker, "utf8"), tracked);
+  assert.equal(run(cli, [...args, "--summary", "--historical"], 2).stdout, "");
+  assert.equal(run(cli, ["patch", ...args.slice(1), "--summary", "--plan-id", "new"], 2).stdout, "");
+  await writeFile(input, current.replace(file.sha256, "0".repeat(64)));
+  const stale = run(cli, [...args, "--summary"], 1);
+  assert.equal(stale.stdout, "");
+  assert.match(stale.stderr, /manuscript input version/);
+});
+
 test("installed patch --refresh replaces only selected pending rows and verifies explicit inputs before printing", async (t) => {
   const project = await fixture(t);
   const input = path.join(project, "plan.md");

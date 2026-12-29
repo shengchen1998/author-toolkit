@@ -94,7 +94,13 @@ test("validate projects retained current observations only, in child order with 
   assert.equal(digest, sha256(JSON.stringify(input)));
   assert.equal(next, "volume:phase-1");
   assert.equal(input.unit, "phase-1");
-  assert.deepEqual(input.inputs, [...hash].map(([path, version]) => ({ path, version, version_type: "sha256" })));
+  assert.deepEqual(input.inputs, [
+    { path: job.files[0].path, version_type: "sha256", version: job.files[0].sha256 },
+    ...[...hash].map(([path, version]) => ({ path, version, version_type: "sha256" })),
+  ]);
+  const check = JSON.parse(result.stdout).checks.at(-1);
+  assert.deepEqual(check.review_unit.inputs, input.inputs);
+  assert.equal(check.job_sha256, sha256(JSON.stringify(job)));
   const { id, audit, ...observation } = original;
   assert.deepEqual(input.children, chunks.map((chunk, index) => ({
     unit: chunk.chunk_id, sources: chunk.sources, operation_coverage: "partial", language_coverage: "full",
@@ -129,9 +135,9 @@ test("book synthesis checks chunk links and dependencies but exposes only the vo
   const { inputs } = await inspect();
   Object.assign(volume, { status: "complete", report: "reports/phase-1.md" });
   const book = () => inspect("book", new Map([[volume.report, hash.get(volume.report)]]));
-  await publish(volume, undefined, inputs.slice(1));
+  await publish(volume, undefined, inputs.slice(2));
   await assert.rejects(book(), /missing child report dependency/);
-  await publish(volume, { ...original, issue: "wider observation" }, inputs);
+  await publish(volume, { ...original, issue: "wider observation" }, inputs.slice(1));
   const input = await book();
   assert.equal(input.unit, "book");
   assert.deepEqual(input.children[0].sources, chunks.flatMap((chunk) => chunk.sources));
@@ -203,4 +209,32 @@ test("intent verifies permitted dependencies without adding plan or baseline inf
   assert.doesNotMatch(JSON.stringify(result), /my-plan|story-bible|caller/);
   await writeFile(path.join(project, planPath), "changed");
   await assert.rejects(inspect(), /stale/);
+});
+
+test("plain project validation catches a completed synthesis missing manuscript inputs without a parent projection", async (t) => {
+  const { project, job, volume, hash, publish } = await fixture(t);
+  const inputs = [...hash].map(([path, version]) => ({ path, version, version_type: "sha256" }));
+  Object.assign(volume, { status: "complete", report: "reports/phase-1.md" });
+  await publish(volume, undefined, [], { inputs });
+  await writeFile(path.join(project, jobPath), JSON.stringify(job));
+  const validate = () => spawnSync(process.execPath, [
+    path.join(root, "scripts/validate.mjs"), "--project-root", project, "--review-job", jobPath, "--json",
+  ], { encoding: "utf8" });
+  const bad = validate();
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /phase-1: missing or mismatched manuscript inputs/);
+  assert.doesNotMatch(bad.stdout, /"next":|"review_unit":/);
+  await publish(volume, undefined, inputs);
+  assert.equal(JSON.parse(validate().stdout).checks.at(-1).next, "book");
+});
+
+test("unrelated legacy chunks need no trace for another volume's projection", async (t) => {
+  const { project, job, chunks, volume, inspect, hash } = await fixture(t);
+  volume.chunk_ids = [chunks[0].chunk_id];
+  job.volumes.push({ volume_id: "other", chunk_ids: [chunks[1].chunk_id], status: "pending", report: null });
+  job.book.volume_ids.push("other");
+  const other = path.join(project, chunks[1].report);
+  await writeFile(other, (await readFile(other, "utf8")).replace(/## Review reconciliation[\s\S]*?```json/, "```json"));
+  const input = await inspect("volume:phase-1", new Map([[chunks[0].report, hash.get(chunks[0].report)]]));
+  assert.deepEqual(input.children.map((child) => child.unit), [chunks[0].chunk_id]);
 });

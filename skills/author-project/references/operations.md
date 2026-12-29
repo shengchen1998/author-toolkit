@@ -126,7 +126,7 @@ Output is in deterministic inventory order, not confirmed reading order. When th
 Use [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope) and the CLI for every shared report v2.
 
 ```bash
-node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE] [--review-job PATH] [--preview-sha256 HASH] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
 Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path`, `report_id` (including suffixes) and Markdown `sha256`.
@@ -135,9 +135,9 @@ Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` proj
 
 For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation). After ingestion, keep the report on index or retention failure. Check tracker and index, recover only missing [registration](#coverage-index) and recheck selection.
 
-For `revise-draft` intake omit `--input`. For every `current-scope-review` and `final-review`, including clean reports, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
+For `revise-draft` intake omit `--input`. For all reviews, including clean reports, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
 
-To preview review findings, replace the destination with `--preview` and omit cleanup.
+For each unit pass `--review-job PATH`. For merges or judgment changes use `--preview` without cleanup, then `--preview-sha256 HASH`.
 
 Stage disposable inputs under `<project-root>/.author-toolkit/.tmp/` and use `--record-findings --cleanup-inputs --json`. Omit cleanup during consolidation or recovery if originals are needed. `--record-findings` publishes and ingests the report into the tracker under one lock. Failed ingestion rolls back the report or identifies its path. For [repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID. Omit `technique` and `issue` on those final findings.
 

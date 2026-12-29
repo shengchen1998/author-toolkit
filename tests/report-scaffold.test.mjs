@@ -2229,24 +2229,14 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
   const manifestPath = path.join(values.project, ".author-toolkit", "project.json");
   const tmpBody = path.join(tmpDir, "rollback-fail-body.md");
   const tmpEnvelope = path.join(tmpDir, "rollback-fail-envelope.json");
-  const conflictingEnvelope = clone(values.source);
-  conflictingEnvelope.report_id = "ROLLBACK-FAIL-001";
-  conflictingEnvelope.findings = [{
-    id: "STRUCT-001",
-    audit: "author-review-standards",
-    technique: "conflicting-technique",
-    severity: "note",
-    location: { file: "manuscript/chapter-01.md", scope: "chapter", chapter: 1 },
-    issue: "Conflicting identity to trigger rollback.",
-    recommendation: "Should trigger rollback failure reporting.",
-    confidence: "judgment",
-  }];
+  // Identity conflicts now fail before the report exists. Break the Audit runs
+  // table to exercise an actual post-publication ingestion failure instead.
+  const trackerBefore = (await readFile(trackerPath, "utf8")).replace("| Stage | Scope | Report |", "| Broken | Scope | Report |");
   await Promise.all([
+    writeFile(trackerPath, trackerBefore),
     writeFile(tmpBody, values.body, "utf8"),
-    writeFile(tmpEnvelope, JSON.stringify(conflictingEnvelope, null, 2), "utf8"),
+    writeFile(tmpEnvelope, JSON.stringify(values.source), "utf8"),
   ]);
-  const trackerBefore = await readFile(trackerPath, "utf8");
-  await values.stageReview(conflictingEnvelope.findings);
   const leftoverRelative = "reports/current-scope-review/leftover-on-rollback-fail.md";
   const reportDir = path.join(values.project, "reports", "current-scope-review");
   await mkdir(reportDir, { recursive: true });
@@ -2277,7 +2267,7 @@ test("writeScaffoldedReport surfaces both original error and leftover path when 
       }),
       (error) => {
         assert.equal(error.code, "ERR_REPORT_SCAFFOLD");
-        assert.match(error.message, /conflicting finding identity|conflicts with tracker/);
+        assert.match(error.message, /Audit runs table requires a Stage header/);
         assert.match(error.message, /rollback failed to remove newly created report/);
         assert.ok(error.message.includes(leftoverRelative), error.message);
         assert.match(error.message, /EACCES|permission denied/i);
@@ -2403,11 +2393,21 @@ test("review publication accounts for every original ID before writing, even on 
   }
   dispositions.push({ source_id: "INTENT-012", exclude_reason: "The ending is outside the assigned unit." });
   await writeFile(rows, JSON.stringify(dispositions));
-  const result = run([...args, ...review]);
+  const unverified = run([...args, ...review]);
+  assert.equal(unverified.status, 1);
+  assert.match(unverified.stderr, /--preview-sha256/);
+  assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+  const preview = run([...base, "--reuse-finding-id", "INTENT-001", "--preview", ...review]);
+  assert.equal(preview.status, 0, preview.stderr);
+  const { changes, preview_sha256 } = JSON.parse(preview.stdout);
+  assert.ok(changes.slice(0, 2).every((row) => row.merged && row.reused));
+  const result = run([...args, ...review, "--preview-sha256", preview_sha256]);
   assert.equal(result.status, 0, result.stderr);
   const output = JSON.parse(result.stdout);
   assert.equal(output.cleaned_inputs.length, 4);
   assert.equal(output.review_draft.finding_count, 3);
+  assert.deepEqual(output.changes, changes);
+  assert.equal(output.preview_sha256, preview_sha256);
   assert.equal(output.finding_count, 1);
   const report = await readFile(path.join(v.project, v.output), "utf8");
   assert.match(report, /INTENT-010` → `INTENT-001`.*Timing remains unclear/);

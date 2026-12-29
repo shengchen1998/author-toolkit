@@ -1058,7 +1058,7 @@ Before an intent or standards synthesis, the caller runs
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`
 with each direct child's published hash. The reviewer receives only
 `synthesis_input` from the job check alongside the permitted assignment inputs.
-It carries this round's observations and source ranges without ID mappings,
+It carries manuscript and child versions, source ranges and this round's observations without ID mappings,
 decision history or caller commentary. The caller records the actual dispatch
 and `synthesis_input_sha256`. A hash cannot prove what a reviewer saw.
 See [Perspective isolation](skills/author-review/references/chunked-review.md#perspective-isolation).
@@ -1164,16 +1164,31 @@ node scripts/intake-inventory.mjs --project-root /path/to/writing-project
 node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:1:56-71"
 ```
 
+The caller uses `review-job.mjs prepare --project-root DIR` with a JSON reading
+plan on stdin. One file that fits a single assignment needs no explicit chunks.
+Request review always needs ranges. The CLI derives file versions and boundaries
+from the confirmed scope and initializes separate reader-state for a fresh job.
+See [Review job and units](skills/author-review/references/chunked-review.md#review-job-and-units).
+
 `validate.mjs --review-job FILE` shows each valid job's declared progress and
 next structural step. Before dispatch, add `--project-root DIR` to verify the
 confirmed scope, file order, actual hashes and line counts and each fresh
-job's linked reader-state. Use `lines` from `intake-inventory.mjs` for each
-file's `line_count` even when request review covers only selected passages.
+job's linked reader-state. This also checks completed reports against their
+assigned manuscript and child versions. With `--json`, `job_sha256` and any
+next `review_unit` give the caller the checked job hash, assignment and inputs.
 `check --full` verifies counts for selected jobs matching the confirmed scope.
-A new fresh job needs a separate state file with zero completed chunks.
+Use `scaffold-report.mjs --review-job PATH` for each unit. After checking the
+reading and coverage, save any fresh reader-state and use `review-job.mjs advance`
+with the job and registered report paths and hashes. A failed check leaves the
+job unchanged. See [Caller loop](skills/author-review/references/chunked-review.md#caller-loop) for recovery.
 The caller checks evidence and continues authorized work
 through volume and book synthesis and collection in the same turn. `collect`
 alone evaluates existing evidence and returns gaps.
+
+`revision-plan.mjs verify --summary` groups the verified plan's finding IDs by
+tracker status, lists unmatched IDs and counts undecided rows and batches by
+status. A finding missing from the next plan still needs evidence of resolution.
+The project-wide count of stale findings cannot measure work left on this plan.
 
 `revision-plan.mjs patch --project-root DIR --plan PATH` prints a Markdown draft.
 Repeat `--row` to update related findings and batches together. Optional `expect`
@@ -1214,8 +1229,8 @@ one accurate manuscript table row per scope file in reading order. It rejects
 `location.quote` whose `location.file` matches a current-hash `sha256` input is
 verified against that file verbatim or as ordered ellipsis fragments (bounded to
 `location.line` through optional `location.end_line` when `location.line` is
-present). The CLI does not infer reviewer findings, semantic coverage, or
-synthesis dependencies; other presets retain recorded-hash semantics.
+present). Review jobs supply the required inputs. The reviewer judges findings
+and actual coverage. Other presets retain recorded-hash semantics.
 
 For each new `current-scope-review` (including request review) or `final-review`,
 the reviewer runs `stage-review.mjs --project-root DIR` with the draft JSON on
@@ -1238,7 +1253,10 @@ final `findings` to keep the current judgments, locations and recommendations.
 Supply the full final array for merges or corrections. Each mapping that changes
 `severity` or `confidence` requires an `adjustment_reason`. Use
 `scaffold-report.mjs --preview` to check the resulting findings and changed
-fields without publishing or updating the tracker.
+fields without publishing or updating the tracker. Merges and changes to
+severity or confidence require the returned `preview_sha256` as
+`--preview-sha256 HASH` at publication. Preview again if the assignment, inputs,
+mapping or final content changes. ID reuse alone needs no preview.
 
 With a review preset, the CLI copies omitted identity fields from the original
 draft and checks the hashes of omitted Markdown child reports declared there

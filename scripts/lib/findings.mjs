@@ -61,15 +61,22 @@ export async function reportFindingIdentities(projectRoot, reportsPath, reuseFin
   return reports;
 }
 
-export function validateFindingBatch(reports, trackerMarkdown, history = [], { bounded = false } = {}) {
+export function validateFindingBatch(reports, trackerMarkdown, history = [], { bounded = false, requireHistory = false } = {}) {
   const errors = [];
   const rows = trackerFindingRows(trackerMarkdown);
-  if (bounded) {
-    const identities = new Map(trackerFindingHistory(trackerMarkdown).map((entry) => [entry.id, entry]));
+  if (bounded || requireHistory) {
+    const identities = bounded ? new Map(trackerFindingHistory(trackerMarkdown).map((entry) => [entry.id, entry])) : null;
+    const registered = requireHistory && !bounded ? trackerAuditRunReports(trackerMarkdown).reports : null;
     for (const report of reports) {
       for (const finding of report.envelope.findings ?? []) {
-        const entry = identities.get(finding.id);
-        if (entry && !sameFindingIdentity(findingIdentity(report.envelope, finding), entry)) {
+        const old = requireHistory && rows.find((row) => row.id === finding.id);
+        let entry = identities?.get(finding.id);
+        if (old && !bounded) {
+          const current = findingReportForRow(old, history, registered);
+          const previous = current?.envelope.findings?.find((item) => item.id === finding.id);
+          if (previous) entry = findingIdentity(current.envelope, previous);
+        }
+        if ((old && !entry) || (entry && !sameFindingIdentity(findingIdentity(report.envelope, finding), entry))) {
           errors.push({ report: report.path, instancePath: "", keyword: "finding-identity", message: `conflicting finding identity: ${finding.id}`, params: {} });
         }
       }
@@ -136,7 +143,7 @@ export function reuseFindingIdentities(envelope, ids, tracker, history, { bounde
     findings[index] = { ...finding, technique, issue };
   }
   const resolved = { ...envelope, findings };
-  const validation = validateFindingBatch([{ path: null, envelope: resolved }], tracker, history, { bounded });
+  const validation = validateFindingBatch([{ path: null, envelope: resolved }], tracker, history, { bounded, requireHistory: true });
   if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
   return resolved;
 }
@@ -178,7 +185,7 @@ function trackerTable(lines, heading, firstHeader) {
 }
 
 export function upsertTrackerFindings(markdown, reports, history = [], { bounded = false } = {}) {
-  const validation = validateFindingBatch(reports, markdown, history, { bounded });
+  const validation = validateFindingBatch(reports, markdown, history, { bounded, requireHistory: true });
   if (!validation.valid) {
     throw new Error(validation.errors.map((error) => `${error.report}: ${error.message}`).join("; "));
   }
@@ -186,7 +193,6 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
   const lines = markdown.split(/\r?\n/);
   const table = trackerTable(lines, "Findings", "Finding ID");
   const existing = trackerFindingRows(markdown);
-  const registered = trackerAuditRunReports(markdown).reports;
   const rowIndexes = new Map(table.rows.map((row, index) => [existing[index]?.id, row]));
   const inserted = [];
   const updated = [];
@@ -196,16 +202,6 @@ export function upsertTrackerFindings(markdown, reports, history = [], { bounded
     for (const finding of report.envelope.findings) {
       const old = existing.find((candidate) => candidate.id === finding.id);
       if (old) {
-        const current = findingReportForRow(old, history, registered);
-        const previousIdentity = bounded
-          ? trackerFindingHistory(markdown).find((candidate) => candidate.id === finding.id)
-          : current?.envelope.findings.find((candidate) => candidate.id === finding.id);
-        if (!previousIdentity || !sameFindingIdentity(
-          findingIdentity(report.envelope, finding),
-          bounded ? previousIdentity : findingIdentity(current.envelope, previousIdentity),
-        )) {
-          throw new Error(`conflicting finding identity: ${finding.id}`);
-        }
         const target = rowIndexes.get(finding.id);
         if (!target) throw new Error(`cannot locate tracker row for ${finding.id}`);
         target.cells[3] = location(finding);

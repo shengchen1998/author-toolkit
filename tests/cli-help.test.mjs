@@ -24,6 +24,7 @@ const UPDATED_CLIS = [
   "read.mjs",
   "record-scope.mjs",
   "review-brief.mjs",
+  "review-job.mjs",
   "revision-plan.mjs",
   "scaffold-project.mjs",
   "scaffold-report.mjs",
@@ -116,6 +117,7 @@ test("multi-subcommand CLIs print usage and exit 0 for <subcommand> --help and -
     ],
     "findings.mjs": ["next-finding-id", "record-findings", "decide"],
     "revision-plan.mjs": ["verify", "patch"],
+    "review-job.mjs": ["prepare", "advance"],
     "setup-report.mjs": ["begin", "capture", "render", "cleanup"],
   };
 

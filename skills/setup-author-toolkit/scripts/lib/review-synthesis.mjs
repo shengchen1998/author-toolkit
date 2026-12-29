@@ -1,29 +1,61 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
-import path from "node:path";
 
+import { readProjectReviewJobs } from "./evidence-inspection.mjs";
 import { validateEvidenceReport } from "./markdown.mjs";
-import { assertRegularFile, inspectReportInputs, quotationMatches, readReviewSource, reportInputHashes } from "./report-inputs.mjs";
-import { resolveReportDestination } from "./report-scaffold.mjs";
+import { assertRegularFile, quotationMatches, readReviewSource, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
+import { currentReviewFiles, readReviewJobBytes, validateReviewJobWithProject } from "./review.mjs";
 import { readReviewObservations, reviewNotes } from "./review-reconciliation.mjs";
 import { readRevisionPlan, verifyRevisionPlan } from "./revision-plan.mjs";
-import { sha256 } from "./state-files.mjs";
+import { parseJson, sha256 } from "./state-files.mjs";
 
-function checkIdentity(envelope, job, unit) {
+// Each node carries its own manuscript ranges and only its direct links.
+// Keep the structural step separate from the report's unit identifier.
+function reviewUnits(job, stateId) {
+  const chunks = new Map();
+  const volumes = new Map();
+  function unit(record, step, id, children) {
+    const sequence = record.sequence ?? job.chunks.length + 1;
+    const context = job.perspective === "fresh" && sequence > 1 ? `reader-state:${stateId}:${sequence}` : "isolated";
+    return {
+      record, step, children, sources: record.sources ?? children.flatMap((child) => child.sources),
+      identity: {
+        scope_id: job.scope_id, review_mode: job.mode, subchecks: job.perspective,
+        unit: id, reviewer: job.job_id, context_source: context,
+      },
+    };
+  }
+  for (const chunk of job.chunks) {
+    chunks.set(chunk.chunk_id, unit(chunk, `chunk:${chunk.chunk_id}`, chunk.chunk_id, []));
+  }
+  for (const volume of job.volumes) {
+    const children = volume.chunk_ids.map((id) => chunks.get(id));
+    volumes.set(volume.volume_id, unit(volume, `volume:${volume.volume_id}`, volume.volume_id, children));
+  }
+  const book = unit(job.book, "book", "book", job.book.volume_ids.map((id) => volumes.get(id)));
+  return [...chunks.values(), ...volumes.values(), book];
+}
+
+function requiredInputs(node, hashes) {
+  const sources = new Map(node.sources.map(({ path, sha256 }) => [path, sha256]));
+  return [
+    ...[...sources].map(([path, version]) => ({ path, version_type: "sha256", version })),
+    ...node.children.map(({ record: { report } }) => ({ path: report, version_type: "sha256", version: hashes.get(report) })),
+  ];
+}
+
+function checkIdentity(envelope, node, stage, audit) {
   const fields = reviewNotes(envelope.engine.notes, "report");
-  const expected = {
-    scope_id: job.scope_id, review_mode: job.mode, subchecks: job.perspective,
-    unit, reviewer: job.job_id, context_source: "isolated",
-  };
-  const stage = job.mode === "final" ? "final-review" : "current-scope-review";
+  const { unit } = node.identity;
   if (envelope.stage !== stage || envelope.skill.name !== "author-review" ||
-      envelope.audit !== `author-review-${job.perspective}` ||
-      envelope.findings.some((finding) => finding.audit !== envelope.audit)) {
-    throw new Error(`${unit}: child report stage, skill or audit does not match the review job`);
+      envelope.audit !== audit || envelope.findings.some((finding) => finding.audit !== audit)) {
+    throw new Error(`${unit}: report stage, skill or audit does not match the review job`);
   }
-  for (const [name, value] of Object.entries(expected)) {
-    if (fields.get(name) !== value) throw new Error(`${unit}: child report ${name} does not match the review job`);
+  for (const [name, value] of Object.entries(node.identity)) {
+    if (fields.get(name) !== value) throw new Error(`${unit}: report ${name} does not match the review job`);
   }
-  if (fields.get("operation_coverage") === "skipped") throw new Error(`${unit}: child review was skipped`);
+  if (fields.get("operation_coverage") === "skipped" && node.record.status === "complete") {
+    throw new Error(`${unit}: a skipped review cannot be complete`);
+  }
   return { operation_coverage: fields.get("operation_coverage"), language_coverage: fields.get("language coverage") };
 }
 
@@ -44,9 +76,9 @@ function locationRanges(sources, location) {
 // The caller may have reused a historical identity, merged observations or
 // adjusted a judgment. Only the retained reviewer's own current fields travel.
 async function projectObservations(projectRoot, markdown, envelope, sources, manuscripts) {
-  const observations = [];
-  for (const finding of readReviewObservations(markdown, envelope)) {
-    const { technique, severity, location, issue, recommendation, confidence } = finding;
+  const originals = readReviewObservations(markdown, envelope);
+  for (const finding of [...originals, ...envelope.findings]) {
+    const { location } = finding;
     const ranges = locationRanges(sources, location);
     if (!ranges.length) throw new Error("review observation lies outside the assigned source ranges");
     if (location.quote) {
@@ -62,84 +94,149 @@ async function projectObservations(projectRoot, markdown, envelope, sources, man
         throw new Error("review quotation does not match the assigned source ranges");
       }
     }
-    observations.push({ technique, severity, location, issue, recommendation, confidence });
   }
-  return observations;
+  return originals.map(({ technique, severity, location, issue, recommendation, confidence }) =>
+    ({ technique, severity, location, issue, recommendation, confidence }));
 }
 
-// Only after validateReviewJobWithProject has checked the job, scope and live
-// manuscript. The next structural step selects the exact set of children.
-export async function synthesisInput(projectRoot, manifest, job, next, childHashes) {
-  if (job.perspective === "fresh") throw new Error("fresh review may receive only its own reader-state for continuation");
-  if (next !== "book" && !next.startsWith("volume:")) {
-    throw new Error("synthesis input requires a volume or book as the next review step");
-  }
-  const chunks = new Map(job.chunks.map((chunk) => [chunk.chunk_id, chunk]));
-  const volumes = new Map(job.volumes.map((volume) => [volume.volume_id, volume]));
-  const unit = next === "book" ? "book" : next.slice("volume:".length);
-  const selected = next === "book"
-    ? job.book.volume_ids.map((id) => volumes.get(id))
-    : volumes.get(unit).chunk_ids.map((id) => chunks.get(id));
-  const reports = new Set(selected.map((child) => child.report));
-  if (reports.size !== selected.length || reports.size !== childHashes.size ||
-      selected.some((child) => !childHashes.has(child.report))) {
-    throw new Error("--child-sha256 must match every direct child report exactly once");
+// The job, current scope, manuscript versions and reader-state have already
+// passed validateReviewJobWithProject. Never infer reading or coverage here.
+export async function inspectReviewReports(projectRoot, manifest, job, { next, state_id }, {
+  childHashes, publication, verifyReport,
+} = {}) {
+  const nodes = reviewUnits(job, state_id);
+  const target = nodes.find((node) => node.step === next);
+  if (publication && !target) throw new Error(`no review unit ready for publication: ${next}`);
+  if (childHashes) {
+    if (job.perspective === "fresh") throw new Error("fresh review may receive only its own reader-state for continuation");
+    if (!target?.children.length) throw new Error("synthesis input requires a volume or book as the next review step");
+    const reports = new Set(target.children.map((child) => child.record.report));
+    if (reports.size !== target.children.length || reports.size !== childHashes.size ||
+        [...reports].some((file) => !childHashes.has(file))) {
+      throw new Error("--child-sha256 must match every direct child report exactly once");
+    }
   }
 
-  const hashInput = reportInputHashes(projectRoot);
+  const stage = job.mode === "final" ? "final-review" : "current-scope-review";
+  const audit = job.perspective === "fresh" ? "author-review-fresh-reader" : `author-review-${job.perspective}`;
+  const root = await realpath(projectRoot);
+  const hashInput = reportInputHashes(root);
+  const hashes = new Map();
   const manuscripts = new Map();
   const permitted = new Set(job.files.map((file) => file.path));
   if (job.perspective === "intent") {
     permitted.add(manifest.paths.story_bible);
     permitted.add("draft-baseline.md");
   }
-  const root = await realpath(projectRoot);
-  async function inspect(child, expectedHash) {
-    const id = child.chunk_id ?? child.volume_id;
-    const { target, reportsRoot } = resolveReportDestination(root, manifest, child.report);
-    await assertRegularFile(reportsRoot, target);
-    if ((await lstat(target)).nlink !== 1 || await realpath(target) !== target) {
-      throw new Error(`${id}: unexpected child report alias`);
+
+  async function inspect(node, { markdown, envelope }, trace) {
+    const { unit } = node.identity;
+    const coverage = checkIdentity(envelope, node, stage, audit);
+    const inputs = new Map(envelope.inputs.map((input) => [input.path, input]));
+    if (inputs.size !== envelope.inputs.length) throw new Error(`${unit}: duplicate report inputs`);
+    const links = new Set(node.children.map((child) => child.record.report));
+    for (const { path: file, version } of requiredInputs(node, hashes)) {
+      const input = inputs.get(file);
+      if (input?.version_type !== "sha256" || input.version !== version) {
+        const reason = links.has(file)
+          ? (input ? "stale child report dependency" : "missing child report dependency")
+          : "missing or mismatched manuscript inputs";
+        throw new Error(`${unit}: ${reason}: ${file}`);
+      }
     }
-    const bytes = await readFile(target);
-    if (sha256(bytes) !== expectedHash) throw new Error(`${id}: child report SHA-256 mismatch`);
-    const markdown = new TextDecoder("utf8", { fatal: true }).decode(bytes);
-    const result = validateEvidenceReport(markdown);
-    if (!result.valid) throw new Error(`${id}: invalid child report`);
-    const { envelope } = result;
-    const coverage = checkIdentity(envelope, job, id);
-    const report = await inspectReportInputs(bytes, envelope, hashInput);
-    if (!report.inputs_match) throw new Error(`${id}: stale, duplicate or unverifiable child report inputs`);
-    const linked = child.chunk_ids?.map((key) => chunks.get(key)) ?? [];
-    const sources = child.sources ?? linked.flatMap((chunk) => chunk.sources);
-    const inputs = new Map(envelope.inputs.map((input) => [input.path, input.version]));
-    if (sources.some((source) => inputs.get(source.path) !== source.sha256)) {
-      throw new Error(`${id}: missing or mismatched manuscript inputs`);
-    }
-    const links = new Set(linked.map((chunk) => chunk.report));
-    for (const file of inputs.keys()) {
-      if (links.has(file) || permitted.has(file)) continue;
-      if (job.perspective !== "intent") throw new Error(`${id}: unexpected standards dependency`);
+    for (const [file, input] of inputs) {
+      if (links.has(file)) continue;
+      if (input.version_type !== "sha256" || await hashInput(file) !== input.version) {
+        throw new Error(`${unit}: stale or unverifiable report input: ${file}`);
+      }
+      if (permitted.has(file)) continue;
+      if (job.perspective !== "intent") throw new Error(`${unit}: unexpected ${job.perspective} dependency: ${file}`);
       // An intent review may cite a verified plan at a custom location.
       await verifyRevisionPlan(root, await readRevisionPlan(root, file), { plan: file });
       permitted.add(file);
     }
-    // Check the chain through the chunks, returning only the direct level.
-    for (const chunk of linked) {
-      if (!inputs.has(chunk.report)) throw new Error(`${id}: missing child report dependency`);
-      await inspect(chunk, inputs.get(chunk.report));
+    if (trace) {
+      const observations = await projectObservations(root, markdown, envelope, node.sources, manuscripts);
+      return { unit, sources: node.sources, ...coverage, observations };
     }
-    const observations = await projectObservations(root, markdown, envelope, sources, manuscripts);
-    return { unit: id, sources, ...coverage, observations };
   }
 
-  const inputs = [];
-  const children = [];
-  for (const child of selected) {
-    const version = childHashes.get(child.report);
-    children.push(await inspect(child, version));
-    inputs.push({ path: child.report, version_type: "sha256", version });
+  // Read completed nodes in dependency order. A parent must cite the actual
+  // child bytes, including when the parent is the last report in the chain.
+  const projected = new Map();
+  // Only projection needs the original observations in this subtree. Other
+  // volumes can have legacy reports without a reconciliation section.
+  const traced = new Set();
+  if (childHashes) {
+    for (const child of target.children) {
+      traced.add(child);
+      for (const chunk of child.children) traced.add(chunk);
+    }
   }
+  for (const node of nodes) {
+    const { report, status } = node.record;
+    if (status !== "complete") continue;
+    const id = node.identity.unit;
+    const { target: file, reportsRoot } = resolveReportDestination(root, manifest, report);
+    await assertRegularFile(reportsRoot, file);
+    if (hashes.has(report) || (await lstat(file)).nlink !== 1 || await realpath(file) !== file) {
+      throw new Error(`${id}: duplicate or unexpected child report alias`);
+    }
+    const bytes = await readFile(file);
+    const hash = sha256(bytes);
+    if ((childHashes?.has(report) && childHashes.get(report) !== hash) ||
+        (verifyReport?.path === report && verifyReport.sha256 !== hash)) {
+      throw new Error(`${id}: child report SHA-256 mismatch`);
+    }
+    const markdown = new TextDecoder("utf8", { fatal: true }).decode(bytes);
+    const result = validateEvidenceReport(markdown);
+    if (!result.valid) throw new Error(`${id}: invalid or stale child report: ${report}`);
+    hashes.set(report, hash);
+    const trace = traced.has(node) || verifyReport?.path === report;
+    const projection = await inspect(node, { markdown, envelope: result.envelope }, trace);
+    if (childHashes?.has(report)) projected.set(report, projection);
+  }
+  if (!target) return {};
+  if (publication) await inspect(target, publication, true);
+  const inputs = requiredInputs(target, hashes);
+  const review_unit = { stage, audit, ...target.identity, sources: target.sources, inputs };
+  if (!childHashes) return { review_unit };
   const { job_id, scope_id, mode, perspective } = job;
-  return { job_id, scope_id, mode, perspective, unit, inputs, children };
+  const children = target.children.map((child) => projected.get(child.record.report));
+  return { review_unit, synthesis_input: { job_id, scope_id, mode, perspective, unit: target.identity.unit, inputs, children } };
+}
+
+export async function synthesisInput(projectRoot, manifest, job, next, childHashes) {
+  const result = await inspectReviewReports(projectRoot, manifest, job, { next }, { childHashes });
+  return result.synthesis_input;
+}
+
+export async function checkReviewPublication(projectRoot, manifest, envelope, reviewJobFile, markdown) {
+  if (!reviewJobFile) {
+    const fields = reviewNotes(envelope.engine.notes, "report");
+    const reviewer = fields.get("reviewer");
+    // A standalone report can cite author-supplied versions. Consolidations
+    // combine several jobs. Neither declares a single review assignment.
+    if (!reviewer || fields.get("subchecks") === "intent,standards,fresh") return;
+    // Older callers may omit the path. Bind a known job by exact identity.
+    const jobs = await readProjectReviewJobs(projectRoot, manifest, fields.get("scope_id"));
+    const matches = jobs.filter((job) => job.job_id === reviewer);
+    if (matches.length > 1) throw new Error("ambiguous reviewer identity, supply --review-job");
+    if (!matches.length) {
+      const files = manifest.current_scope?.files ?? [];
+      if (!files.some((file) => envelope.inputs.some((input) => input.path === file.path &&
+          input.version_type === "sha256" && input.version === file.sha256))) {
+        throw new Error("missing or mismatched manuscript inputs for review");
+      }
+      return;
+    }
+    reviewJobFile = matches[0].path;
+  }
+  const bytes = await readReviewJobBytes(projectRoot, manifest, reviewJobFile);
+  const job = parseJson(new TextDecoder("utf8", { fatal: true }).decode(bytes), "--review-job");
+  const files = await currentReviewFiles(projectRoot, manifest);
+  const result = await validateReviewJobWithProject(job, projectRoot, manifest.current_scope, files);
+  if (!result.valid) throw new Error(`invalid review job: ${result.errors[0].message}`);
+  const assignment = await inspectReviewReports(projectRoot, manifest, job, result, { publication: { envelope, markdown } });
+  return assignment.review_unit;
 }

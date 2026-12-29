@@ -28,9 +28,10 @@ function usage() {
   node scripts/markdown-sections.mjs --file FILE [--preamble] [--section NAME]...
   node scripts/markdown-sections.mjs --route NAME
 
-Print the requested Markdown sections in document order. Sections match exact
-ATX heading text at any level and end before the next heading of the same or a
-higher level. --preamble prints content before the first level-two heading.
+Print the requested Markdown sections in document order. --section matches
+exact ATX heading text first, then a unique lowercase heading anchor such as
+review-matches or "#review-matches". Sections end before the next heading of
+the same or a higher level. --preamble prints content before the first level-two heading.
 Headings inside fenced code blocks are ignored. At least one --section or
 --preamble is required with --file.
 
@@ -95,7 +96,7 @@ try {
     console.log(
       selection.route
         ? await readMarkdownRoute({ route: selection.route, setupRoot })
-        : await readMarkdownSections(selection),
+        : await readMarkdownSections({ ...selection, allowAnchors: true }),
     );
   }
 } catch (error) {

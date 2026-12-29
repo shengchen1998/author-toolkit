@@ -16,23 +16,20 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
-import { quotationMatches } from "./report-inputs.mjs";
+import { quotationMatches, reportError, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
 import { verifyReviewDraft } from "./review-draft.mjs";
 import { applyReviewDraftIdentity, deriveReviewFindings, reconcileReview, reviewChanges } from "./review-reconciliation.mjs";
+import { checkReviewPublication } from "./review-synthesis.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { parseJson, sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
-import { splitTrackerRow } from "./tracker.mjs";
+import { splitTrackerRow, validateTrackerFindingIds } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 
 const BASELINE_DEPENDENCY_PRESETS = new Set(["diagnostics", "characters"]);
 const BASELINE_FILE = "draft-baseline.md";
 
-function reportError(message) {
-  const error = new Error(message);
-  error.code = "ERR_REPORT_SCAFFOLD";
-  return error;
-}
+export { resolveReportDestination };
 
 function checkResult(result) {
   if (!result.valid) {
@@ -136,18 +133,6 @@ export function applyReportPreset({ manifest, envelope, preset, scopeId, inputPa
     inputs: [...scopeInputs, ...additionalInputs],
     ...(engine ? { engine } : {}),
   };
-}
-
-export function resolveReportDestination(projectRoot, manifest, destination) {
-  if (!validateRelativePath(destination).valid || !destination.endsWith(".md")) {
-    throw reportError("--output must be a portable project-relative Markdown path");
-  }
-  const reportsRoot = path.resolve(projectRoot, manifest.paths.reports);
-  const target = path.resolve(projectRoot, destination);
-  if (path.dirname(target) !== reportsRoot && !path.dirname(target).startsWith(`${reportsRoot}${path.sep}`)) {
-    throw reportError("report destination must be beneath the registered reports path");
-  }
-  return { reportsRoot, target };
 }
 
 export function resolveReportOutputDir(projectRoot, manifest, outputDir) {
@@ -582,6 +567,15 @@ function withProseSources(body, destination, sources) {
   return `${body.trimEnd()}\n\n## Source reports\n\n${[...new Set(links)].join("\n")}`;
 }
 
+function reviewSummary({ body, reviewDraft, reviewDispositions, draftEvidence }, resolved, reuseFindingIds, unit) {
+  const changes = reviewChanges(reviewDraft, reviewDispositions, resolved.findings, reuseFindingIds);
+  const preview_sha256 = sha256(JSON.stringify({
+    draft: draftEvidence, body, dispositions: reviewDispositions, envelope: resolved,
+    reuse_finding_ids: reuseFindingIds.toSorted(), review_unit: unit,
+  }));
+  return { changes, preview_sha256 };
+}
+
 export async function writeScaffoldedReport({
   projectRoot,
   manifestPath,
@@ -592,6 +586,8 @@ export async function writeScaffoldedReport({
   bodyFile,
   envelopeFile,
   reviewDraftFile,
+  reviewJobFile,
+  previewSha256,
   reviewDraftSha256,
   reviewDraftCount,
   reviewDispositionsFile,
@@ -611,6 +607,10 @@ export async function writeScaffoldedReport({
 }) {
   if (preview && (!reviewDraftFile || cleanupInputs || accumulate)) {
     throw reportError("--preview requires --review-draft and excludes --cleanup-inputs and --accumulate");
+  }
+  if (reviewJobFile !== undefined && !reviewDraftFile) throw reportError("--review-job requires --review-draft");
+  if (previewSha256 !== undefined && (!reviewDraftFile || preview)) {
+    throw reportError("--preview-sha256 requires --review-draft without --preview");
   }
   if ((accumulate && (accumulate !== "prose" || !recordFindings)) || ((accumulate || audits.length) && preset !== "prose")) {
     throw reportError("--accumulate prose requires --record-findings; --accumulate and --audit require --preset prose");
@@ -700,40 +700,64 @@ export async function writeScaffoldedReport({
     });
   }
   const reportInputs = { body, reviewDraft, reviewDispositions, draftEvidence };
-  async function prepareReport(input) {
-    const prepared = scaffoldReport({ ...reportInputs, envelope: input, createdAt });
-    await verifyFindingQuotes(projectRoot, prepared.envelope);
-    return prepared;
-  }
-  async function prepareWithHistory(history) {
-    const tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
+  const checkHistory = reuseFindingIds.length > 0 ||
+    (reviewDraft !== undefined && (preview || recordFindings || previewSha256 !== undefined || reviewJobFile !== undefined));
+  const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
+  const autoId = envelope.report_id === undefined;
+  let summary;
+  async function prepareReport(history = []) {
+    let input = resolvedEnvelope;
+    let tracker;
     const bounded = manifest.evidence_retention?.mode === "bounded";
-    if (reuseFindingIds.length) {
-      return prepareReport(reuseFindingIdentities(resolvedEnvelope, reuseFindingIds, tracker, history, { bounded }));
+    if (checkHistory) {
+      tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
+      checkResult(validateTrackerFindingIds(tracker));
+      if (reuseFindingIds.length) {
+        input = reuseFindingIdentities(input, reuseFindingIds, tracker, history, { bounded });
+      }
     }
-    const prepared = await prepareReport(resolvedEnvelope);
-    checkResult(validateFindingBatch([{ path: null, envelope: prepared.envelope }], tracker, history, { bounded }));
+    const prepared = scaffoldReport({ ...reportInputs, envelope: input, createdAt });
+    if (!autoId && history.some((record) => record.envelope.report_id === input.report_id)) {
+      throw reportError(`duplicate report ID: ${input.report_id}`);
+    }
+    if (checkHistory && !reuseFindingIds.length) {
+      checkResult(validateFindingBatch([{ path: null, envelope: prepared.envelope }], tracker, history, { bounded, requireHistory: true }));
+    }
+    await verifyFindingQuotes(projectRoot, prepared.envelope);
+    if (reviewDraft) {
+      const unit = await checkReviewPublication(projectRoot, manifest, prepared.envelope, reviewJobFile, prepared.markdown);
+      // Automatic timestamps and IDs can change between calls. Bind all supplied
+      // values and the resolved evidence, including fields taken from history.
+      const resolved = { ...prepared.envelope, created_at: createdAt ?? envelope.created_at, report_id: envelope.report_id };
+      summary = reviewSummary(reportInputs, resolved, reuseFindingIds, unit);
+      const needsPreview = summary.changes.some((row) => row.merged ||
+        row.changed_fields?.some((key) => key === "severity" || key === "confidence"));
+      if (!preview && (needsPreview || previewSha256 !== undefined) && previewSha256 !== summary.preview_sha256) {
+        throw reportError("run --preview for these review inputs and pass the matching --preview-sha256 at publication");
+      }
+      if (!unit && checkHistory) {
+        const hash = reportInputHashes(projectRoot);
+        for (const item of resolved.inputs) {
+          if (item.version_type === "sha256" && await hash(item.path) !== item.version.toLowerCase()) {
+            throw reportError(`stale review input: ${item.path}`);
+          }
+        }
+      }
+    }
     return prepared;
   }
   if (preview) {
     const history = await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds);
-    const prepared = await prepareWithHistory(history);
-    return {
-      preview: true, review_draft: draftEvidence, findings: prepared.envelope.findings,
-      changes: reviewChanges(reviewDraft, reviewDispositions, prepared.envelope.findings),
-    };
+    const prepared = await prepareReport(history);
+    return { preview: true, review_draft: draftEvidence, findings: prepared.envelope.findings, ...summary };
   }
-  let result = reuseFindingIds.length ? null : await prepareReport(resolvedEnvelope);
-  const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
-  const autoId = envelope.report_id === undefined;
+  let result;
   let publication;
   let coverage;
 
   const writeAndVerifyReport = async (history = []) => {
+    result = await prepareReport(history);
     const stamp = compactUtcTimestamp(result.envelope.created_at, "created_at");
-    if (!autoId && history.some((record) => record.envelope.report_id === result.envelope.report_id)) {
-      throw reportError(`duplicate report ID: ${result.envelope.report_id}`);
-    }
     const suffix = await nextArtifactSuffix({
       directory: autoFilename ? path.resolve(projectRoot, normalizedOutputDir) : undefined,
       stamp,
@@ -793,10 +817,10 @@ export async function writeScaffoldedReport({
   };
 
   let recordFindingsResult = null;
-  if (recordFindings || autoId || autoFilename || resolvedEnvelope.stage === "prose") {
+  if (recordFindings || reviewDraft || autoId || autoFilename || resolvedEnvelope.stage === "prose") {
     const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
     recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
-      if (recordFindings) {
+      if (recordFindings || reviewDraft) {
         const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
         if (
           !validateManifest(recordedManifest).valid ||
@@ -805,10 +829,9 @@ export async function writeScaffoldedReport({
           throw new Error("project manifest changed before finding recording; reread it before retrying");
         }
       }
-      const lockedHistory = autoId || autoFilename || reuseFindingIds.length
+      const lockedHistory = autoId || autoFilename || checkHistory
         ? await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds)
         : undefined;
-      if (reuseFindingIds.length) result = await prepareWithHistory(lockedHistory);
       await writeAndVerifyReport(lockedHistory);
       if (!recordFindings) return null;
       let recorded;
@@ -851,7 +874,7 @@ export async function writeScaffoldedReport({
     stage: result.envelope.stage,
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,
-    ...(draftEvidence ? { review_draft: draftEvidence } : {}),
+    ...(draftEvidence ? { review_draft: draftEvidence, ...summary } : {}),
     cleaned_inputs: cleanedInputs,
     ...(coverage ? { coverage } : {}),
     ...(recordFindingsResult ? { record_findings: recordFindingsResult } : {}),

@@ -168,16 +168,24 @@ export function deriveReviewFindings(draft, dispositions, reuseFindingIds) {
   return [...findings.values()];
 }
 
-export function reviewChanges(draft, dispositions, findings) {
+export function reviewChanges(draft, dispositions, findings, reuseFindingIds = []) {
   const sources = new Map(draft.findings.map((finding) => [finding.id, finding]));
   const finals = new Map(findings.map((finding) => [finding.id, finding]));
+  const counts = new Map();
+  for (const { finding_id } of dispositions) {
+    if (finding_id) counts.set(finding_id, (counts.get(finding_id) ?? 0) + 1);
+  }
   return dispositions.map((row) => {
     if ("exclude_reason" in row) return row;
     const source = sources.get(row.source_id);
     const target = finals.get(row.finding_id);
     const fields = new Set([...Object.keys(source), ...Object.keys(target)]);
     const changed = [...fields].filter((key) => key !== "id" && !isDeepStrictEqual(source[key], target[key]));
-    return { ...row, changed_fields: changed };
+    return {
+      ...row, changed_fields: changed,
+      ...(reuseFindingIds.includes(row.finding_id) ? { reused: true } : {}),
+      ...(counts.get(row.finding_id) > 1 ? { merged: true } : {}),
+    };
   });
 }
 

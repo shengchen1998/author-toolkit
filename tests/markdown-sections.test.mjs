@@ -97,6 +97,41 @@ test("reads the actual first-scope Digest section without a line-range calculati
   assert.doesNotMatch(result.stdout, /^### Status|^## /m);
 });
 
+test("accepts unambiguous heading anchors with or without # and deduplicates title aliases", async (t) => {
+  const file = path.join(root, "skills/author-project/references/operations.md");
+  const exact = run(["--file", file, "--section", "Review matches"]);
+  const anchor = run(["--file", file, "--section", "review-matches"]);
+  assert.equal(anchor.status, 0, anchor.stderr);
+  assert.match(anchor.stdout, /^## Review matches\n/);
+  assert.equal(anchor.stdout, exact.stdout);
+
+  const filePath = await fixture(t, [
+    "~~~md", "## Digest", "~~~",
+    "## 1. 中文：`foo_bar`", "A", "## Ignore", "B", "## Digest", "C",
+  ].join("\n"));
+  const result = run([
+    "--file", filePath, "--section", "digest", "--section", "#1-中文foo_bar", "--section", "Digest",
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "## 1. 中文：`foo_bar`\nA\n\n## Digest\nC\n");
+});
+
+test("prefers an exact title and refuses ambiguous or path-like anchor requests", async (t) => {
+  const filePath = await fixture(t, "## Review matches\nA\n## review-matches\nB\n## Other title\nC\n## Other title!\nD\n");
+  const exact = run(["--file", filePath, "--section", "review-matches"]);
+  assert.equal(exact.status, 0, exact.stderr);
+  assert.equal(exact.stdout, "## review-matches\nB\n");
+  for (const section of ["#review-matches", "other-title"]) {
+    const result = run(["--file", filePath, "--section", "Review matches", "--section", section]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ambiguous Markdown section/);
+    assert.equal(result.stdout, "");
+  }
+  const pathLike = run(["--file", filePath, "--section", "../guide.md#review-matches"]);
+  assert.equal(pathLike.status, 1);
+  assert.match(pathLike.stderr, /unknown Markdown section/);
+});
+
 test("rejects missing and ambiguous sections and invalid arguments", async (t) => {
   const filePath = await fixture(t, "# Guide\n\n## Duplicate\n\nA\n\n## Duplicate\n\nB\n");
   const unknown = run(["--file", filePath, "--section", "Missing"]);
@@ -148,11 +183,11 @@ Review body.
 Final body.
 `);
 
-  const caseMismatch = run(["--file", filePath, "--section", "digest"]);
+  const caseMismatch = run(["--file", filePath, "--section", "DIGEST"]);
   assert.equal(caseMismatch.status, 1);
   assert.match(
     caseMismatch.stderr,
-    /^unknown Markdown section: digest \(closest matches: Digest; available sections: Guide, Draft baseline, Digest, Review coverage, Final review\)/,
+    /^unknown Markdown section: DIGEST \(closest matches: Digest; available sections: Guide, Draft baseline, Digest, Review coverage, Final review\)/,
   );
   assert.doesNotMatch(caseMismatch.stderr, /Ignored Fence Heading/);
 
@@ -177,11 +212,11 @@ Final body.
     /^unknown Markdown section: Review \(closest matches: Final review, Review coverage; available sections:/,
   );
 
-  const multiMissing = run(["--file", filePath, "--section", "digest", "--section", "draft-baseline"]);
+  const multiMissing = run(["--file", filePath, "--section", "DIGEST", "--section", "Draft-baseline"]);
   assert.equal(multiMissing.status, 1);
   assert.match(
     multiMissing.stderr,
-    /^unknown Markdown section: digest, draft-baseline \(closest matches: Draft baseline, Digest; available sections:/,
+    /^unknown Markdown section: DIGEST, Draft-baseline \(closest matches: Draft baseline, Digest; available sections:/,
   );
 
   const headingless = await fixture(t, "Plain paragraph without any Markdown headings.\n");

@@ -14,6 +14,7 @@ import {
   validateDraftBaselineWithProject,
   validateEvidenceReport,
   inspectProjectManifest,
+  inspectReviewReports,
   validateMarkdownReport,
   validateReaderState,
   validateReaderStateMarkdown,
@@ -26,10 +27,10 @@ import {
   validateStoryState,
   validateStoryStateMarkdown,
   projectRootFromManifest,
+  parseJson,
   resolveProjectInput,
 } from "./lib/index.mjs";
 import { assertRegularFile, inspectReportInputs, reportInputHashes } from "./lib/report-inputs.mjs";
-import { synthesisInput } from "./lib/review-synthesis.mjs";
 import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
 import { sha256 } from "./lib/state-files.mjs";
 import { isInsideRoot } from "./lib/tmp-cleanup.mjs";
@@ -104,7 +105,10 @@ scope and current manuscript versions; standalone and pure --manifest modes stay
 Each passing --review-job prints declared progress and the next structural step.
 Add --project-root DIR to check ordered versions against the confirmed scope,
 verify file hashes and line counts against the manuscript and validate each
-fresh job's linked reader-state. Request jobs may use a subset.
+fresh job's linked reader-state. Request jobs may use a subset. Completed units
+must cite their assigned manuscript and direct child versions. JSON includes
+job_sha256 and, at a reading step, review_unit with identity, ranges and required
+inputs for the caller. Never forward the caller's record to a reviewer.
 For one intent or standards job at next volume or book, --synthesis-input
 requires each direct child report's project-relative path and published SHA-256.
 After successful validation give only the job check's synthesis_input to the
@@ -259,6 +263,8 @@ async function main() {
       if (result.warnings?.length) row.warnings = result.warnings.map(diagnostic);
       if (hasDraftBaselineSummary(result.summary)) row.summary = result.summary;
       if (result.report) row.report = result.report;
+      if (result.job_sha256) row.job_sha256 = result.job_sha256;
+      if (result.review_unit) row.review_unit = result.review_unit;
       if (result.synthesis_input) {
         row.synthesis_input = result.synthesis_input;
         row.synthesis_input_sha256 = sha256(JSON.stringify(row.synthesis_input));
@@ -406,15 +412,20 @@ async function main() {
                 markdown,
                 ...(type.key === "reviewBriefs" ? [await readFile(selection.trackers[0], "utf8")] : []),
               );
-        } else {
-          if (synthesis) await assertRegularFile(selectedProjectRoot, file);
-          value = await readJson(file);
-          result = type.key === "reviewJobs" && checkReviewProject
-            ? await validateReviewJobWithProject(value, selectedProjectRoot, reviewManifest?.current_scope, reviewSources)
-            : type.validate(value);
-          if (synthesis && result.valid) {
-            result.synthesis_input = await synthesisInput(selectedProjectRoot, reviewManifest, value, result.next, childHashes);
+        } else if (type.key === "reviewJobs" && checkReviewProject) {
+          await assertRegularFile(selectedProjectRoot, file);
+          const bytes = await readFile(file);
+          value = parseJson(new TextDecoder("utf8", { fatal: true }).decode(bytes), "--review-job");
+          result = await validateReviewJobWithProject(value, selectedProjectRoot, reviewManifest?.current_scope, reviewSources);
+          if (result.valid) {
+            const assignment = await inspectReviewReports(selectedProjectRoot, reviewManifest, value, result, {
+              childHashes: synthesis ? childHashes : undefined,
+            });
+            Object.assign(result, assignment, { job_sha256: sha256(bytes) });
           }
+        } else {
+          value = await readJson(file);
+          result = type.validate(value);
         }
         check(displayPath(file), result, type.key === "reviewJobs" ? value : null);
       } catch (error) {

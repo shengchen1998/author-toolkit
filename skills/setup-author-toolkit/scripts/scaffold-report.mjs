@@ -27,6 +27,7 @@ function usage() {
     (--output PATH | --output-dir PATH | --preview)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE]
+    [--review-job FILE] [--preview-sha256 HASH]
     [--preset STAGE --scope-id ID [--input PATH ...]]
     [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
@@ -103,8 +104,13 @@ supply the full final findings array (omit technique and issue on named repeats)
 Every final finding needs a source of the same audit. On each mapping where
 severity or confidence changes, include a nonblank adjustment_reason.
 Use --preview with the same review inputs and reuse flags to see final findings
-and changed fields as JSON. It writes nothing, does not reserve IDs or ingest
-findings, and excludes --cleanup-inputs. Recheck at publication.
+and changes as JSON. It writes nothing, reserves no IDs and excludes --cleanup-inputs.
+For a merge or changed severity or confidence, inspect the preview and pass its
+preview_sha256 as --preview-sha256 when publishing. Changes to the draft, body,
+dispositions, resolved fields or input versions require a new preview. Publication
+rechecks identities under the write lock and returns changes in review JSON.
+Use --review-job FILE (absolute or project-relative) to check the assigned unit
+and required inputs against the job at preview and publication.
 Preserve each declared draft input path, version type and version. Additional
 inputs are allowed. Keep identity fields consistent in engine.notes and never
 raise declared operation or language coverage.
@@ -140,6 +146,8 @@ function options(args) {
     "--body": "body",
     "--envelope": "envelope",
     "--review-draft": "reviewDraftFile",
+    "--review-job": "reviewJobFile",
+    "--preview-sha256": "previewSha256",
     "--review-draft-sha256": "reviewDraftSha256",
     "--review-draft-count": "reviewDraftCount",
     "--review-dispositions": "reviewDispositionsFile",
@@ -168,7 +176,9 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
-      if (field === "accumulate" && result[field]) throw argumentError(`duplicate ${argument}`);
+      if (["accumulate", "reviewJobFile", "previewSha256"].includes(field) && result[field]) {
+        throw argumentError(`duplicate ${argument}`);
+      }
       if (field === "reviewDraftSha256" || field === "reviewDraftCount") {
         if (result[field] !== undefined) throw argumentError(`duplicate ${argument}`);
         if (field === "reviewDraftCount" && (!/^(0|[1-9]\d*)$/.test(value) || !Number.isSafeInteger(Number(value)))) {
@@ -192,6 +202,10 @@ function options(args) {
   }
   if (result.preview && (!result.reviewDraftFile || result.cleanupInputs || result.accumulate)) {
     throw argumentError("--preview requires --review-draft and excludes --cleanup-inputs and --accumulate");
+  }
+  if (result.reviewJobFile && !result.reviewDraftFile) throw argumentError("--review-job requires --review-draft");
+  if (result.previewSha256 && (!result.reviewDraftFile || result.preview || !/^[a-f0-9]{64}$/.test(result.previewSha256))) {
+    throw argumentError("--preview-sha256 requires a lowercase SHA-256 and --review-draft without --preview");
   }
   if (!result.output && !result.outputDir && !result.preview) {
     throw argumentError("either --output or --output-dir is required");
@@ -251,6 +265,8 @@ try {
       bodyFile: selection.body,
       envelopeFile: selection.envelope,
       reviewDraftFile: selection.reviewDraftFile,
+      reviewJobFile: selection.reviewJobFile,
+      previewSha256: selection.previewSha256,
       reviewDraftSha256: selection.reviewDraftSha256,
       reviewDraftCount: selection.reviewDraftCount,
       reviewDispositionsFile: selection.reviewDispositionsFile,
