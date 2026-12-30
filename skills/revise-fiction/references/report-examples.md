@@ -64,12 +64,13 @@ A reviewer who relies on the contrast between two paragraphs can cite `` `manusc
 { "file": "manuscript/scene.md", "scope": "passage", "line": 12, "end_line": 15, "quote": "The bell rang…she missed the train" }
 ```
 
-Suppose the caller confirms that provisional `STANDARD-016` is the same issue as `STANDARD-004`. Use `--reuse-finding-id STANDARD-004` and omit final `findings` to preserve the original observation's current judgments, location and recommendation. A second, unrelated observation on the same line keeps its unused ID. The dispositions are:
+Suppose the caller confirms that provisional `STANDARD-016` is the same issue as `STANDARD-004`. Use `--reuse-finding-id STANDARD-004` and omit final `findings` to preserve the original observation's current judgments, location and recommendation. Another observation on that line keeps its unused ID. Since `review-matches` flags the prior decision on `STANDARD-004` with `compare_if_new`, explain the distinction in that observation's disposition.
 
 ```json
 [
   { "source_id": "STANDARD-016", "finding_id": "STANDARD-004" },
-  { "source_id": "STANDARD-017", "finding_id": "STANDARD-017" }
+  { "source_id": "STANDARD-017", "finding_id": "STANDARD-017",
+    "comparisons": { "STANDARD-004": "The author kept the bell's timing uncertain. The unclear destination affects which train she missed." } }
 ]
 ```
 

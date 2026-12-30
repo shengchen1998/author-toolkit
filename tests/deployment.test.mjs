@@ -244,6 +244,8 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
   );
   assert.equal(findingsHelp.status, 0, findingsHelp.stderr);
   assert.match(findingsHelp.stdout, /review-matches .*--review-draft-sha256 HASH --review-draft-count N/);
+  assert.match(findingsHelp.stdout, /inspect --manifest FILE --finding-id ID/);
+  assert.match(findingsHelp.stdout, /compare_if_new/);
   assert.match(
     findingsHelp.stdout,
     /findings\.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT \[--report PATH\] \[--updated-at TIMESTAMP\]/,
@@ -1619,6 +1621,7 @@ test("setup carries self-contained preflight, validation, state, intake, range, 
       READING_ROUTES[route].map((entry) => path.resolve(temporaryRoot, entry.path)), route);
     assert.ok(!stdout.includes(path.join(root, "skills")), route);
     if (name.startsWith("chapter-revision-")) {
+      assert.match(stdout, /prepare-edit-batch\.mjs --preview --repetitions/);
       assert.ok(stdout.includes(`[Revision write gate](${path.resolve(temporaryRoot, "revise-fiction/references/state-and-findings.md")}#revision-write-gate)`));
       assert.match(stdout, /^## 6\. Chapter revision$/m);
       assert.match(stdout, /^### Editing Workflow$/m);

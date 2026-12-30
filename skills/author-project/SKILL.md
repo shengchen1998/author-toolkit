@@ -22,9 +22,10 @@ Accept one operation per invocation. Return the result to the active strategy, w
 | `check --full` | `node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --full [--scope-id <scope-id>]` | Run one read-only project, selected-evidence, and strict-execution check; do not infer evidence currency, operation completion, or current-draft revision convergence |
 | `check --digest` | `node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --digest --json [--require-sibling NAME ...]` | Run one installation, requested-sibling, entry-file, project-validation, and ordinary-status check; return the bounded validated projection in JSON and refresh the navigation cache |
 | `status --digest` | `node <setup-skill-root>/scripts/project-digest.mjs --project-root <project-root>` | Generate the bounded `PROJECT_STATE.md` navigation cache after complete project validation, with a UTC generation-time snapshot, finding counts, current-scope execution evidence, latest pointers, and the recorded next action when execution evidence permits; otherwise show the reconciliation route |
-| `next-finding-id` | Uppercase audit prefix and positive batch count | Return an unused consecutive ID block after all tracker and immutable-report history |
+| `inspect` | Manifest and IDs or statuses | [Read findings and decisions](references/read-operations.md#inspect-findings) |
+| `next-finding-id` | Uppercase audit prefix and positive count | Return consecutive unused IDs from tracker and report history |
 | `review-matches` | Manifest, draft, hash and count | Preview prior observations and decisions for the caller |
-| `record-findings` | Project root and one or more immutable report paths beneath the registered reports path | Under the shared write lock, validate and atomically insert or update finding rows and one Audit runs row per report while preserving author decisions |
+| `record-findings` | Manifest and immutable reports | Validate and atomically upsert findings and Audit runs under lock, preserving decisions |
 | `decide` | Manifest, finding ID, status, reason, optional report and timestamp | Record one author decision or invalidation under lock |
 | `decide-batch` | Manifest with `--preview-stale` or `--batch` | Preview open rows or validate and publish evidence changes, then refresh brief and cache on commit |
 | `intake-inventory` | Project root or manifest path | Return every manuscript path, Unicode code-point count, SHA-256 hash, and non-manuscript exclusion as read-only JSON; reading order remains a scope decision |

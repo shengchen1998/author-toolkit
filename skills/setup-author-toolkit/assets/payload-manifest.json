@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "90d388be9ca94ebd9b2b365f86de6ce499c4d4258b51a9691dd50f622c05a780"
+      "sha256": "74b11f07e552b027473e6254b2df8eb03b3674f2c5c3f0c3b81234b81c80d659"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -184,7 +184,7 @@
     },
     {
       "path": "scripts/lib/edit-batch.mjs",
-      "sha256": "4c1e1a7b721d85ddd0d3071169d3c7b2689ce6f596ca2e1cb62366b1c7814a8b"
+      "sha256": "2993d8b6a665c22f3715e2c8a50df90656e8eac9811d209ec3e7ded8331b2566"
     },
     {
       "path": "scripts/lib/evidence-inspection.mjs",
@@ -215,16 +215,20 @@
       "sha256": "bfe36eb13cc4d13656363c3513cc9ac57690d8c10197ecd2f3692b111f9676a3"
     },
     {
+      "path": "scripts/lib/finding-inspection.mjs",
+      "sha256": "ba14c2b35ef43cf7e978f4e2aea3b482d920e410bfd825febbbf4ea188651282"
+    },
+    {
       "path": "scripts/lib/finding-recording.mjs",
       "sha256": "c9f40536e6da535491ff7d4341dd2366d046b0cc1922e3a90cba57b8cb54178b"
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "91e5649064c55b40b996b0c8ce8c9d00b285efc805ef4566a0b2314b59aaa58a"
+      "sha256": "38e05e949af4fdd1c6486d166e70e7c8c779972a120fa59e0badf6f2006e65aa"
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "d3a508a781f14bf5c7e684595ec0dfbc96a09e61f7e56e02306df9aae5a4fcd5"
+      "sha256": "81858a632c0c411551a4566bbeaea4ad735a8d176ec0c5c730a99bf73b5e0b3f"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -292,7 +296,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "0b3675b9ace18c01c44a48308384b4425353f49531de7f335ad1252e422f11bd"
+      "sha256": "94a274500dac164b0ffea03a349e05fc5a87daff93f7334a1a1398c92ed77bd8"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -316,11 +320,11 @@
     },
     {
       "path": "scripts/lib/review-matches.mjs",
-      "sha256": "3b030a3041df2cf5efd7b18ff0aa7e57b8e92ef5e91c73b091e8ddaa1a800078"
+      "sha256": "5fec9bd5bfac83edae6dffed1a16362e255be8e059fa4b29825190ba1b12d57e"
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",
-      "sha256": "7c3e76edccf7d30cf59c5b221b7d1aacd9a5117501e290b91a6727d82c564998"
+      "sha256": "5e951dbe2d62e8afd96cc8b29592e0a0e24c28975ab58fc0ed725e0407043842"
     },
     {
       "path": "scripts/lib/review-synthesis.mjs",
@@ -424,7 +428,7 @@
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
-      "sha256": "c4dd402401e5020a2969f766db2038d234c810b02459c1bb38aa0114ebe17737"
+      "sha256": "d76010b103e968c16b5c60f66f8ac276013d3ab27ff0b027df2e8d1af33a73e3"
     },
     {
       "path": "scripts/project-digest.mjs",
@@ -460,7 +464,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "cc573aa99c0b2e18e5b97aab06262b5aa51ad8edcab6cf49556afc1bfd60b3bc"
+      "sha256": "257ffddd3ed5429721fd6570998416b9331386356a6e877d230ed548bcd7ae75"
     },
     {
       "path": "scripts/set-pending.mjs",

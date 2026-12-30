@@ -14,7 +14,52 @@ function requireFields(value, fields) {
   }
 }
 
-function replaceEdits(original, { path: file, edits }) {
+function substitutionHint(original, before) {
+  if (original.length > 1_000_000 || before.length > 240 || /[\r\n]/.test(before)) return "";
+  const expected = [...before];
+  if (expected.length < 8 || expected.length > 120) return "";
+  // Repetitive text can require many comparisons. A partial scan cannot establish uniqueness.
+  let remaining = 4_000_000;
+  let hint = "";
+  for (const [index, line] of original.split(/\r\n?|\n/).entries()) {
+    if (line.length < expected.length) continue;
+    const points = [...line];
+    for (let start = 0; start <= points.length - expected.length; start++) {
+      let difference = -1;
+      for (let i = 0; i < expected.length; i++) {
+        if (--remaining < 0) return "";
+        if (points[start + i] === expected[i]) continue;
+        if (difference >= 0) {
+          difference = -1;
+          break;
+        }
+        difference = i;
+      }
+      if (difference < 0) continue;
+      if (hint) return "";
+      const submitted = JSON.stringify(expected[difference]);
+      const found = JSON.stringify(points[start + difference]);
+      hint = `. Check line ${index + 1}, column ${start + difference + 1} (submitted ${submitted}, found ${found}). Verify the original and resubmit`;
+    }
+  }
+  return hint;
+}
+
+function multipleMatches(original, before, start) {
+  const lines = [];
+  let line = 1;
+  let cursor = 0;
+  while (start >= 0 && lines.length < 3) {
+    for (; cursor < start; cursor++) {
+      if (original[cursor] === "\n" || (original[cursor] === "\r" && original[cursor + 1] !== "\n")) line++;
+    }
+    lines.push(line);
+    start = original.indexOf(before, start + 1);
+  }
+  return `${start < 0 ? lines.length : "more than 3"} exact matches (starting lines ${lines.join(", ")}${start < 0 ? "" : ", …"})`;
+}
+
+function replaceEdits(original, { path: file, edits }, preview) {
   const ranges = edits.map((edit, index) => {
     requireFields(edit, ["before", "after"]);
     const { before, after } = edit;
@@ -25,7 +70,9 @@ function replaceEdits(original, { path: file, edits }) {
     }
     const start = original.indexOf(before);
     if (start < 0 || original.indexOf(before, start + 1) !== -1) {
-      throw new Error(`${label} must match exactly once in the original`);
+      const detail = start < 0 ? "0 exact matches" + (preview ? substitutionHint(original, before) : "")
+        : multipleMatches(original, before, start);
+      throw new Error(`${label} must match exactly once in the original. Found ${detail}`);
     }
     return { edit: index + 1, start, end: start + before.length, after };
   }).sort((a, b) => a.start - b.start);
@@ -78,6 +125,41 @@ function previewEdits(original, content, ranges, context) {
       after: excerpt(content, outputStart, outputStart + after.length, context),
     };
   });
+}
+
+// Index short literal sequences in the displayed excerpts only. Overlapping
+// windows find phrases inside longer runs, but "aaaaa" is not two "aaaa"s.
+function phrasePositions(text) {
+  const positions = new Map();
+  const pattern = /(?=(\p{Script=Han}{4}|(?<!\p{L})\p{Script=Latin}{1,24}(?: \p{Script=Latin}{1,24}){2}(?!\p{L})))/gu;
+  for (const match of text.matchAll(pattern)) {
+    const phrase = match[1];
+    const offsets = positions.get(phrase) ?? [];
+    if (offsets.length && offsets.at(-1) + phrase.length > match.index) continue;
+    offsets.push(match.index);
+    positions.set(phrase, offsets);
+  }
+  return positions;
+}
+
+function repeatedPhrases({ before, after }) {
+  const original = phrasePositions(before.text);
+  // RegExp indices are UTF-16 offsets. Convert the excerpt bounds once.
+  const points = [...after.text];
+  const start = points.slice(0, after.offset).join("").length;
+  const end = start + points.slice(after.offset, after.offset + after.length).join("").length;
+  const hints = [];
+  for (const [phrase, offsets] of phrasePositions(after.text)) {
+    if (offsets.length < 2) continue;
+    const index = offsets.findIndex((at) => at < end && at + phrase.length > start);
+    if (index < 0) continue;
+    hints.push({
+      phrase, before_count: original.get(phrase)?.length ?? 0, after_count: offsets.length,
+      first_affected_occurrence: index + 1,
+    });
+    if (hints.length === 3) break;
+  }
+  return hints;
 }
 
 function validateFiles(input) {
@@ -223,7 +305,7 @@ async function assembleEdits(projectRoot, scopeId, input, context) {
     const bytes = await readFile(target);
     if (sha256(bytes) !== file.input_sha256) throw new Error(`input hash mismatch: ${file.path}`);
     const original = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    const { content, ranges } = replaceEdits(original, file);
+    const { content, ranges } = replaceEdits(original, file, context !== undefined);
     const summary = { path: file.path, action: "modify", input_sha256: file.input_sha256, output_sha256: sha256(content) };
     files.push(context === undefined ? { ...summary, content }
       : { ...summary, edits: previewEdits(original, content, ranges, context) });
@@ -231,11 +313,16 @@ async function assembleEdits(projectRoot, scopeId, input, context) {
   return { root, files };
 }
 
-export async function previewEditBatch(projectRoot, scopeId, input, context = 120) {
+export async function previewEditBatch(projectRoot, scopeId, input, context = 120, { repetitions = false } = {}) {
   if (!Number.isInteger(context) || context < 0 || context > 2000) {
     throw new Error("--context must be an integer from 0 to 2000");
   }
   const { files } = await assembleEdits(projectRoot, scopeId, input, context);
+  if (repetitions) {
+    for (const file of files) {
+      for (const edit of file.edits) edit.repetitions = repeatedPhrases(edit);
+    }
+  }
   return { scope_id: scopeId, files };
 }
 

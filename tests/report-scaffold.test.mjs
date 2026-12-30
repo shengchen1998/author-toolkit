@@ -31,6 +31,7 @@ async function fixture(t) {
   await Promise.all([
     mkdir(path.join(project, ".author-toolkit"), { recursive: true }),
     mkdir(path.join(project, "reports"), { recursive: true }),
+    cp(path.join(root, "skills/author-project/assets/audit-tracker-template.md"), path.join(project, "audit-tracker.md")),
     cp(path.join(example, "manuscript"), path.join(project, "manuscript"), { recursive: true }),
     writeFile(
       path.join(project, ".author-toolkit", "project.json"),
@@ -1069,6 +1070,7 @@ test("scaffold CLI verifies findings[].location.quote against current-hash sha25
   ];
   for (const item of failureCases) {
     const badSource = clone(validSource);
+    badSource.report_id = "REVIEW-SCAFFOLD-002";
     badSource.findings = [item.finding];
     await writeFile(values.envelopePath, JSON.stringify(badSource), "utf8");
     await values.stageReview([item.finding]);
@@ -2813,4 +2815,42 @@ test("a decision citing a clean report reuses only a registered identity and pre
   assert.equal(published.status, 0, published.stderr);
   assert.deepEqual(JSON.parse(published.stdout).record_findings.updated, [old.id]);
   assert.match(await readFile(v.tracker, "utf8"), /INTENT-001 .*dismissed .*repeat.md.*Intentional gap/);
+});
+
+test("a new review ID must account for same-line decisions on its own source before publication", async (t) => {
+  const v = await reuseFixture(t, {
+    location: { file: "manuscript/chapter-01.md", scope: "line", line: 3, quote: "Tide Archive" },
+  });
+  const prior = v.originals[0];
+  const source = { ...prior, id: "INTENT-471", technique: "Direction", issue: "Which way did the boat turn?" };
+  const mapping = { source_id: source.id, finding_id: "INTENT-472" };
+  const { findings, ...envelope } = v.source;
+  await writeFile(v.envelopePath, JSON.stringify(envelope));
+  await v.stageReview([source]);
+  const save = (row) => writeFile(v.reviewFiles.reviewDispositionsFile, JSON.stringify([row]));
+  const args = argumentsFor(v, v.output);
+  await save(mapping);
+  for (const flags of [[], ["--preview"], ["--record-findings", "--cleanup-inputs"]]) {
+    const failed = run([...args, ...flags]);
+    assert.equal(failed.status, 1);
+    assert.match(failed.stderr, /comparisons.*INTENT-471: INTENT-001/);
+    assert.equal(await readFile(v.tracker, "utf8"), v.prior);
+    await assert.rejects(readFile(path.join(v.project, v.output)), { code: "ENOENT" });
+  }
+  await save({ ...mapping, comparisons: { "INTENT-999": "Not in the tracker." } });
+  assert.match(run(args).stderr, /unknown comparison finding ID/);
+  const comparisons = { [prior.id]: "The time gap was intentional. The turn still lacks a direction." };
+  await save({ ...mapping, comparisons });
+  const preview = run([...args, "--preview"]);
+  assert.equal(preview.status, 0, preview.stderr);
+  const digest = JSON.parse(preview.stdout).preview_sha256;
+  const publish = [...args, "--record-findings", "--preview-sha256", digest];
+  await save({ ...mapping, comparisons: { [prior.id]: "Changed reasoning." } });
+  assert.match(run(publish).stderr, /matching --preview-sha256/);
+  await save({ ...mapping, comparisons });
+  const result = run(publish);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).changes[0].comparisons, comparisons);
+  assert.match(await readFile(path.join(v.project, v.output), "utf8"), /compared .*INTENT-001.*time gap/);
+  assert.match(await readFile(v.tracker, "utf8"), /INTENT-001 .*dismissed .*Intentional gap/);
 });

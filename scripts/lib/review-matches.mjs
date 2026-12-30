@@ -1,94 +1,56 @@
 import { readFile } from "node:fs/promises";
-import path from "node:path";
 
 import { compareReports } from "./artifact-time.mjs";
 import { findingIdentity } from "./finding-identity.mjs";
-import { findingReportForRow, readReportFindings } from "./findings.mjs";
+import { findingObservations, observedIssues, readHistory } from "./finding-inspection.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { assertRegularFile, quotationMatches } from "./report-inputs.mjs";
 import { checkDraftScope, verifyReviewDraft } from "./review-draft.mjs";
 import { checkReviewLocations } from "./review-locations.mjs";
-import { inspectReviewDraft, readReviewMappings } from "./review-reconciliation.mjs";
-import { validateRelativePath } from "./schemas.mjs";
+import { inspectReviewDraft } from "./review-reconciliation.mjs";
 import { resolveProjectInput } from "./state-files.mjs";
-import { trackerAuditRunRows } from "./state-drift.mjs";
-import { isInsideRoot } from "./tmp-cleanup.mjs";
-import { trackerFindingRows, trackerReportPath, validateTrackerMarkdown } from "./tracker.mjs";
+import { trackerAuditRunReports, trackerFindingRows } from "./tracker.mjs";
 
 const candidateLimit = 12;
+const decided = new Set(["resolved", "dismissed", "deferred"]);
 
-async function readHistory(root, paths, stage, audits, includeMarkdown) {
-  const trackerPath = path.resolve(root, paths.audit_tracker);
-  await assertRegularFile(root, trackerPath);
-  const tracker = await readFile(trackerPath, "utf8");
-  const validation = await validateTrackerMarkdown(tracker, root);
-  if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
-
-  const reportsRoot = path.resolve(root, paths.reports);
-  const reports = new Map();
-  async function load(report) {
-    if (!reports.has(report)) {
-      const file = path.resolve(root, report);
-      if (!validateRelativePath(report).valid || !isInsideRoot(reportsRoot, file)) {
-        throw new Error(`report outside registered reports path: ${report}`);
-      }
-      await assertRegularFile(root, file);
-      await assertRegularFile(reportsRoot, file);
-      reports.set(report, await readReportFindings(file, root, { includeMarkdown }));
-    }
-    return reports.get(report);
-  }
-
-  const rows = trackerFindingRows(tracker).filter((row) => row.stage === stage && audits.has(row.audit));
-  // A later decision may cite a clean verification report instead of the observation.
-  let needHistory = false;
-  for (const row of rows) {
-    const current = await load(trackerReportPath(row.report));
-    needHistory ||= ["resolved", "dismissed"].includes(row.status) && !current.envelope.findings.some((item) => item.id === row.id);
-  }
-  const registered = new Set();
-  if (needHistory) {
-    for (const run of trackerAuditRunRows(tracker)) {
-      if (run.stage !== stage || run.report === "none") continue;
-      await load(run.report);
-      registered.add(run.report);
-    }
-  }
-  const history = [];
-  const unavailable = [];
-  const retained = [...reports.values()];
-  for (const row of rows) {
-    const current_report = trackerReportPath(row.report);
-    const origin = findingReportForRow(row, retained, registered);
-    if (!origin) {
-      unavailable.push({ id: row.id, status: row.status, current_report });
-      continue;
-    }
-    const finding = origin.envelope.findings.find((item) => item.id === row.id);
-    if (origin.envelope.stage !== stage || finding?.audit !== row.audit) {
-      throw new Error(`${row.id}: Current report must contain the same finding ID, stage and audit`);
-    }
-    const { technique, issue } = findingIdentity(origin.envelope, finding);
-    history.push({
-      id: row.id, audit: row.audit, technique, issue, location: finding.location, status: row.status,
-      reason: row.reason, report: origin.path, ...(origin.path !== current_report && { current_report }),
-    });
-  }
-  return { history, unavailable, reports };
+// A lead can require an explanation without establishing identity. Use the
+// original observation so a caller's relocation or merge cannot hide a match.
+function compareIfNew(source, issue, prior) {
+  const current = source.location;
+  const old = prior.location;
+  if (!decided.has(prior.status) || prior.audit !== source.audit || old.file !== current.file) return false;
+  if (issue === prior.issue) return true;
+  if (current.quote && current.quote.replaceAll("\r\n", "\n") === old.quote?.replaceAll("\r\n", "\n")) return true;
+  return current.line !== undefined && current.line === old.line &&
+    (current.end_line ?? current.line) === current.line && (old.end_line ?? old.line) === old.line;
 }
 
-// Reuse fixes the published issue. Only the verified mapping gives us the
-// wording a reviewer actually used for that ID, including merged sources.
-function observedIssues(report, id) {
-  if (report.mappings === undefined) {
-    try {
-      report.mappings = readReviewMappings(report.markdown, report.envelope);
-    } catch {
-      // A legacy or incomplete trace cannot establish the original wording.
-      report.mappings = null;
+export function checkReviewDecisions(stage, sources, dispositions, tracker, reports) {
+  const rows = trackerFindingRows(tracker);
+  const known = new Set(rows.map(({ id }) => id));
+  const targets = new Map(dispositions.map((row) => [row.source_id, row]));
+  for (const { source_id, comparisons } of dispositions) {
+    for (const id of Object.keys(comparisons ?? {})) {
+      if (!known.has(id)) throw new Error(`${source_id}: unknown comparison finding ID: ${id}`);
     }
   }
-  return report.mappings?.filter((row) => row.finding_id === id).map(({ finding }) => finding.issue) ?? null;
+  const fresh = sources.filter(({ id }) => {
+    const { finding_id } = targets.get(id);
+    return finding_id && !known.has(finding_id);
+  });
+  if (!fresh.length) return;
+  const audits = new Set(fresh.map(({ audit }) => audit));
+  const decisions = rows.filter((row) => row.stage === stage && audits.has(row.audit) && decided.has(row.status));
+  const { history } = findingObservations(decisions, reports, trackerAuditRunReports(tracker).reports);
+  const missing = [];
+  for (const source of fresh) {
+    const { issue } = findingIdentity({ stage }, source);
+    const { comparisons = {} } = targets.get(source.id);
+    const ids = history.filter((prior) => compareIfNew(source, issue, prior) && !Object.hasOwn(comparisons, prior.id));
+    if (ids.length) missing.push(`${source.id}: ${ids.map(({ id }) => id).join(", ")}`);
+  }
+  if (missing.length) throw new Error(`missing review disposition comparisons for new IDs (${missing.join("; ")})`);
 }
 
 function candidatesFor(source, stage, excerpt, history, reports, { summary, detail }) {
@@ -105,7 +67,7 @@ function candidatesFor(source, stage, excerpt, history, reports, { summary, deta
     if (current.line && old.line && current.line <= (old.end_line ?? old.line) &&
         old.line <= (current.end_line ?? current.line)) signals.push("lines");
     if (current.chapter && current.chapter === old.chapter) signals.push("chapter");
-    if (signals.length) candidates.push({ ...prior, signals });
+    if (signals.length) candidates.push({ ...prior, signals, ...(compareIfNew(source, identity.issue, prior) && { compare_if_new: true }) });
   }
   // Preserve exact issue and quotation leads even on a crowded line.
   candidates.sort((a, b) =>
@@ -156,7 +118,7 @@ export async function reviewMatches(selection, manifest) {
     if (!draftIds.has(id)) throw new Error(`unknown review draft source ID: ${id}`);
   }
   const sources = await checkReviewLocations(root, draft.findings, scope.files);
-  const { history, unavailable, reports } = await readHistory(root, manifest.paths, stage, audits, summary || detail);
+  const { history, unavailable, reports } = await readHistory(root, manifest, stage, audits, summary || detail);
   const observations = [];
   for (const source of draft.findings) {
     const { file, line, end_line = line, quote } = source.location;

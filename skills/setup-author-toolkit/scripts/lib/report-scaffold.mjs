@@ -17,9 +17,10 @@ import {
 import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
-import { quotationMatches, reportError, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
+import { assertRegularFile, quotationMatches, reportError, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
 import { verifyReviewDraft } from "./review-draft.mjs";
 import { checkReviewLocations, requireReviewQuote, reviewCitations } from "./review-locations.mjs";
+import { checkReviewDecisions } from "./review-matches.mjs";
 import { applyReviewDraftIdentity, deriveReviewFindings, reconcileReview, reviewChanges } from "./review-reconciliation.mjs";
 import { checkReviewPublication } from "./review-synthesis.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
@@ -777,8 +778,9 @@ export async function writeScaffoldedReport({
   }
   const reportInputs = { body, reviewDraft, reviewDispositions, draftEvidence };
   const inspectPrior = reportAppendCheck(body, resolvedEnvelope);
-  const checkHistory = reuseFindingIds.length > 0 ||
-    (reviewDraft !== undefined && (preview || recordFindings || previewSha256 !== undefined || reviewJobFile !== undefined));
+  const checkReviewInputs = reviewDraft !== undefined &&
+    (preview || recordFindings || previewSha256 !== undefined || reviewJobFile !== undefined);
+  const checkHistory = reuseFindingIds.length > 0 || checkReviewInputs || reviewDraft?.findings?.length > 0;
   const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
   const autoId = envelope.report_id === undefined;
   let summary;
@@ -787,7 +789,9 @@ export async function writeScaffoldedReport({
     let tracker;
     const bounded = manifest.evidence_retention?.mode === "bounded";
     if (checkHistory) {
-      tracker = await readFile(path.resolve(projectRoot, manifest.paths.audit_tracker), "utf8");
+      const trackerFile = path.resolve(projectRoot, manifest.paths.audit_tracker);
+      await assertRegularFile(projectRoot, trackerFile);
+      tracker = await readFile(trackerFile, "utf8");
       checkResult(validateTrackerFindingIds(tracker));
       if (reuseFindingIds.length) {
         input = reuseFindingIdentities(input, reuseFindingIds, tracker, history, { bounded });
@@ -802,6 +806,9 @@ export async function writeScaffoldedReport({
     }
     if (!reviewDraft) await verifyFindingQuotes(projectRoot, prepared.envelope);
     else {
+      if (reviewDraft.findings.length) {
+        checkReviewDecisions(prepared.envelope.stage, reviewDraft.findings, reviewDispositions, tracker, history);
+      }
       const citations = reviewCitations(body);
       const unit = await checkReviewPublication(projectRoot, manifest, prepared.envelope, reviewJobFile, prepared.markdown, citations);
       if (!unit) {
@@ -823,7 +830,7 @@ export async function writeScaffoldedReport({
       if (!preview && (needsPreview || previewSha256 !== undefined) && previewSha256 !== summary.preview_sha256) {
         throw reportError("run --preview for these review inputs and pass the matching --preview-sha256 at publication");
       }
-      if (!unit && checkHistory) {
+      if (!unit && checkReviewInputs) {
         const hash = reportInputHashes(projectRoot);
         for (const item of resolved.inputs) {
           if (item.version_type === "sha256" && await hash(item.path) !== item.version.toLowerCase()) {

@@ -885,6 +885,9 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.doesNotMatch(findingAllocation, /findings\.mjs decide/);
   assert.match(findingDecisions, /findings\.mjs decide-batch .*--preview-stale.*--finding-id.*previous_reasons/);
   assert.match(operations, /review-matches .*--summary[\s\S]*?--source-id ID.*observed_issues/);
+  assert.match(project, /\| `inspect` .*read-operations\.md#inspect-findings/);
+  assert.match(readOperations, /## Inspect findings[\s\S]*findings\.mjs inspect .*--finding-id .*--finding-id[\s\S]*--status .*--stage .*--path/);
+  assert.match(operations, /New IDs require .*omitted_count: 0.*comparisons.*compare_if_new/);
   assert.doesNotMatch(findingDecisions, /next-finding-id|record-findings/);
   assert.doesNotMatch(trackerAndApprovals, /next-finding-id|record-findings|Audit runs/);
   assert.match(trackerAndApprovals, /append one row to the `## Approvals` table in the tracker registered through `paths\.audit_tracker`/);
@@ -2295,6 +2298,7 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
   assert.match(protocol, /At `collect`.*Skip `--synthesis-input`/);
   assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence.*--preview/);
+  assert.match(protocol, /new ID.*`comparisons`.*`compare_if_new`.*reader effect.*prior decision.*`source_id`/);
   assert.match(protocol, /only its own reader-state/i);
   assert.match(protocol, /three perspectives remain isolated/i);
   assert.match(protocol, /final fresh[\s\S]*actual manuscript text/i);

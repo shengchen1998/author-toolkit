@@ -110,6 +110,11 @@ Only technique and issue come from history. For merges or editorial changes
 supply the full final findings array (omit technique and issue on named repeats).
 Every final finding needs a source of the same audit. On each mapping where
 severity or confidence changes, include a nonblank adjustment_reason.
+When assigning a new ID, add comparisons on that source for all prior decisions
+flagged compare_if_new by findings.mjs review-matches, including omitted matches.
+Example: {"source_id":"READER-014","finding_id":"READER-014",
+  "comparisons":{"READER-002":"Timing was settled. The destination is unclear."}}
+Compare the text or reader effect and explain how the decision still applies.
 Use --preview with the same review inputs and reuse flags to see final findings
 and changes as JSON. It writes nothing, reserves no IDs and excludes --cleanup-inputs.
 For a merge or changed severity or confidence, inspect the preview and pass its

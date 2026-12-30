@@ -6,9 +6,12 @@ import { text } from "node:stream/consumers";
 
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import {
+  REPORT_STAGES,
+  TRACKER_STATUSES,
   allocateFindingIds,
   decideFinding,
   decideFindingBatch,
+  inspectFindings,
   prepareFindingDecision,
   previewStaleFindings,
   projectRootFromManifest,
@@ -19,6 +22,7 @@ import {
   trackerFindingHistory,
   trackerFindingRows,
   validateManifest,
+  validateRelativePath,
   validateTrackerFindingIds,
 } from "./lib/index.mjs";
 
@@ -30,6 +34,8 @@ function argumentError(message) {
 
 function usage() {
   console.log(`Usage:
+  node scripts/findings.mjs inspect --manifest FILE --finding-id ID... [--json]
+  node scripts/findings.mjs inspect --manifest FILE --status STATUS... [--stage STAGE] [--path PATH] [--offset N] [--json]
   node scripts/findings.mjs next-finding-id PREFIX --manifest FILE [--count N]
   node scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N [--summary | --source-id ID ...] [--json]
   node scripts/findings.mjs record-findings --manifest FILE --report FILE...
@@ -38,6 +44,17 @@ function usage() {
   node scripts/findings.mjs decide-batch --manifest FILE --preview-stale [--finding-id ID]... [--json]
 
 JSON is the default output. The optional --json flag preserves it.
+
+inspect reads tracker findings and linked observations without writing.
+Repeat --finding-id for distinct IDs in request order, or repeat --status for
+one or more of ${TRACKER_STATUSES.join(", ")} in tracker order.
+Filter by report stage and exact project-relative location.file. Filtered
+results show up to 12 rows. When omitted_count > 0 pass next_offset as the
+zero-based --offset with the same filters. With --path, unlocated_count
+counts rows without an observation. Omit --path to inspect those rows.
+current_report is the tracker link. report names the observation or is null
+when unavailable. observed_issues is null without a verified review trace.
+Check author history, scope, inputs and dependencies separately.
 
 review-matches is a read-only preview for the caller after independent review.
 Pass the staged path (relative to the project root), digest and count unchanged.
@@ -53,6 +70,8 @@ issues and reasons for resolved, dismissed and deferred findings. Before assigni
 a new ID with omitted_count > 0, replace --summary with --source-id ID. Repeat
 for distinct provisional IDs to get all matches and full reasons in draft order.
 Both views check the entire draft. Null observed_issues means the original trace is unavailable.
+When assigning a new ID, give a comparisons reason in its source disposition
+for each compare_if_new candidate, including those outside the summary.
 Check the actual issue, text and decision in the linked reports.
 Signals never assign IDs or decide whether to merge, reopen or exclude.
 
@@ -96,7 +115,21 @@ function options(args, operation) {
     if (args[index] === "--json") continue;
     const hasValue = args[index + 1] && args[index + 1] !== "--json" &&
       !(operation === "decide-batch" && args[index + 1].startsWith("--"));
-    if (args[index] === "--manifest" && hasValue) result.manifest = path.resolve(args[++index]);
+    if (operation === "inspect") {
+      const flag = args[index];
+      if (!hasValue || args[index + 1].startsWith("--")) throw argumentError(`missing value for ${flag}`);
+      const value = args[++index];
+      if (flag === "--finding-id" || flag === "--status") {
+        const values = result[flag === "--finding-id" ? "findingIds" : "statuses"] ??= [];
+        if (values.includes(value)) throw argumentError(`duplicate ${flag}: ${value}`);
+        values.push(value);
+      } else if (flag === "--manifest" && !result.manifest) result.manifest = path.resolve(value);
+      else if (flag === "--stage" && !result.stage && REPORT_STAGES.includes(value)) result.stage = value;
+      else if (flag === "--path" && !result.file && validateRelativePath(value).valid) result.file = value;
+      else if (flag === "--offset" && result.offset === undefined && /^(0|[1-9]\d*)$/.test(value) &&
+          Number.isSafeInteger(Number(value))) result.offset = Number(value);
+      else throw argumentError(`unknown, duplicate or invalid inspect argument: ${flag} ${value}`);
+    } else if (args[index] === "--manifest" && hasValue) result.manifest = path.resolve(args[++index]);
     else if (operation === "review-matches") {
       const flag = args[index];
       if (flag === "--summary" && !result.summary) {
@@ -146,12 +179,23 @@ async function main() {
   }
   const prefix = operation === "next-finding-id" ? args.shift() : undefined;
   const selection = options(args, operation);
-  if (!selection.manifest || !["next-finding-id", "review-matches", "record-findings", "decide", "decide-batch"].includes(operation)) {
-    throw argumentError("expected next-finding-id PREFIX, review-matches, record-findings, decide or decide-batch, plus --manifest FILE");
+  if (!selection.manifest || !["inspect", "next-finding-id", "review-matches", "record-findings", "decide", "decide-batch"].includes(operation)) {
+    throw argumentError("expected inspect, next-finding-id PREFIX, review-matches, record-findings, decide or decide-batch, plus --manifest FILE");
   }
   const decisionFlags = ["findingId", "status", "reason", "updatedAt"]
     .filter((name) => selection[name] !== undefined);
-  if (operation === "review-matches") {
+  if (operation === "inspect") {
+    if (selection.findingIds) {
+      if (selection.statuses || selection.stage || selection.file || selection.offset !== undefined) {
+        throw argumentError("choose --finding-id or --status with filters");
+      }
+      if (selection.findingIds.some((id) => !/^[A-Z][A-Z0-9]*-[0-9]{3,}$/.test(id))) {
+        throw argumentError("--finding-id must be an uppercase prefix with at least three digits");
+      }
+    } else if (!selection.statuses || selection.statuses.some((status) => !TRACKER_STATUSES.includes(status))) {
+      throw argumentError(`inspect requires --finding-id or --status (${TRACKER_STATUSES.join(", ")})`);
+    }
+  } else if (operation === "review-matches") {
     if (selection.summary && selection.sourceIds) throw argumentError("choose --summary or --source-id ID");
     if (!selection.reviewDraftFile || !selection.reviewDraftSha256 || !/^(0|[1-9]\d*)$/.test(selection.reviewDraftCount) ||
         !Number.isSafeInteger(Number(selection.reviewDraftCount))) {
@@ -187,6 +231,10 @@ async function main() {
     throw new Error("findings tools require a valid v3.1 project manifest");
   }
   selection.reports = selection.reports.map((report) => resolveProjectInput(projectRoot, report));
+  if (operation === "inspect") {
+    console.log(JSON.stringify(await inspectFindings(selection, manifest), null, 2));
+    return;
+  }
   if (operation === "review-matches") {
     console.log(JSON.stringify(await reviewMatches(selection, manifest), null, selection.summary ? 0 : 2));
     return;

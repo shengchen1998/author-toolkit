@@ -87,6 +87,49 @@ test("direct preview accepts only the matching scoped candidate and keeps output
   await assert.rejects(prepareEditBatch(project, scopeId, output, item), /exactly/);
 });
 
+test("optional preview flags a repeated action already present in the replaced passage without changing the batch", async (t) => {
+  const text = "序😀\r\n我扶着栏杆站起来，试着迈步。我只能扶着栏杆，走得很慢。";
+  const { project, scopeId, file, filePath } = await fixture(t, text);
+  file.edits = [{ before: "我只能扶着栏杆，走得很慢。", after: "我扶着栏杆往前挪了一步。" }];
+  const input = JSON.stringify({ files: [file] });
+  const args = ["--project-root", project, "--scope-id", scopeId];
+  const plain = installed("prepare-edit-batch.mjs", [...args, "--preview"], input);
+  const hints = installed("prepare-edit-batch.mjs", [...args, "--preview", "--repetitions"], input);
+  const [item] = hints.files[0].edits;
+  assert.equal(item.line, 2);
+  assert.deepEqual(item.repetitions.find(({ phrase }) => phrase === "扶着栏杆"),
+    { phrase: "扶着栏杆", before_count: 2, after_count: 2, first_affected_occurrence: 2 });
+  delete item.repetitions;
+  assert.deepEqual(hints, plain);
+  const invalid = spawnSync(process.execPath, [
+    path.join(root, "scripts/prepare-edit-batch.mjs"), ...args, "--output", output, "--repetitions",
+  ], { input, encoding: "utf8" });
+  assert.equal(invalid.status, 2);
+  assert.equal(await readFile(filePath, "utf8"), text);
+  await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
+});
+
+test("repetition hints use the combined excerpt, include joins and ignore unrelated or overlapping echoes", async (t) => {
+  const text = "甲甲甲甲甲 😀灯火通明。灯火很通明。 One red kite. A and B.";
+  const { project, scopeId, file } = await fixture(t, text);
+  file.edits = [{ before: "很", after: "" }, { before: "A", after: "One red" }, { before: "and B", after: "kite" }];
+  const preview = async (context) => (await previewEditBatch(project, scopeId, { files: [file] }, context,
+    { repetitions: true })).files[0].edits;
+  const [join, first, second] = await preview();
+  assert.deepEqual(join.repetitions, [
+    { phrase: "灯火通明", before_count: 1, after_count: 2, first_affected_occurrence: 2 },
+  ]);
+  assert.deepEqual(first.repetitions, [
+    { phrase: "One red kite", before_count: 1, after_count: 2, first_affected_occurrence: 2 },
+  ]);
+  assert.deepEqual(second.repetitions, first.repetitions);
+  assert.ok((await preview(0)).every((item) => !item.repetitions.length));
+  file.edits = [{ before: "甲甲甲甲甲", after: "乙乙乙乙乙" }];
+  assert.deepEqual((await preview())[0].repetitions, []);
+  file.edits = [{ before: "甲甲甲甲甲", after: "甲乙丙丁戊己庚辛。甲乙丙丁戊己庚辛。" }];
+  assert.equal((await preview())[0].repetitions.length, 3);
+});
+
 test("preview bounds context and marks long changes without splitting Unicode code points", async (t) => {
   const { project, file, scopeId } = await fixture(t, "😀".repeat(300) + "甲" + "乙".repeat(300));
   file.edits = [{ before: "甲", after: "😀".repeat(2001) }];
@@ -317,6 +360,47 @@ test("installed CLI rejects invalid modes, context and unsafe previews without c
   const run = spawnSync(process.execPath, [...args, "--preview"], { input: bad, encoding: "utf8" });
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /registered sessions/);
+  await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
+});
+
+test("only a failed preview hints at one differing code point without returning or applying the passage", async (t) => {
+  const text = "序\r\n章\r😀这一回，钥匙正好转了一圈。";
+  const { project, scopeId, file, filePath } = await fixture(t, text);
+  const input = { files: [file] };
+  for (const point of ["次", "😅"]) {
+    file.edits = [{ before: `这一${point}，钥匙正好转了一圈。`, after: "门开了。" }];
+    await assert.rejects(previewEditBatch(project, scopeId, input, 0), (error) => {
+      assert.match(error.message, /edit 1 must match exactly once in the original\. Found 0 exact matches/);
+      assert.ok(error.message.includes(`line 3, column 4 (submitted "${point}", found "回")`));
+      assert.doesNotMatch(error.message, /钥匙/);
+      return true;
+    });
+    await assert.rejects(prepareEditBatch(project, scopeId, output, input), /Found 0 exact matches$/);
+  }
+  assert.equal(await readFile(filePath, "utf8"), text);
+  await assert.rejects(stat(path.join(project, ".author-toolkit/.tmp")), { code: "ENOENT" });
+});
+
+test("preview omits hints for ambiguous, short, long, multiline or more distant matches", async (t) => {
+  const text = ["abcdefgh abcdefgx", "1234567", "first\nsecond", "z".repeat(121)].join("\n");
+  const { project, scopeId, file } = await fixture(t, text);
+  for (const before of ["abcdefgZ", "1234568", "first\nseconD", "first second", "abcdXXgh", "z".repeat(120) + "!"]) {
+    file.edits = [{ before, after: "changed" }];
+    await assert.rejects(previewEditBatch(project, scopeId, { files: [file] }), /Found 0 exact matches$/);
+  }
+});
+
+test("both modes report overlapping matches and bound the list of starting lines", async (t) => {
+  const { project, scopeId, file } = await fixture(t, "aaa\r\nkey\rkey\nkey\nkey");
+  const input = { files: [file] };
+  for (const [before, pattern] of [
+    ["aa", /Found 2 exact matches \(starting lines 1, 1\)/],
+    ["key", /Found more than 3 exact matches \(starting lines 2, 3, 4, …\)/],
+  ]) {
+    file.edits = [{ before, after: "changed" }];
+    await assert.rejects(previewEditBatch(project, scopeId, input), pattern);
+    await assert.rejects(prepareEditBatch(project, scopeId, output, input), pattern);
+  }
   await assert.rejects(stat(path.join(project, output)), { code: "ENOENT" });
 });
 

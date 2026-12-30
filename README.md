@@ -526,6 +526,12 @@ and shows each change in context without writing files. A preview accepts the sa
 `--output` uses the session note paths and candidate numbers to assemble just
 the accepted text in a temporary file for review.
 
+Add `--repetitions` to a preview for up to three exact phrases that repeat
+in the displayed text and touch the change. Compare the two counts before
+attributing a repetition to the edit. The agent checks the action and decides
+whether the echo serves the scene. On a failed match, a preview may point to
+one differing character. Both modes still require a unique exact original.
+
 If you accept two of three edits, the agent does a combined replacement read of
 just those two in context. If you accept none, it records the outcome without writing.
 
@@ -1209,6 +1215,13 @@ alone evaluates existing evidence and returns gaps.
 tracker status, lists unmatched IDs and counts undecided rows and batches by
 status. A finding missing from the next plan still needs evidence of resolution.
 The project-wide count of stale findings cannot measure work left on this plan.
+When replanning, the agent tracks unfinished work by finding ID or request
+in `Plan changes`. It distinguishes returning issues from new observations
+and checks the versions before attributing a problem to an edit. Ready work
+normally stays ahead of independent new suggestions. Before repeating a review,
+the agent identifies the missing evidence for the next item. One review on
+the same inputs can support several rechecks. All required perspectives and
+coverage on the latest text still apply.
 
 `revision-plan.mjs patch --project-root DIR --plan PATH` prints a Markdown draft.
 Repeat `--row` to update related findings and batches together. Optional `expect`
@@ -1283,6 +1296,13 @@ then records each complete observation, its current location and outcome under
 `Review reconciliation`. A repeated ID preserves its historical `issue` in the
 final envelope. Earlier reports remain readable. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
+To compare tracker entries and their observations, use the read-only
+`findings.mjs inspect --manifest FILE --finding-id STANDARD-004 --finding-id STANDARD-017`.
+For a list, replace the IDs with `--status open --status stale` and optionally
+filter by `--stage` and `--path`. Follow `next_offset` with `--offset`.
+The decision's `current_report` can differ from the observation's `report`.
+Check current evidence and decision history separately.
+
 For drafts with observations, the caller uses `findings.mjs review-matches`
 with the manifest and the same draft path, hash and count to compare prior
 observations and decisions. Reuse the results while inputs and decision
@@ -1295,6 +1315,12 @@ wording in `observed_issues`. Name competing IDs in the report and explain
 the shared issue or distinction. A line match alone cannot establish identity.
 Before revisiting a recent edit, check the earlier candidate and decision.
 Explain what remains and any loss of an effect the author chose to keep.
+
+When assigning a new ID, give a reason for each `compare_if_new` match in
+that source's [disposition](skills/revise-fiction/references/report-examples.md).
+The `comparisons` object maps prior IDs to reasons. Preview and publication
+check the full set, including candidates omitted from the summary. The caller
+judges whether the issues differ and explains how the earlier decision applies.
 
 With one source per retained ID, omit final `findings` to keep the current judgments, locations and recommendations.
 Supply the full final array for merges or corrections. Each mapping that changes

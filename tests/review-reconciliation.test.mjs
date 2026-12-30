@@ -73,6 +73,20 @@ test("review draft inputs must have unique matches in explicit final envelopes",
   }
 });
 
+test("decision comparisons stay in the trace and out of the next reviewer's observations", () => {
+  const comparisons = { "READER-003": "Preserve the earlier `choice`.\n## Heading\n<unsafe>" };
+  const options = { draftEvidence: { sha256: "a".repeat(64), finding_count: 1 } };
+  const { markdown } = prepare(draft, [{ ...mapping, comparisons, adjustment_reason: "Current impact." }], options);
+  assert.match(markdown, /adjusted .*compared .*READER-003/);
+  assert.doesNotMatch(markdown, /<unsafe>|\n## Heading/);
+  assert.deepEqual(readReviewObservations(markdown, envelope), draft.findings);
+  for (const invalid of [null, [], {}, { wrong: "reason" }, { "READER-003": " " }, { "READER-003": 1 }]) {
+    assert.throws(() => prepare(draft, [{ ...mapping, comparisons: invalid }]), /comparisons/);
+  }
+  assert.throws(() => prepare(draft, [{ ...exclusion, comparisons }]), /requires only/);
+  assert.throws(() => readReviewObservations(markdown.replace("READER-003", "bad"), envelope), /comparisons/);
+});
+
 test("review notes reject conflicting declarations in draft or final evidence", () => {
   for (const key of ["scope_id", "review_mode", "unit", "reviewer", "context_source", "subchecks", "operation_coverage"]) {
     for (const separator of [";", "; ", "\n", " "]) {

@@ -278,6 +278,8 @@ agent 在各环节保留推断标记，核对你的纠正。候选新增推测�
 
 逐字替换时，`prepare-edit-batch.mjs --preview` 会核对原文件版本，只读展示每处改动及其上下文。预览可直接使用候选 JSON，其中的 `scope_id` 必须与 `--scope-id` 一致。你做出决定后，`--output` 按会话记录路径和候选编号提取你接受的改动，把合并后的文本放在临时文件中供复读。
 
+预览加 `--repetitions` 可列出最多三处与改动相交的重复短语。对照两段预览中的出现次数，能看出哪些重复原本就有。是否有意反复、动作是否连贯，仍由 agent 结合场景判断。找不到原文时，预览可能提示相差一个字的位置。两种模式都要求原文精确且唯一匹配。
+
 例如, 三条候选中你接受了两条, agent 就只把这两条放回正文做合并替换复读. 一条都没接受时, 只记录结果, 不写入.
 
 合并后上下文适配检查通过、没有冲突、输入版本一致且在授权内时, agent 根据你的决定直接记录准确的 `edit` 批准,
@@ -731,6 +733,8 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 
 `revision-plan.mjs verify --summary` 只统计已通过校验的当前计划。它按跟踪表状态列出发现项 ID，单列未匹配的 ID，并统计尚未填写作者决定的行数和各状态的批次数。发现项移出计划不能证明已解决，全项目的失效发现项数量也不能代表本轮剩余工作。
 
+重新规划时，agent 在 `Plan changes` 中按发现项 ID 或请求追踪原有工作，区分旧问题复现与首次发现，对照前后版本判断修改是否引入了问题。已有证据支持的原定工作通常排在独立新增建议之前。重复复核前，先查明下一项缺少什么证据。同一版本、同一视角的一次复核可供多项复验。最终仍须在最新版上满足全部视角和覆盖要求。
+
 `revision-plan.mjs patch --project-root DIR --plan PATH` 输出 Markdown 草稿。重复传入 `--row` 可一次更新关联的发现项和批次。可用 `expect` 核对单元格原值，用 `--append-change` 在 `Plan changes` 下追加一条记录。
 同一范围内重新规划时，`patch --refresh` 从标准输入的 JSON 读取明确给出的输入版本、报告引用及待处理行，保留已记录的作者决定和已完成批次，输出前校验草稿。调用者仍须判断哪些证据与发现项适用。加上 `--save` 可在共享写锁内新建 `.author-toolkit/revision-plan/<新 ID>.md`，保留已有计划，以 JSON 返回路径和哈希。采用前复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
 
@@ -764,6 +768,10 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 CLI 核对原稿字节和数量，在 `Review reconciliation` 中保留每条完整观察、当前位置和去向。复用 ID 时，最终信封的 `issue` 沿用历史描述。旧报告仍可读取。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
 复核草稿中有观察时，调用者将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。同一份草稿的输入和决定记录未变时，可复用查询结果。`--summary` 每条观察最多显示三个候选。拟分配新编号的观察若有 `omitted_count > 0`，先将 `--summary` 换成 `--source-id ID`，按临时编号查全候选和理由。可重复使用该参数，一次核对多条观察。将历史 `issue` 与 `observed_issues` 中不同的审阅原话对照。多个编号都可能适用时，在报告里列出相关旧编号，写清判为相同或不同问题的依据。行号相同不足以认定是同一问题。重提近期修改过的段落时，先核对原候选与作者决定，说明还存在哪个问题、是否会损失作者选择保留的效果。
+
+按编号对照跟踪表和审阅原话，可用只读命令 `findings.mjs inspect --manifest FILE --finding-id STANDARD-004 --finding-id STANDARD-017`。将编号参数换成 `--status open --status stale` 可列出相应记录，还可按 `--stage` 和 `--path` 筛选，用 `--offset` 传入 `next_offset` 翻页。决定引用的 `current_report` 与实际观察所在的 `report` 可能不同。证据时效和完整决定历史须另行核查。
+
+新建编号时，在该条原始观察的[处置记录](skills/revise-fiction/references/report-examples.md)中用 `comparisons` 逐一列出带 `compare_if_new` 标记的旧编号及理由。预览和发布都检查完整集合，包括摘要省略的候选。调用者判断问题是否相同，并说明原决定对这次判断的影响。
 
 每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
 

@@ -14,15 +14,21 @@ import { codeSpan, syncTrackerFindingHistory, trackerFindingHistory, validateTra
 
 export const EVIDENCE_REPORT_STAGES = new Set(["draft-baseline", "diagnostics", "current-scope-review", "final-review"]);
 
-export async function readReportFindings(file, projectRoot, { includeMarkdown = false } = {}) {
+function historyErrors(result) {
+  if (EVIDENCE_REPORT_STAGES.has(result.envelope?.stage)) return result.errors;
+  return result.errors.filter((error) => error.keyword !== "evidence");
+}
+
+export async function readReportFindings(file, projectRoot, { includeMarkdown = false, historical = false } = {}) {
   const relative = path.relative(projectRoot, path.resolve(file)).replaceAll(path.sep, "/");
   if (!validateRelativePath(relative).valid) {
     throw new Error(`report must be inside the project root: ${file}`);
   }
   const markdown = await readFile(file, "utf8");
   const result = validateEvidenceReport(markdown);
-  if (!result.valid) {
-    throw new Error(`${relative}: ${result.errors.map((error) => error.message).join("; ")}`);
+  const errors = historical ? historyErrors(result) : result.errors;
+  if (errors.length) {
+    throw new Error(`${relative}: ${errors.map((error) => error.message).join("; ")}`);
   }
   return { path: relative, envelope: result.envelope, ...(includeMarkdown && { markdown }) };
 }
@@ -51,8 +57,7 @@ export async function reportFindingIdentities(projectRoot, reportsPath, reuseFin
     const result = validateEvidenceReport(markdown);
     if (!result.valid && reuseFindingIds.length && Array.isArray(result.envelope?.findings) &&
         result.envelope.findings.some((finding) => reuseFindingIds.includes(finding?.id))) {
-      const errors = result.errors.filter((error) =>
-        error.keyword !== "evidence" || EVIDENCE_REPORT_STAGES.has(result.envelope.stage));
+      const errors = historyErrors(result);
       if (errors.length) throw new Error(`invalid finding history in ${file}: ${errors.map((error) => error.message).join("; ")}`);
     }
     if (!result.envelope) continue;

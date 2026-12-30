@@ -8,7 +8,7 @@ import { prepareEditBatch, previewEditBatch } from "./lib/index.mjs";
 
 const usage = `Usage:
   node scripts/prepare-edit-batch.mjs --project-root DIR --scope-id ID [--json]
-    (--preview [--context N] | --output .author-toolkit/.tmp/NAME.json) < edits.json
+    (--preview [--context N] [--repetitions] | --output .author-toolkit/.tmp/NAME.json) < edits.json
 
 Both modes return JSON by default. --json is optional.
 Read strict UTF-8 JSON from stdin:
@@ -36,6 +36,12 @@ Only selected items are combined. A shared path must have the same input_sha256.
 column, and original and combined excerpts. --context gives Unicode code points
 per side (0–2000, default 120). Each text marks the change by zero-based offset
 and full length in code points. Changes over 2000 points truncate on the right.
+--repetitions adds up to three repeated phrases touching the edit per preview
+(four Han characters or three space-separated Latin words, exact case).
+Counts refer to the shown excerpts. first_affected_occurrence is 1-based in
+the combined excerpt. Assess meaning and intentional repetition in context.
+On zero matches a preview may suggest one differing character and its position.
+Verify the literal source and resubmit. No suggestion can produce a batch.
 --output creates a fresh modify-only --batch for record-backup and complete-write.
 Read the combined result in context before recording approval. Neither mode
 grants approval or changes the manuscript.`;
@@ -49,18 +55,19 @@ if (hasHelpFlag(process.argv.slice(2))) {
       "scope-id": { type: "string" },
       json: { type: "boolean" },
       preview: { type: "boolean" },
+      repetitions: { type: "boolean" },
       context: { type: "string" },
       output: { type: "string" },
     } });
-    const { "project-root": root, "scope-id": scope, preview, context, output } = values;
+    const { "project-root": root, "scope-id": scope, preview, context, repetitions, output } = values;
     if (!root || !scope || process.stdin.isTTY || (preview ? output !== undefined : !output) ||
-        (context !== undefined && (!preview || !/^\d+$/.test(context) || Number(context) > 2000))) {
+        (repetitions && !preview) || (context !== undefined && (!preview || !/^\d+$/.test(context) || Number(context) > 2000))) {
       console.error(usage);
       process.exitCode = 2;
     } else {
       const input = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await buffer(process.stdin)));
       const result = preview
-        ? await previewEditBatch(root, scope, input, context === undefined ? undefined : Number(context))
+        ? await previewEditBatch(root, scope, input, context === undefined ? undefined : Number(context), { repetitions })
         : await prepareEditBatch(root, scope, output, input);
       console.log(JSON.stringify(result, null, 2));
     }

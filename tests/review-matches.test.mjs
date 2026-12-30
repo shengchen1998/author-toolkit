@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { extractReportEnvelope, reviewMatches, stageReviewDraft, upsertTrackerAuditRuns, upsertTrackerFindings } from "../scripts/lib/index.mjs";
 import { scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
+import { checkReviewDecisions } from "../scripts/lib/review-matches.mjs";
 import { sha256 } from "../scripts/lib/state-files.mjs";
 import { exampleRoot, readManifest, readReport, readTracker, root } from "./helpers.mjs";
 
@@ -83,6 +84,8 @@ test("review-matches keeps same-line issues distinct, finds shifted quotations a
     ["STANDARD-003", ["quote"]], ["STANDARD-001", ["lines"]], ["STANDARD-002", ["lines"]],
   ]);
   assert.equal(first.candidates[1].status, "resolved");
+  assert.equal(first.candidates[1].compare_if_new, true);
+  assert.equal(first.candidates[2].compare_if_new, undefined);
   assert.equal(first.candidates[1].reason, "Revised the timing.");
   assert.equal(first.candidates[1].report, historyPath);
   assert.equal(first.candidates[0].location.line, 3);
@@ -226,7 +229,8 @@ test("a clean verification link preserves the decision and only registered repor
   const { project, trackerFile, options, manifest } = await fixture(t, [next], [old]);
   const report = await readFile(path.join(project, historyPath), "utf8");
   const envelope = extractReportEnvelope(report);
-  const clean = { ...envelope, stage: "characters", report_id: "clean", findings: [] };
+  const clean = { ...envelope, stage: "characters", report_id: "clean", findings: [],
+    engine: { ...envelope.engine, notes: "coverage=full" } };
   const verification = "reports/verified.md";
   await writeFile(path.join(project, verification), report.replace(JSON.stringify(envelope), JSON.stringify(clean)));
   const tracker = (await readFile(trackerFile, "utf8")).replace(historyPath, verification);
@@ -244,6 +248,44 @@ test("a clean verification link preserves the decision and only registered repor
   assert.equal(candidate.status, "resolved");
   assert.equal(candidate.issue, old.issue);
   assert.deepEqual(candidate.signals, ["lines"]);
+  assert.equal(candidate.compare_if_new, true);
+  const reports = [{ path: historyPath, envelope }, { path: verification, envelope: clean }];
+  const check = (row) => checkReviewDecisions(result.stage, [next], [{ source_id: next.id, ...row }], registered.markdown, reports);
+  assert.throws(() => check({ finding_id: next.id }), /STANDARD-002: STANDARD-001/);
+  assert.doesNotThrow(() => check({ finding_id: old.id }));
+  assert.doesNotThrow(() => check({ exclude_reason: "Outside the selected passage." }));
+  await rename(path.join(project, historyPath), path.join(project, "retired.md"));
+  await assert.rejects(reviewMatches(options, manifest), { code: "ENOENT" });
+  const bounded = { ...manifest, evidence_retention: { mode: "bounded" } };
+  assert.deepEqual((await reviewMatches(options, bounded)).unavailable, missing.unavailable);
+  await rename(path.join(project, verification), path.join(project, "missing.md"));
+  await assert.rejects(reviewMatches(options, bounded), /current report does not exist/);
+});
+
+test("new IDs require comparisons beyond the ranked summary, including moved issues and exact quotes", async (t) => {
+  const source = currentObservation(471, 5, "Direction", "Which way did Ning move?");
+  const prior = [
+    ...[2, 3, 4, 5].map((id) => currentObservation(id, 5, "Direction", "Same line, open.")),
+    observation(396, 5, "Distance", "Was the lock in reach?"),
+    observation(397, 3, "Timing", "Look again.", source.location.quote),
+    observation(398, 1, "Voice", "Which way  did Ning move?"),
+    observation(399, 3, "Direction", "Only the technique matches."),
+  ];
+  const { options, manifest, trackerFile } = await fixture(t, [source], prior);
+  const tracker = (await readFile(trackerFile, "utf8"))
+    .replace(/^(\| STANDARD-39[6-9] .*?) open /gm, "$1 deferred ");
+  await writeFile(trackerFile, tracker);
+  const { stage, observations: [all] } = await reviewMatches({ ...options, sourceId: source.id }, manifest);
+  assert.deepEqual(all.candidates.filter((c) => c.compare_if_new).map((c) => c.id).sort(),
+    ["STANDARD-396", "STANDARD-397", "STANDARD-398"]);
+  const { observations: [summary] } = await reviewMatches({ ...options, summary: true }, manifest);
+  assert.ok(!summary.candidates.some((item) => item.id === "STANDARD-396"));
+  const reports = [{ path: historyPath, envelope: extractReportEnvelope(await readFile(path.join(path.dirname(trackerFile), historyPath), "utf8")) }];
+  const check = (comparisons) => checkReviewDecisions(stage, [source],
+    [{ source_id: source.id, finding_id: source.id, comparisons }], tracker, reports);
+  const partial = { "STANDARD-397": "Timing is settled.", "STANDARD-398": "The purpose changed." };
+  assert.throws(() => check(partial), /STANDARD-471: STANDARD-396/);
+  assert.doesNotThrow(() => check({ ...partial, "STANDARD-396": "Reach is settled. Direction is still unclear." }));
 });
 
 test("review-matches rejects drift, mixed operations and unsafe report links", async (t) => {

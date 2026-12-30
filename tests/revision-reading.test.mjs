@@ -99,10 +99,13 @@ test("revision continuations reuse earlier selections and load the write procedu
   assert.doesNotMatch(characters, /^## (?:Arc Tracking|Repair Strategies|Report envelope|Editorial Personas|Diagnostic boundary)$/m);
   assert.match(plan, /## 5\. Revision plan[\s\S]*## Revision plan transition[\s\S]*revision-plan\.mjs verify/);
   assert.match(plan, /every relevant current in-scope `open` finding/);
+  assert.match(plan, /track unfinished work by finding ID or request.*`Plan changes`.*recurrences from new findings by ID.*comparing versions/);
+  assert.match(plan, /ready items in order ahead of independent new suggestions.*author priorities, dependencies or material risks.*never defers a finding/);
   assert.match(plan, /## Story Bible batches[\s\S]*## Plan changes/);
   assert.doesNotMatch(`${characters}\n${plan}`, /^## (?:6\. Chapter revision|Revision write gate|Author approvals)$/m);
   assert.doesNotMatch(`${characters}\n${plan}\n${chapter}`, /^## (?:Author decision loop|Set pending|Task-based reading)$/m);
   assert.match(resume, /## Author decision loop[\s\S]*### Concrete edit proposals[\s\S]*## Revision plan transition/);
+  assert.match(resume, /revisiting a passage.*related findings, recent edits and author decisions together.*actions, positions and repeated wording.*unrelated edits separate/);
   assert.match(resume, /## Pending actions and session writes/);
   assert.match(resume, /## Editorial Personas/);
   const context = (await readFile(path.join(setupRoot, "assets/references/context-fit.md"), "utf8")).trimEnd();
@@ -126,6 +129,7 @@ test("post-write continuation locates stale inputs and verifies dependent eviden
   assert.match(text, /## Revision loop[\s\S]*even after `check --full --json --summary`.*--inspect OPERATION --audit NAME --json.*`usable`.*`invalid`.*`missing`.*`synthesis_errors`.*Run only missing or invalidated checks/);
   assert.match(text, /### Revision evidence[\s\S]*stale_by_operation.*project-wide.*blocked_pending_action.*Omit `--summary`.*stale_findings/);
   assert.match(text, /indexed `source_report` and `synthesis_report`.*fresh body/);
+  assert.match(text, /Before repeating a perspective.*next item.*evidence it lacks.*edit alone does not trigger review.*stale review finding.*once for these inputs.*revalidate all affected IDs together.*unobserved stale IDs unchanged/);
   assert.match(text, /### Revision evidence[\s\S]*omitting `--audit` leaves `missing` empty/);
   assert.doesNotMatch(text, /^## (?:1\. Intake|2\. Draft baseline|3\. Diagnostics|4\. Characters|Revision write gate|Complete write)$/m);
 });

@@ -132,9 +132,17 @@ function dispositionRows(sources, dispositions) {
     if (!sources.has(id)) throw new Error(`unknown or missing source_id in review disposition ${index}: ${id}`);
     if (rows.has(id)) throw new Error(`duplicate review disposition: ${id}`);
     const retained = Object.hasOwn(row, "finding_id");
-    const allowed = retained ? ["source_id", "finding_id", "adjustment_reason"] : ["source_id", "exclude_reason"];
+    const allowed = retained ? ["source_id", "finding_id", "adjustment_reason", "comparisons"] : ["source_id", "exclude_reason"];
     if (!Object.hasOwn(row, allowed[1]) || Object.keys(row).some((key) => !allowed.includes(key))) {
-      throw new Error(`review disposition ${id} requires only source_id and either finding_id or exclude_reason (adjustment_reason allowed with finding_id)`);
+      throw new Error(`review disposition ${id} requires only source_id and either finding_id or exclude_reason (adjustment_reason and comparisons allowed with finding_id)`);
+    }
+    if ("comparisons" in row) {
+      const values = row.comparisons;
+      if (!values || typeof values !== "object" || Array.isArray(values) || !Object.keys(values).length ||
+          Object.entries(values).some(([key, reason]) => !/^[A-Z][A-Z0-9]*-[0-9]{3,}$/.test(key) ||
+            typeof reason !== "string" || !reason.trim())) {
+        throw new Error(`review disposition ${id} comparisons must map prior finding IDs to nonblank reasons`);
+      }
     }
     for (const field of ["exclude_reason", "adjustment_reason"]) {
       if (field in row && (typeof row[field] !== "string" || !row[field].trim())) {
@@ -223,6 +231,7 @@ export function reconcileReview(body, envelope, draft, dispositions, draftEviden
       }
       mapped.add(target.id);
       outcome = `→ \`${target.id}\`` + (row.adjustment_reason ? ` adjusted — ${inline(row.adjustment_reason)}` : "");
+      if (row.comparisons) outcome += ` compared — ${inline(row.comparisons)}`;
     } else {
       outcome = `excluded — ${inline(row.exclude_reason)}`;
     }
@@ -252,15 +261,16 @@ export function readReviewMappings(markdown, envelope) {
   const dispositions = [];
   const observations = [];
   for (const line of lines) {
-    const row = line.match(/^- `([^`]+)` (?:→ `([^`]+)`(?: adjusted — `([^`]+)`)?|excluded — `([^`]+)`) — `([^`]+)`$/);
+    const row = line.match(/^- `([^`]+)` (?:→ `([^`]+)`(?: adjusted — `([^`]+)`)?(?: compared — `([^`]+)`)?|excluded — `([^`]+)`) — `([^`]+)`$/);
     if (!row) throw new Error("invalid Review reconciliation row");
-    const [, source_id, finding_id, adjustment, exclusion, original] = row;
+    const [, source_id, finding_id, adjustment, comparisons, exclusion, original] = row;
     const finding = parseJson(original, "original review observation");
     if (finding?.id !== source_id) throw new Error("Review reconciliation source ID mismatch");
     draft.findings.push(finding);
     if (finding_id) {
       const disposition = { source_id, finding_id };
       if (adjustment) disposition.adjustment_reason = parseJson(adjustment, "review adjustment");
+      if (comparisons) disposition.comparisons = parseJson(comparisons, "review comparisons");
       dispositions.push(disposition);
       observations.push({ finding_id, finding });
     } else {

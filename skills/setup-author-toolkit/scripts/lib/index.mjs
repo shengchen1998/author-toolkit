@@ -6,6 +6,7 @@ export {
   validateFindingBatch,
 } from "./findings.mjs";
 export { recordFindings } from "./finding-recording.mjs";
+export { inspectFindings } from "./finding-inspection.mjs";
 export {
   decideFinding,
   decideFindingBatch,

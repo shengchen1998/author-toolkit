@@ -1,6 +1,6 @@
 # Project inspection
 
-Use this reference for `read`, `validate`, `status`, `check --full`, `check --digest`, `status --digest`, and `check-index`. For a new manifest or an operation that records or changes project state, follow [`operations.md`](operations.md) instead.
+Use this reference for `inspect`, `read`, `validate`, `status`, `check --full`, `check --digest`, `status --digest`, and `check-index`. For a new manifest or an operation that records or changes project state, follow [`operations.md`](operations.md) instead.
 
 Resolve the installed `setup-author-toolkit` skill's root as `<setup-skill-root>` and read shared runtime contracts directly from its `assets/references/` payload. Use its `terminology.md` for shared terms and exact contract values. A missing setup skill, required contract, or script is an incomplete toolkit installation; stop shared work and report the failure. Shared contracts remain installed with the setup skill, not in the writing project.
 
@@ -9,6 +9,19 @@ Resolve the installed `setup-author-toolkit` skill's root as `<setup-skill-root>
 The canonical manifest is `<project-root>/.author-toolkit/project.json`. Accept only `schema_version: "3.1.0"`; report other versions as unsupported without conversion. A v3.1 manifest stores project metadata, `manuscript_root`, shared `paths`, optional `current_scope` and `pending_action`, and no `workflow`, `current_stage`, or `stages`. Its `paths.creation` registers creation state, defaulting to `.author-toolkit/creation/`.
 
 Stored paths are project-relative with forward slashes. Reject absolute paths, backslashes, URI schemes, home paths, and `..` segments. Resolve every registered path against the project root and exclude `paths.creation` from manuscript inventory. One manifest represents one book.
+
+## Inspect findings
+
+Use these read-only queries for the caller. Keep results out of independent review assignments.
+
+```bash
+node <setup-skill-root>/scripts/findings.mjs inspect --manifest FILE --finding-id STANDARD-004 --finding-id STANDARD-017
+node <setup-skill-root>/scripts/findings.mjs inspect --manifest FILE --status open --status stale --stage current-scope-review --path manuscript/scene.md
+```
+
+Choose distinct IDs in request order or statuses in tracker order. With statuses, optionally filter by `stage` and exact `location.file`. Pass `next_offset` as `--offset` with unchanged filters until `omitted_count` reaches zero. For `unlocated_count`, omit the path filter to see records without retained observations.
+
+Compare the stable `issue`, original reviewer wording in `observed_issues`, status, reason and report links. The tracker's `current_report` may verify a fix while `report` points to the last registered observation. A null observation or trace leaves a gap. Check the reports, session decisions, scope and input versions before reuse.
 
 ## Existing-project initialization
 
