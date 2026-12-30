@@ -72,7 +72,9 @@ test("full check surfaces downstream input changes after a same-scope manuscript
   assert.deepEqual(summary.operations, ["ai-cleanup", "current-scope-review", "prose"]);
   const compact = JSON.parse(run("scripts/check.mjs", [...args, "--json", "--summary"]));
   assert.deepEqual(compact.evidence.input_mismatches, summary);
-  assert.deepEqual(compact.status, result.status);
+  const { stale_findings, ...blockers } = result.status.recorded_blockers;
+  assert.deepEqual(stale_findings, []);
+  assert.deepEqual(compact.status, { ...result.status, recorded_blockers: { ...blockers, stale_by_operation: {} } });
   assert.deepEqual(compact.execution_gate, result.execution_gate);
   assert.ok(compact.evidence.omitted_passed_checks > 0);
   assert.deepEqual(compact.evidence.checks, result.evidence.checks.filter((check) => check.status));
@@ -87,6 +89,38 @@ test("full check surfaces downstream input changes after a same-scope manuscript
   assert.match(text, /Non-blocking evidence input mismatches: 8 \(ai-cleanup, current-scope-review, prose\)/);
   assert.match(text, /prose: reports\/prose.md: manuscript\/chapter-01.md SHA-256 differs from current scope/);
   assert.match(text, /Preflight: passed/);
+});
+
+test("successful full summaries bound project-wide stale findings and preserve the selected blocker", async (t) => {
+  const { file, manifest, manifestPath, args, check } = await fixture(t);
+  const blocked = { operation: "structure", scope_id: evidenceScopeId, reason: "Check the affected chapters." };
+  Object.assign(manifest.pending_action, blocked, { status: "blocked" });
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const before = check("--summary");
+
+  const tracker = file(manifest.paths.audit_tracker);
+  const original = await readFile(tracker, "utf8");
+  const rows = Array.from({ length: 125 }, (_, index) => {
+    const stage = index < 100 ? "current-scope-review" : index < 120 ? "structure" : `legacy-${index}`;
+    const report = index < 100 ? intent : "reports/structure/2026-01-17_structure.md";
+    return `| STALE-${100 + index} | ${stage} | audit | ${chapter} | stale | ${report} | 2026-11-17T00:00:00Z | ${"旧版记录".repeat(100)} |`;
+  });
+  await writeFile(tracker, original.replace("\n\n## Audit runs", `\n${rows.join("\n")}\n\n## Audit runs`));
+  const summary = check("--summary");
+  assert.deepEqual(summary.status.recorded_blockers, {
+    stale_finding_count: rows.length,
+    stale_by_operation: { "current-scope-review": 100, structure: 20, other: 5 },
+    blocked_pending_action: blocked,
+  });
+  assert.ok(JSON.stringify(summary).length < JSON.stringify(before).length + 128);
+  const complete = check().status.recorded_blockers;
+  assert.equal(complete.stale_findings.length, rows.length);
+  assert.deepEqual(check("--details").status.recorded_blockers, complete);
+
+  await writeFile(file(indexPath), "{}");
+  const failed = JSON.parse(run(path.join(setup, "scripts/check.mjs"), [...args, "--json", "--summary"], 1));
+  assert.deepEqual(failed.status.recorded_blockers, complete);
+  assert.ok(failed.evidence.checks.some((row) => !row.valid && row.path === indexPath));
 });
 
 test("only explicit current-scope manuscript hashes are comparable, even on linked reports", async (t) => {

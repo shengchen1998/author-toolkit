@@ -4,6 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { createEvidenceFixture } from "./evidence-fixture.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const tool = path.join(root, "scripts", "setup-report.mjs");
@@ -180,6 +181,20 @@ test("setup report renders an existing scope and omits a reusable cache detail",
   assert.match(report, /Strategy gate: passed/);
   assert.doesNotMatch(report, /Navigation cache:/);
   assert.doesNotMatch(report, /recorded_unevaluated/);
+});
+
+test("setup report can render a captured full summary with grouped stale findings", async (t) => {
+  const { projectRoot } = await fixture(t);
+  const assets = path.join(root, "skills/setup-author-toolkit/assets");
+  const { manifest } = await createEvidenceFixture(exampleRoot(), assets, projectRoot);
+  const tracker = path.join(projectRoot, manifest.paths.audit_tracker);
+  await writeFile(tracker, (await readFile(tracker, "utf8")).replaceAll("| open |", "| stale |"));
+  const reportStore = begin(projectRoot);
+  captureDoctor(reportStore);
+  capture(reportStore, "initialize", ["--project-root", projectRoot]);
+  capture(reportStore, "entry-files", ["--project-root", projectRoot]);
+  capture(reportStore, "check", ["--project-root", projectRoot, "--full", "--summary"]);
+  assert.match(render(reportStore), /Shared stale evidence: 3 stale findings\n  - structure: 3\n/);
 });
 
 test("setup report exposes a format-valid cache whose pending state is stale", async (t) => {

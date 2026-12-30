@@ -36,7 +36,7 @@ async function markdownFiles(directory) {
   return files.flat();
 }
 
-export async function reportFindingIdentities(projectRoot, reportsPath, reuseFindingIds = []) {
+export async function reportFindingIdentities(projectRoot, reportsPath, reuseFindingIds = [], inspectReport) {
   const reports = [];
   let files;
   try {
@@ -46,17 +46,18 @@ export async function reportFindingIdentities(projectRoot, reportsPath, reuseFin
     throw error;
   }
   for (const file of files) {
-    const result = validateEvidenceReport(await readFile(file, "utf8"));
+    const markdown = await readFile(file, "utf8");
+    const result = validateEvidenceReport(markdown);
     if (!result.valid && reuseFindingIds.length && Array.isArray(result.envelope?.findings) &&
         result.envelope.findings.some((finding) => reuseFindingIds.includes(finding?.id))) {
       const errors = result.errors.filter((error) =>
         error.keyword !== "evidence" || EVIDENCE_REPORT_STAGES.has(result.envelope.stage));
       if (errors.length) throw new Error(`invalid finding history in ${file}: ${errors.map((error) => error.message).join("; ")}`);
     }
-    if (result.envelope) reports.push({
-      path: path.relative(projectRoot, file).replaceAll(path.sep, "/"),
-      envelope: result.envelope,
-    });
+    if (!result.envelope) continue;
+    const report = { path: path.relative(projectRoot, file).replaceAll(path.sep, "/"), envelope: result.envelope };
+    if (result.valid) inspectReport?.(report, markdown);
+    reports.push(report);
   }
   return reports;
 }

@@ -149,8 +149,14 @@ function executionLines(lines, check, pending) {
   const blockers = check.status?.recorded_blockers;
   if (blockers) {
     lines.push(`- Shared stale evidence: ${blockers.stale_finding_count} stale findings`);
-    for (const finding of blockers.stale_findings) {
-      lines.push(`  - ${finding.finding_id}: ${finding.operation}; ${finding.location}; ${finding.current_report}; ${concise(finding.reason)}`);
+    if (blockers.stale_by_operation) {
+      for (const [operation, count] of Object.entries(blockers.stale_by_operation)) {
+        lines.push(`  - ${operation}: ${count}`);
+      }
+    } else {
+      for (const finding of blockers.stale_findings) {
+        lines.push(`  - ${finding.finding_id}: ${finding.operation}; ${finding.location}; ${finding.current_report}; ${concise(finding.reason)}`);
+      }
     }
     const blocked = blockers.blocked_pending_action;
     lines.push(`- Blocked pending action: ${blocked ? `${blocked.operation} (${blocked.scope_id}): ${concise(blocked.reason)}` : "none recorded in selected scope"}`);

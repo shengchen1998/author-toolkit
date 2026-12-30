@@ -127,6 +127,7 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
   const done = advance(book.sha256, final);
   assert.equal(done.next, "collect");
   assert.equal(done.review_unit, undefined);
+  validate(["--synthesis-input", "--child-sha256", `${final.path}=${final.sha256}`], /requires a volume or book/);
   assert.equal(validate().job_sha256, done.sha256);
   advance(done.sha256, final, /cannot link report/);
 

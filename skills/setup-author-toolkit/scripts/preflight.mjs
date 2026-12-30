@@ -17,6 +17,7 @@ import {
   inspectProjectStatus,
 } from "./lib/project-inspection.mjs";
 import { concise, failedCheck, manifestProjection } from "./lib/read-projection.mjs";
+import { REPORT_STAGES } from "./lib/schemas.mjs";
 import { inspectSetupPayload, requiredSiblingNames } from "./lib/setup-payload.mjs";
 import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
 
@@ -70,6 +71,9 @@ The cache check recognizes the current format, compares manifest timestamps
 and scope/pending fields, and marks stale or failed-state caches without
 displaying their recorded next action or changing files.
 With --full --json, --summary omits routine passing evidence checks on success.
+It replaces status.recorded_blockers.stale_findings with project-wide counts
+in stale_by_operation (other for unrecognized stages). It keeps the total and
+the selected scope's blocked pending action. Omit --summary for individual rows.
 Failures retain the usual diagnostics. Incompatible with --details.
 The text output is a bounded summary. --json also groups unverified approvals
 by operation and bounds failed-check diagnostics. --details restores complete
@@ -543,6 +547,14 @@ try {
       const { checks } = result.evidence;
       result.evidence.checks = checks.filter((check) => !check.valid || check.status || check.errors?.length);
       result.evidence.omitted_passed_checks = checks.length - result.evidence.checks.length;
+      const { stale_findings, ...blockers } = result.status.recorded_blockers;
+      const counts = {};
+      for (const { operation } of stale_findings) {
+        // Older trackers can contain free-form Stage values. Bound the summary to the report vocabulary.
+        const key = REPORT_STAGES.includes(operation) ? operation : "other";
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+      result.status.recorded_blockers = { ...blockers, stale_by_operation: counts };
     }
     if (selection.json) console.log(JSON.stringify(result, null, selection.summary ? 0 : 2));
     else outputText(result, selection);

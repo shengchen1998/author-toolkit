@@ -39,6 +39,9 @@ JSON is the default output. The optional --json flag preserves it.
 
 review-matches is a read-only preview for the caller after independent review.
 Pass the staged path (relative to the project root), digest and count unchanged.
+Use one result throughout reconciliation of this draft. Rerun if the draft,
+review mode, scope, manuscript versions, tracker, linked reports or author
+decisions change or you cannot verify they are unchanged.
 For each original observation it shows up to 12 tracker candidates and the
 omitted_count. If a decision cites a clean report, report names the latest
 registered observation and current_report names the decision's evidence.

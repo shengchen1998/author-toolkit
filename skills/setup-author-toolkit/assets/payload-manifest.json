@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "31d4e6857fd3408e2f6752e1e96923c6350c5108c2fb8ad214261e6185604eb8"
+      "sha256": "883eabf47f6d08ab8f6d07a77be2ea068e0fc8a0c2be42033fc50db758b730b8"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -220,7 +220,7 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "a3c12a2e64d2f8ef9b7e89a3b3d70cd9bf750f9766596ac5a286f2969fa00a5b"
+      "sha256": "44aa10877a01fa0c4f8f1c9d78f3ebcfefc0714d2544ee657216f952d0e8cbe1"
     },
     {
       "path": "scripts/lib/index.mjs",
@@ -292,7 +292,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "9286b21b47958dba0bcb5ed69fb2471ecd90a9e3a1e13e121312ba18ca9a4b2c"
+      "sha256": "2b79704bd43f2d4a7380cd65f803d1aeaf2c6e154ecb4948e7a84bda89de790f"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -348,7 +348,7 @@
     },
     {
       "path": "scripts/lib/setup-report.mjs",
-      "sha256": "173f2b701e312af54f807185bd229f6ef8ae343ecd3d8a505010c0c9bd9f92d9"
+      "sha256": "837bf2a116ad7a88414bf121e463e8df0edad1e0329948cf853247648096f1e8"
     },
     {
       "path": "scripts/lib/state-drift.mjs",
@@ -416,7 +416,7 @@
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "25300c239cf6aa9f733d777e8d2ce63f7211228793fd8141cf6b3bdeb421c28c"
+      "sha256": "45aa2a02909096b8b06077fee7f36013b384866627dae7f6e0bda065e7c8c36b"
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
@@ -456,7 +456,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "b79d15c771343fa5d165bdd44d27bf1175ccd10deac7f46f5e4d3726c48936c5"
+      "sha256": "9610ef72fc04f9819d5b1d51d257525575e29d44d27c86d01702373b397c0fe8"
     },
     {
       "path": "scripts/set-pending.mjs",

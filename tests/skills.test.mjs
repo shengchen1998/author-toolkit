@@ -1844,7 +1844,7 @@ test("revise-draft intake uses a stable human-readable report template", async (
     /For initial scopes or changed membership, order or exclusions, use `record-scope` with explicit author confirmation.*reuse a current confirmed scope after verified version-only updates.*do not add `scope` rows to `## Approvals`/,
   );
   for (const paragraph of [
-    "Count Unicode code points in each decoded file, including whitespace and Markdown markup. Use `intake-inventory` values and current-scope reading order. Escape a literal `|` in a path as `\\|`; code spans may enclose paths containing backticks.",
+    "Keep the inventory header and separator only. Add `--fill-inventory` for paths, Unicode code-point counts and SHA-256 in confirmed order.",
     "Record `full`, `partial`, or `skipped`, the BCP 47 language, actual inventory and readability coverage, and reasons for any gaps.",
   ]) {
     assert.ok(intake.includes(paragraph), `Missing intake guidance: ${paragraph}`);
@@ -2285,7 +2285,8 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /only `synthesis_input`.*Never open child reports in the reviewer context/);
   assert.match(protocol, /actual inputs sent.*synthesis_input_sha256.*Never give it to `fresh`/);
   assert.match(handoff, /separately supplied `synthesis_input`.*never open the named reports/);
-  assert.match(protocol, /review-matches.*Replace provisional IDs/);
+  assert.match(protocol, /review-matches.*once.*Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
+  assert.match(protocol, /At `collect`.*Skip `--synthesis-input`/);
   assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence.*--preview/);
   assert.match(protocol, /only its own reader-state/i);
   assert.match(protocol, /three perspectives remain isolated/i);
@@ -2458,7 +2459,7 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(completeWrite, /complete-write[^\n]*\[--cleanup-inputs\]/);
   assert.match(completeWrite, /--verify --propose-scope --auto-confirm-scope --cleanup-inputs --json/);
   assert.match(reportEnvelope, /complete reread.*all current text.*cached output/);
-  assert.match(reportEnvelope, /changed and affected ranges.*reusable report or unit references.*missing coverage/);
+  assert.match(reportEnvelope, /changed and affected ranges.*reusable report or unit references.*missing coverage.*fresh body.*remains unchecked/);
   assert.match(completeWrite, /rejected on `record-backup` and all other `writes\.mjs` subcommands/);
   assert.match(scaffoldReport, /\(--output <project-relative-report-path> \| --output-dir <project-relative-report-dir>\)/);
   assert.match(scaffoldReport, /`envelope\.report_id` is optional when a valid `stage` or `--preset` is provided/);

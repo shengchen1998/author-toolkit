@@ -28,7 +28,7 @@ function usage() {
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE]
     [--review-job FILE] [--preview-sha256 HASH]
-    [--preset STAGE --scope-id ID [--input PATH ...]]
+    [--preset STAGE --scope-id ID [--input PATH ...] [--fill-inventory]]
     [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
     [--record-findings] [--reuse-finding-id ID ...] [--cleanup-inputs] [--json]
@@ -61,12 +61,19 @@ template, in any order. Its manuscript inventory table must contain exactly the
 current-scope paths in reading order with current Unicode code-point counts and
 SHA-256 hashes. This intake mode checks scope currency and rejects --input;
 additional non-scope envelope.inputs and --dependency inputs remain accepted.
+Use --fill-inventory only for revise-draft intake with a confirmed scope.
+Leave the template's inventory header and separator with no rows. The CLI
+fills and checks the published rows without rewriting the supplied body.
+Without the flag, supply the complete table. Use UTF-8 for all report inputs.
 With --preset diagnostics or --preset characters, when a regular
 draft-baseline.md file exists at the project root and is absent from resolved
 inputs, the CLI fails before writing or cleaning up inputs; pass
 --dependency draft-baseline.md, or pass --no-baseline-dependency when the pass
 intentionally does not depend on draft-baseline.md (only valid with those
 presets and rejected if draft-baseline.md is already in resolved inputs).
+For diagnostics and characters write current conclusions. Publication rejects
+appending to a retained report's whole body beyond the shared template when
+scope, stage and audit match but a shared input has a different SHA-256.
 For findings with location.quote whose location.file matches a current-hash
 SHA-256 input, the CLI verifies the quotation against the file before
 publication. The CLI validates the complete report before publication and
@@ -169,6 +176,8 @@ function options(args) {
       result.json = true;
     } else if (argument === "--cleanup-inputs") {
       result.cleanupInputs = true;
+    } else if (argument === "--fill-inventory") {
+      result.fillInventory = true;
     } else if (argument === "--no-baseline-dependency") {
       result.noBaselineDependency = true;
     } else if (argument === "--record-findings") {
@@ -222,6 +231,9 @@ function options(args) {
   if (!result.preset && (result.scopeId || result.inputPaths.length > 0)) {
     throw argumentError("--scope-id and --input require --preset");
   }
+  if (result.fillInventory && result.preset !== "intake") {
+    throw argumentError("--fill-inventory requires --preset intake");
+  }
   if (result.noBaselineDependency && !["diagnostics", "characters"].includes(result.preset)) {
     throw argumentError("--no-baseline-dependency requires --preset diagnostics or --preset characters");
   }
@@ -274,6 +286,7 @@ try {
       preset: selection.preset,
       scopeId: selection.scopeId,
       inputPaths: selection.inputPaths,
+      fillInventory: selection.fillInventory,
       dependencyPaths: selection.dependencyPaths,
       noBaselineDependency: selection.noBaselineDependency,
       recordFindings: selection.recordFindings,

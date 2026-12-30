@@ -1,12 +1,12 @@
 # Project operations
 
-Use the installed `setup-author-toolkit` root as `<setup-skill-root>` and its `assets/references/` for shared contracts including `terminology.md`. Stop and report missing contracts or scripts as an incomplete installation. Keep contracts out of the writing project.
+Resolve `<setup-skill-root>` to the installed `setup-author-toolkit`. Use its `assets/references/` for shared contracts including `terminology.md`. Keep them out of the project. Missing contracts or scripts stop work as an incomplete installation.
 
-Inspect the projection, scope, tracker sections and named artifacts. Reserve full manifest reads for inconsistencies. For backup-index conflicts use read-only `check-index --explain` per [Read and validate](read-operations.md#read-and-validate).
+Inspect the projection, scope, relevant tracker sections and named artifacts. Read the full manifest only on inconsistencies. For backup conflicts use [Read and validate](read-operations.md#read-and-validate) and `check-index --explain`.
 
-For automation request `--json` where supported, including `scaffold-report.mjs` and all `writes.mjs` subcommands. Check exit status and parse only documented stdout. On missing or unreadable output verify the report and `Audit runs` row or approval, backup, receipt and scope before retrying. Resume only missing work.
+For automation use `--json` where supported. Check exit status and documented stdout. Exit 2 indicates argument errors. Exit 1 can follow a write. On missing or unreadable output verify the report and `Audit runs` row or approval, backup, receipt and scope. Retry only missing work.
 
-State writes share a lock. Exit 2 indicates argument errors and 1 indicates failure, possibly after writing. Refresh the navigation cache per [Digest](read-operations.md#digest) after each logical shared-state operation. See `node <setup-skill-root>/scripts/<cli>.mjs --help` for options.
+State writes share a lock. Refresh [Digest](read-operations.md#digest) after each logical shared-state operation. For `node <setup-skill-root>/scripts/<cli>.mjs --help` use `findings` for tracker findings and `writes` for approvals, backups and `publish-baseline`.
 
 ## Paths and manifest identity
 
@@ -80,7 +80,7 @@ Use new immutable reports under `paths.reports` (relative to project root). Requ
 node <setup-skill-root>/scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N
 ```
 
-Caller only. Use the staged path, hash and count. Inspect omitted or unavailable history and both report links when they differ. Signals never assign IDs.
+Caller only. Use the staged path, hash and count once per draft. Requery on changes or uncertainty in the draft, mode, scope, manuscript versions, tracker, linked reports or decisions. Inspect omitted or unavailable history and both links if different. Signals never assign IDs.
 
 ## Recording finding decisions
 
@@ -126,7 +126,7 @@ Output is in deterministic inventory order, not confirmed reading order. When th
 Use [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope) and the CLI for every shared report v2.
 
 ```bash
-node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE] [--review-job PATH] [--preview-sha256 HASH] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE] [--review-job PATH] [--preview-sha256 HASH] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...] [--fill-inventory]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
 Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path`, `report_id` (including suffixes) and Markdown `sha256`.
@@ -135,7 +135,7 @@ Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` proj
 
 For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation). After ingestion, keep the report on index or retention failure. Check tracker and index, recover only missing [registration](#coverage-index) and recheck selection.
 
-For `revise-draft` intake omit `--input`. For all reviews, including clean reports, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
+For `revise-draft` intake omit `--input` and use `--fill-inventory` with the empty template table. For all reviews follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
 
 For each unit pass `--review-job PATH`. For merges or judgment changes use `--preview` without cleanup, then `--preview-sha256 HASH`.
 

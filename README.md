@@ -1054,7 +1054,8 @@ line ranges in sequence and cannot establish a full-target reader chain. Report
 `full` coverage only for the units required by the selected review mode, never as
 a claim that unread target-scope text was covered.
 
-Before an intent or standards synthesis, the caller runs
+At `next: "collect"` the job has no further synthesis. Only for an intent or
+standards job with `next` set to `volume:<volume_id>` or `book`, the caller runs
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`
 with each direct child's published hash. The reviewer receives only
 `synthesis_input` from the job check alongside the permitted assignment inputs.
@@ -1223,7 +1224,10 @@ that field is omitted outside reviews and validates the complete report before p
 `--preset intake` and `skill.name` set to `revise-draft`, it also requires every
 bullet label and level-two heading from the installed intake report template, in
 any order. This intake mode checks current scope currency and requires exactly
-one accurate manuscript table row per scope file in reading order. It rejects
+one accurate manuscript table row per scope file in reading order. With a
+confirmed scope use `--fill-inventory` and leave only the table header and
+separator. The CLI fills the rows with current paths, Unicode code-point counts
+and SHA-256 values. Omit the flag to validate a supplied table. Intake rejects
 `--input` subsets while retaining additional non-scope `envelope.inputs` and
 `--dependency` inputs. Before create-only publication, any finding with
 `location.quote` whose `location.file` matches a current-hash `sha256` input is
@@ -1231,6 +1235,12 @@ verified against that file verbatim or as ordered ellipsis fragments (bounded to
 `location.line` through optional `location.end_line` when `location.line` is
 present). Review jobs supply the required inputs. The reviewer judges findings
 and actual coverage. Other presets retain recorded-hash semantics.
+
+Supply UTF-8 body and envelope files. For `diagnostics` and `characters` rechecks,
+write current conclusions and revisit earlier questions. The CLI rejects text
+appended to an entire retained report body for the same scope, stage and audit
+when a shared input hash changed. Common headings and language coverage alone
+are fine. The check cannot determine whether individual judgments still hold.
 
 For each new `current-scope-review` (including request review) or `final-review`,
 the reviewer runs `stage-review.mjs --project-root DIR` with the draft JSON on
@@ -1247,7 +1257,8 @@ then records each complete observation, its current location and outcome under
 final envelope. Earlier reports remain readable. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
 The caller can use `findings.mjs review-matches` with the manifest and the same
-draft path, hash and count to compare prior observations and decisions. A line
+draft path, hash and count to compare prior observations and decisions. Reuse
+one result for the draft while inputs and decision history remain unchanged. A line
 match alone cannot establish identity. With one source per retained ID, omit
 final `findings` to keep the current judgments, locations and recommendations.
 Supply the full final array for merges or corrections. Each mapping that changes
@@ -1282,7 +1293,10 @@ report path, validates the complete result, and atomically replaces the brief wh
 Without an explicit timestamp, an unchanged generated brief keeps its original timestamp.
 
 Use `check.mjs --full --json --summary` for routine revision checks. It keeps
-mismatches, blockers and failures. Omit `--summary` to inspect each registration.
+mismatches, blockers and failures. On success `status.recorded_blockers` keeps
+the project-wide `stale_finding_count`, groups it by `stale_by_operation` and
+retains the selected scope's `blocked_pending_action`. Omit `--summary` to
+inspect individual registrations and `stale_findings`.
 Use `evidence.review_coverage` for the selected jobs' paths and input matches
 by mode and perspective. The project can pass while a perspective still refers
 to an earlier version. Even `jobs_complete: true` requires separate collection

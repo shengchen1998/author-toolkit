@@ -326,6 +326,48 @@ ${rows.join("\n")}
   assert.match(markdown, /- Chapter identifiers: 每章标识均已记录/);
 });
 
+test("revise-draft fills only a blank inventory in confirmed reading order and checks the resulting table", async (t) => {
+  const values = await fixture(t);
+  const { project, manifest, bodyPath } = values;
+  const scope = manifest.current_scope;
+  const chapter = "manuscript/章|`末.md";
+  const bytes = "中文😀\r\n";
+  await writeFile(path.join(project, chapter), bytes);
+  scope.files.reverse().unshift({ path: chapter, sha256: createHash("sha256").update(bytes).digest("hex") });
+  const save = () => writeFile(path.join(project, ".author-toolkit/project.json"), JSON.stringify(manifest));
+  await save();
+  const args = [...await intakeArguments(values), "--fill-inventory"];
+  const body = (await completeIntakeBody(values)).replace("unknown", "核对顺序");
+  const blank = body.replace((await intakeTableRows(values)).join("\n"), "").replaceAll("\n", "\r\n");
+  const output = path.join(project, "reports/intake/scaffold.md");
+  async function reject(text, message) {
+    await writeFile(bodyPath, text);
+    const result = run(args);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    await assert.rejects(readFile(output), { code: "ENOENT" });
+  }
+  await reject(body, /empty inventory table/);
+  await reject(blank + "## Manuscript inventory\n", /one Manuscript inventory section/);
+  scope.status = "proposed";
+  await save();
+  await reject(blank, /confirmed current scope/);
+  scope.status = "confirmed";
+  await save();
+  await writeFile(path.join(project, chapter), bytes + "改");
+  await reject(blank, /scope is stale/);
+  await writeFile(path.join(project, chapter), bytes);
+  const result = run(args);
+  assert.equal(result.status, 0, result.stderr);
+  const report = await readFile(output, "utf8");
+  assert.equal(await readFile(bodyPath, "utf8"), blank);
+  assert.match(report, /Current author goal: 核对顺序/);
+  assert.ok(report.includes(`| 1 | \`\`manuscript/章\\|\`末.md\`\` | 5 | ${scope.files[0].sha256} |\r\n`));
+  const rows = await intakeTableRows(values, (file) => `\`${file}\``);
+  assert.ok(report.includes(rows.slice(1).join("\r\n")));
+  assert.deepEqual(extractReportEnvelope(report).inputs.map((input) => input.path), scope.files.map((file) => file.path));
+});
+
 test("scaffold CLI rejects incomplete, duplicate, extra, reordered, and inaccurate revise-draft intake rows", async (t) => {
   const values = await fixture(t);
   const args = await intakeArguments(values);
@@ -1476,6 +1518,111 @@ test("scaffold auto-generates report_id when omitted and preserves explicit repo
     readFile(path.join(values.project, "reports/diagnostics/empty-id.md"), "utf8"),
     { code: "ENOENT" },
   );
+});
+
+test("report inputs reject malformed UTF-8 before publication or cleanup", async (t) => {
+  const values = await fixture(t);
+  const args = await intakeArguments(values);
+  await writeFile(values.bodyPath, await completeIntakeBody(values));
+  for (const file of [values.bodyPath, values.envelopePath]) {
+    const original = await readFile(file);
+    const corrupt = Buffer.from(original);
+    corrupt[corrupt.indexOf("full")] = 0xff;
+    await writeFile(file, corrupt);
+    const result = run(args);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /must be valid UTF-8/);
+    assert.deepEqual(await readFile(file), corrupt);
+    await assert.rejects(readFile(path.join(values.project, "reports/intake/scaffold.md")), { code: "ENOENT" });
+    await writeFile(file, original);
+  }
+});
+
+test("successive rechecks reject appending to any earlier body on changed inputs before recording or cleanup", async (t) => {
+  const { project, manifest, source } = await fixture(t);
+  const example = path.join(root, "examples/fiction-revision-en");
+  const tracker = path.join(project, manifest.paths.audit_tracker);
+  await cp(path.join(example, "audit-tracker.md"), tracker);
+  await cp(path.join(example, "reports"), path.join(project, "reports"), { recursive: true });
+  const tmp = path.join(project, ".author-toolkit/.tmp");
+  await mkdir(tmp);
+  const body = path.join(tmp, "body.md");
+  const envelope = path.join(tmp, "envelope.json");
+  const manifestPath = path.join(project, ".author-toolkit/project.json");
+  manifest.language = "zh-CN";
+  const scope = manifest.current_scope;
+  const chapter = scope.files[0];
+  const template = "# 检查\n\n## Language coverage\n\nfull (zh-CN)";
+  const previous = `${template}\n\n## 结论\n\n第 3 行的时间顺序待核对。`;
+  const runReport = (stage, name) => spawnSync(process.execPath, [
+    path.join(root, "skills/setup-author-toolkit/scripts/scaffold-report.mjs"),
+    "--manifest", manifestPath, "--output", `reports/${stage}/${name}.md`, "--preset", stage,
+    "--scope-id", scope.scope_id, "--body", body, "--envelope", envelope,
+    "--record-findings", "--cleanup-inputs", "--json",
+  ], { cwd: project, encoding: "utf8" });
+  for (let round = 0; round <= 4; round++) {
+    const text = `第 ${round} 版。\n`;
+    await writeFile(path.join(project, chapter.path), text);
+    chapter.sha256 = createHash("sha256").update(text).digest("hex");
+    await writeFile(manifestPath, JSON.stringify(manifest));
+    for (const stage of ["diagnostics", "characters"]) {
+      const notes = "operation_coverage=full; subchecks=timeline; coverage=full (zh-CN)";
+      await writeFile(envelope, JSON.stringify({ skill: { name: "revise-draft" }, audit: stage, engine: { ...source.engine, notes } }));
+      if (round >= 2) {
+        const before = await readFile(tracker);
+        const stale = `${previous}\n\n本轮核对第 ${round} 行。`.replaceAll("\n", "\r\n");
+        await writeFile(body, stale);
+        const failed = runReport(stage, "bad");
+        assert.equal(failed.status, 1, failed.stdout);
+        assert.match(failed.stderr, /appends to an entire earlier report/);
+        assert.ok(failed.stderr.includes(`reports/${stage}/0.md`), failed.stderr);
+        assert.deepEqual(await readFile(tracker), before);
+        assert.equal(await readFile(body, "utf8"), stale);
+        await assert.rejects(readFile(path.join(project, `reports/${stage}/bad.md`)), { code: "ENOENT" });
+      }
+      const current = round ? `${template}\n\n## 结论\n\n第 ${round} 版的时间顺序明确。` : previous;
+      await writeFile(body, current);
+      const published = runReport(stage, round);
+      assert.equal(published.status, 0, published.stderr);
+      const report = await readFile(path.join(project, JSON.parse(published.stdout).path), "utf8");
+      assert.ok(report.startsWith(current));
+      assert.equal(extractReportEnvelope(report).inputs[0].version, chapter.sha256);
+      if (round) assert.doesNotMatch(report, /待核对/);
+    }
+  }
+});
+
+test("rechecks allow a common template and distinguish scope, audit, stage and input versions", async (t) => {
+  const { project, manifest, source, bodyPath, envelopePath } = await fixture(t);
+  const template = "# Report\n\n## Language coverage\n\nfull (en)";
+  const previous = `${template}\n\n## Assessment\n\nThe timeline is consistent.`;
+  const chapter = manifest.current_scope.files[0];
+  const original = { path: chapter.path, version_type: "sha256", version: "a".repeat(64) };
+  const notes = `scope_id=${manifest.current_scope.scope_id}; operation_coverage=full; subchecks=timeline; coverage=full`;
+  const envelope = {
+    ...source, stage: "diagnostics", audit: "timeline", inputs: [original], engine: { ...source.engine, notes },
+  };
+  const cases = [
+    { engine: { ...source.engine, notes: notes.replace(manifest.current_scope.scope_id, "other") } },
+    { stage: "characters" },
+    { audit: "pacing" },
+    { inputs: [{ ...original, version: chapter.sha256.toUpperCase() }] },
+    { inputs: [{ ...original, path: "draft-baseline.md" }] },
+  ];
+  for (const [index, patch] of [...cases, {}].entries()) {
+    const { markdown } = scaffoldReport({
+      body: index === cases.length ? template : previous,
+      envelope: { ...envelope, ...patch, report_id: `PRIOR-00${index}` },
+    });
+    await writeFile(path.join(project, `reports/prior-${index}.md`), markdown);
+  }
+  await writeFile(bodyPath, `${previous}\n\nAnother scene was checked.`);
+  await writeFile(envelopePath, JSON.stringify({
+    ...envelope, inputs: [{ ...original, version: chapter.sha256 }],
+  }));
+  const result = run(["--manifest", path.join(project, ".author-toolkit/project.json"), "--body", bodyPath,
+    "--envelope", envelopePath, "--output", "reports/next.md"]);
+  assert.equal(result.status, 0, result.stderr);
 });
 
 test("scaffold CLI guards diagnostics and characters presets when draft-baseline.md exists", async (t) => {

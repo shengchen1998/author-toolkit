@@ -8,6 +8,7 @@ import { accumulateProseReport, prepareProsePublication } from "./coverage-index
 import { recordFindings as recordReportFindings } from "./finding-recording.mjs";
 import { EVIDENCE_REPORT_STAGES, reportFindingIdentities, reuseFindingIdentities, validateFindingBatch } from "./findings.mjs";
 import { validateManifest } from "./manifest.mjs";
+import { selectMarkdownSections } from "./markdown-sections.mjs";
 import {
   reportEvidenceValue,
   validateEvidenceReport,
@@ -24,6 +25,7 @@ import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
 import { parseJson, sha256 } from "./state-files.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
 import { splitTrackerRow, validateTrackerFindingIds } from "./tracker.mjs";
+import { codeSpan } from "./tracker-history.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 
 const BASELINE_DEPENDENCY_PRESETS = new Set(["diagnostics", "characters"]);
@@ -172,6 +174,15 @@ async function assertRegularInput(file) {
   return stats;
 }
 
+async function readReportText(file, name) {
+  const bytes = await readFile(file);
+  try {
+    return new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw reportError(`${name} must be valid UTF-8`);
+  }
+}
+
 async function readDispositions(file) {
   if (!file) return undefined;
   const bytes = await readFile(file);
@@ -246,9 +257,12 @@ async function assertReviseDraftIntakeBody(body, setupRoot) {
   }
 }
 
-function intakeInventoryRows(body) {
+function intakeInventoryTable(body, files) {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((line) => line.trimEnd() === "## Manuscript inventory");
+  if (files && lines.some((line, index) => index > start && line.trimEnd() === "## Manuscript inventory")) {
+    throw reportError("--fill-inventory requires one Manuscript inventory section");
+  }
   let end = lines.length;
   for (let index = start + 1; index < lines.length; index += 1) {
     if (/^## \S/.test(lines[index])) {
@@ -272,7 +286,20 @@ function intakeInventoryRows(body) {
   if (separator?.length !== 4 || !separator.every((cell) => /^:?-{3,}:?$/.test(cell.trim()))) {
     throw reportError("revise-draft intake manuscript inventory table has an invalid separator");
   }
-  return section.slice(header + 2).flatMap((line) => {
+  let data = section.slice(header + 2);
+  if (files) {
+    if (data.some((line) => line.trim())) {
+      throw reportError("--fill-inventory requires an empty inventory table after the separator");
+    }
+    data = files.map((file, index) => {
+      const cell = codeSpan(file.path.replaceAll("|", "\\|"));
+      return `| ${index + 1} | ${cell} | ${file.characters} | ${file.sha256} |`;
+    });
+    const newline = body.includes("\r\n") ? "\r\n" : "\n";
+    lines.splice(start + header + 3, 0, data.join(newline));
+    body = lines.join(newline);
+  }
+  const rows = data.flatMap((line) => {
     const row = splitTrackerRow(line);
     if (!row) return [];
     if (row.length !== 4) {
@@ -280,6 +307,7 @@ function intakeInventoryRows(body) {
     }
     return [row];
   });
+  return { body, rows };
 }
 
 function intakeInventoryValue(cell, label) {
@@ -300,17 +328,21 @@ function intakeInventoryPath(cell) {
   return intakeInventoryValue(cell, "path").replace(/\\\|/g, "|");
 }
 
-async function assertReviseDraftIntakeInventory({
+async function prepareReviseDraftIntakeInventory({
   body,
   projectRoot,
   manifestPath,
   manifest,
-  inputPaths,
+  inputPaths = [],
+  fillInventory,
 }) {
   if (inputPaths.length > 0) {
     throw reportError("revise-draft intake requires every current-scope file; omit --input");
   }
   const scope = manifest.current_scope;
+  if (fillInventory && scope.status !== "confirmed") {
+    throw reportError("--fill-inventory requires a confirmed current scope");
+  }
   const currency = await validateScopeCurrency(manifest, manifestPath);
   if (!currency.valid) {
     throw reportError(`revise-draft intake current scope is stale: ${currency.errors.map((error) => error.message).join("; ")}`);
@@ -326,7 +358,9 @@ async function assertReviseDraftIntakeInventory({
     }
   }
 
-  const rows = intakeInventoryRows(body);
+  const files = fillInventory ? scope.files.map((file) => currentFiles.get(file.path)) : undefined;
+  const table = intakeInventoryTable(body, files);
+  const { rows } = table;
   const seen = new Set();
   for (const row of rows) {
     const file = intakeInventoryPath(row[1]);
@@ -350,6 +384,7 @@ async function assertReviseDraftIntakeInventory({
       throw reportError(`revise-draft intake table SHA-256 does not match current manuscript: ${expected.path}`);
     }
   }
+  return table.body;
 }
 
 function missingReviewReports(manifest, draft, envelope, dependencyPaths) {
@@ -548,6 +583,34 @@ async function assertBaselineDependency({ projectRoot, preset, resolvedEnvelope,
   }
 }
 
+// Compare during the locked history scan. A recheck can accidentally append to
+// any retained version, even when the preceding report was written correctly.
+function reportAppendCheck(body, envelope) {
+  if (!["diagnostics", "characters"].includes(envelope.stage) || !Array.isArray(envelope.inputs)) return;
+  const scope = reportEvidenceValue(envelope.engine?.notes, "scope_id");
+  if (!scope) return;
+  const hashed = (input) => input?.version_type === "sha256" && /^[0-9a-f]{64}$/i.test(input.version);
+  const versions = new Map(envelope.inputs.filter(hashed).map((input) => [input.path, input.version.toLowerCase()]));
+  if (!versions.size) return;
+  const current = normalizeFileText(body).trim();
+  return ({ path, envelope: prior }, markdown) => {
+    if (prior.stage !== envelope.stage || prior.audit !== envelope.audit ||
+        reportEvidenceValue(prior.engine.notes, "scope_id") !== scope ||
+        !prior.inputs.some((input) => hashed(input) && versions.has(input.path) &&
+          versions.get(input.path) !== input.version.toLowerCase())) return;
+
+    const text = normalizeFileText(markdown);
+    const fence = text.indexOf("\n```json\n");
+    if (fence < 0) return;
+    const previous = text.slice(0, fence).trim();
+    if (!current.startsWith(`${previous}\n`)) return;
+    // A shared title and language coverage alone are normal template reuse.
+    const [coverage] = selectMarkdownSections(previous, ["Language coverage"], { level: 2 });
+    if (!coverage || !previous.replace(coverage, "").split("\n").some((line) => line.trim() && !/^ {0,3}#{1,6}\s/.test(line))) return;
+    throw reportError(`${envelope.stage} body appends to an entire earlier report with changed inputs: ${path}. Write current conclusions and reassess earlier gaps.`);
+  };
+}
+
 async function rollbackCreatedReport(target, resolvedDestination, originalError, removeFile = rm) {
   try {
     await removeFile(target, { force: true });
@@ -595,6 +658,7 @@ export async function writeScaffoldedReport({
   preset,
   scopeId,
   inputPaths,
+  fillInventory = false,
   dependencyPaths = [],
   noBaselineDependency = false,
   recordFindings = false,
@@ -642,12 +706,13 @@ export async function writeScaffoldedReport({
   if (!reviewDraftFile && (reviewDraftSha256 !== undefined || reviewDraftCount !== undefined)) {
     throw reportError("--review-draft-sha256 and --review-draft-count require --review-draft");
   }
-  const [body, envelopeText, draftBytes, reviewDispositions] = await Promise.all([
-    readFile(bodyFile, "utf8"),
-    readFile(envelopeFile, "utf8"),
+  const [bodyText, envelopeText, draftBytes, reviewDispositions] = await Promise.all([
+    readReportText(bodyFile, "--body"),
+    readReportText(envelopeFile, "--envelope"),
     reviewDraftFile ? readFile(reviewDraftFile) : undefined,
     readDispositions(reviewDispositionsFile),
   ]);
+  let body = bodyText;
   const { draft: reviewDraft, evidence: draftEvidence } = draftBytes
     ? verifyReviewDraft(draftBytes, reviewDraftSha256, reviewDraftCount)
     : {};
@@ -689,17 +754,21 @@ export async function writeScaffoldedReport({
     resolvedEnvelope,
     noBaselineDependency,
   });
-  if (preset === "intake" && versionedEnvelope.skill.name === "revise-draft") {
+  const draftIntake = preset === "intake" && versionedEnvelope.skill.name === "revise-draft";
+  if (fillInventory && !draftIntake) throw reportError("--fill-inventory requires revise-draft with --preset intake");
+  if (draftIntake) {
     await assertReviseDraftIntakeBody(body, setupRoot);
-    await assertReviseDraftIntakeInventory({
+    body = await prepareReviseDraftIntakeInventory({
       body,
       projectRoot,
       manifestPath,
       manifest,
       inputPaths,
+      fillInventory,
     });
   }
   const reportInputs = { body, reviewDraft, reviewDispositions, draftEvidence };
+  const inspectPrior = reportAppendCheck(body, resolvedEnvelope);
   const checkHistory = reuseFindingIds.length > 0 ||
     (reviewDraft !== undefined && (preview || recordFindings || previewSha256 !== undefined || reviewJobFile !== undefined));
   const autoFilename = outputDir && createdAt === undefined && envelope.created_at === undefined;
@@ -817,7 +886,7 @@ export async function writeScaffoldedReport({
   };
 
   let recordFindingsResult = null;
-  if (recordFindings || reviewDraft || autoId || autoFilename || resolvedEnvelope.stage === "prose") {
+  if (recordFindings || reviewDraft || autoId || autoFilename || inspectPrior || resolvedEnvelope.stage === "prose") {
     const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
     recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
       if (recordFindings || reviewDraft) {
@@ -829,8 +898,8 @@ export async function writeScaffoldedReport({
           throw new Error("project manifest changed before finding recording; reread it before retrying");
         }
       }
-      const lockedHistory = autoId || autoFilename || checkHistory
-        ? await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds)
+      const lockedHistory = autoId || autoFilename || checkHistory || inspectPrior
+        ? await reportFindingIdentities(projectRoot, manifest.paths.reports, reuseFindingIds, inspectPrior)
         : undefined;
       await writeAndVerifyReport(lockedHistory);
       if (!recordFindings) return null;
