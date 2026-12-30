@@ -355,7 +355,10 @@ export async function inspectCoverage({ projectRoot, manifest, operation, audits
     operation,
     scope_id: scope.scope_id,
     usable: usable.filter(({ audit, unit }) => (!selected.length || selected.includes(audit)) && unit.paths.some((file) => paths.includes(file.path)))
-      .map(({ reference, audit, unit }) => ({ ...reference, audit, source_report: unit.source_report, paths: unit.paths.map((file) => file.path) })),
+      .map(({ reference, audit, unit }) => ({
+        ...reference, audit, source_report: unit.source_report,
+        paths: unit.paths.map((file) => file.path), subchecks: unit.subchecks,
+      })),
     invalid,
     missing,
     first_needed: missing[0] ?? null,

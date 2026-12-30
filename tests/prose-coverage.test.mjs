@@ -482,6 +482,9 @@ test("installed CLI composes mixed und checks only from selected path and audit 
   assert.ok(check(0, true).valid);
   const result = coverage(query, 0, true);
   assert.equal(result.first_needed, null);
+  assert.deepEqual(result.usable.map(({ unit_id, subchecks }) => [unit_id, subchecks]), [
+    ["en", [audit]], ["zh-Hans", checks(audit)],
+  ]);
   assert.deepEqual(result.synthesis_errors, []);
   const narrow = await publish("narrow", "und", [b], checks(audit), [audit]);
   assert.equal(coverage(finish(narrow), 0, true).unit_count, 2);

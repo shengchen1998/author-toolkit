@@ -37,8 +37,9 @@ function usage() {
   node scripts/coverage-index.mjs --manifest FILE --accumulate OPERATION
     --synthesis-report PATH --synthesis-coverage full|partial|skipped [--updated-at TIMESTAMP] [--json]
 
---inspect reads one operation by key. Select requested audits in order and
-current-scope paths (default all). For prose the default audits are:
+--inspect reads one operation by key. Each usable unit lists its paths and
+declared subchecks. Select audits in order and current-scope paths (default
+all). For prose the default audits are:
 ${[...proseAudits.keys()].join(", ")}
 
 --entry replaces one operation in <paths.reports>/coverage-index.json.

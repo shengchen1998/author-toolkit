@@ -123,7 +123,7 @@ test("post-write continuation locates stale inputs and verifies dependent eviden
   assert.match(text, /confirmed scope ID change.*#1-intake.*--inspect OPERATION --audit NAME --json.*register the target index.*`prose`.*Stop on corrupt.*`--entry`.*`units: \[\]`.*`null`.*same-ID edits.*\n3\. .*check\.mjs --full --json.*before advancing/);
   assert.match(text, /check\.mjs --full --json --summary.*same verified state.*Stop on failure.*evidence\.input_mismatches\.operations.*truncated.*dependencies.*zero mismatches/);
   assert.match(text, /changed text and affected context.*whole-file SHA-256.*fresh acceptance for changed versions/);
-  assert.match(text, /## Revision loop[\s\S]*--inspect OPERATION --audit NAME --json.*`usable`.*`invalid`.*`missing`.*`synthesis_errors`.*Run only missing or invalidated checks/);
+  assert.match(text, /## Revision loop[\s\S]*even after `check --full --json --summary`.*--inspect OPERATION --audit NAME --json.*`usable`.*`invalid`.*`missing`.*`synthesis_errors`.*Run only missing or invalidated checks/);
   assert.match(text, /### Revision evidence[\s\S]*stale_by_operation.*project-wide.*blocked_pending_action.*Omit `--summary`.*stale_findings/);
   assert.match(text, /indexed `source_report` and `synthesis_report`.*fresh body/);
   assert.match(text, /### Revision evidence[\s\S]*omitting `--audit` leaves `missing` empty/);

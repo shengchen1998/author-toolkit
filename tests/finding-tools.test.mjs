@@ -57,6 +57,14 @@ function markdown(envelope) {
   return `# Report\n\n## Language coverage\n\nfull\n\n\`\`\`json\n${JSON.stringify(envelope)}\n\`\`\`\n`;
 }
 
+test("findings explains misplaced options before reading the manifest or printing usage", () => {
+  const result = run(["--manifest", "missing.json", "decide-batch", "--preview-stale"]);
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /subcommand before options.*findings\.mjs decide-batch --manifest FILE --preview-stale/);
+  assert.doesNotMatch(result.stderr, /Usage:|missing\.json/);
+});
+
 test("finding ID allocation skips every occupied number and reserves a whole batch", async (t) => {
   const { directory, manifest, manifestPath, report } = await fixture(t);
   const tracker = await readTracker();

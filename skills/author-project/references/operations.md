@@ -80,7 +80,7 @@ Use new immutable reports under `paths.reports` (relative to project root). Requ
 node <setup-skill-root>/scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N --summary
 ```
 
-Caller only. Reuse only for unchanged draft, mode, scope, manuscript versions, tracker, reports and decisions. For omitted candidates, `open` or `stale` reasons or ambiguity replace `--summary` with `--source-id ID` (provisional). Compare `issue` and differing `observed_issues` (null for unavailable trace). Check both report links and unavailable history. Signals never assign IDs.
+Caller only. Reuse only for unchanged draft, mode, scope, manuscript versions, tracker, reports and decisions. To see omitted candidates, check `open` or `stale` reasons or resolve ambiguity, replace `--summary` with `--source-id ID`. Repeat for distinct provisional IDs to return all matches in draft order. Require `omitted_count: 0` before assigning a new ID. Compare `issue` and differing `observed_issues` (null for unavailable trace). Check both report links and unavailable history. Signals never assign IDs.
 
 ## Recording finding decisions
 

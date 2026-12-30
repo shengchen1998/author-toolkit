@@ -158,7 +158,7 @@ JSON 默认同样使用按 operation 聚合的批准摘要和有界失败诊断;
 若阅读路线输出被截断，在 `markdown-sections.mjs --route NAME` 后加 `--part list` 查看来源，再用 `--part N` 补读缺失的部分。核对首尾编号和截断提示后再继续。
 写入核验通过且范围已确认后，先用执行回执和差异列表定位变更，再用
 `coverage-index.mjs --manifest FILE --inspect OPERATION --audit NAME --json` 核对已登记的覆盖单元。
-即使列表为空，也要复核受影响的正文和依赖。
+逐一核对 `usable` 中每个单元的 `paths` 和 `subchecks` 是否满足本轮要求。即使差异列表为空，也要复核受影响的正文和依赖。
 
 `node <setup-skill-root>/scripts/check.mjs` 是参数和退出状态相同的稳定本地检查入口,
 直接复用 preflight, 不重复实现 doctor, 项目校验或严格执行门禁.
@@ -274,7 +274,7 @@ agent 在各环节保留推断标记，核对你的纠正。候选新增推测�
 >
 > **接受 C1，检查通过后直接写入 / 按反馈修改 / 拒绝或推迟**
 
-插入、改写或合并成新方案时都会分配新编号。即使拒绝了 C5，下一条也从 C6 开始。agent 在会话记录中保存原文、改文和版本，批准时逐项引用已接受的候选。旧编号有歧义时，写入前会请你核对具体改法。
+插入、改写或合并成新方案时都会分配新编号。即使拒绝了 C5，下一条也从 C6 开始。agent 在会话记录中保存原文、改文和版本，批准时逐项引用已接受的候选。旧编号有歧义时，写入前会请你核对具体改法。如果你选中了已被替换的版本，agent 会对照两版，只有与先前反馈的冲突尚未解决时才会请你确认。
 
 逐字替换时，`prepare-edit-batch.mjs --preview` 会核对原文件版本，只读展示每处改动及其上下文。预览可直接使用候选 JSON，其中的 `scope_id` 必须与 `--scope-id` 一致。你做出决定后，`--output` 按会话记录路径和候选编号提取你接受的改动，把合并后的文本放在临时文件中供复读。
 
@@ -479,6 +479,7 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   没有索引的既有长列表继续有效，setup 和检查不会自动迁移或截断它们。
   如果现有路径仍全部适用，使用 `set-pending.mjs --inherit-artifacts`，只用 `--artifact` 传入新增路径。
   CLI 在共享写锁内合并完整列表并去重。待处理操作所需的证据有变化时，省略该选项即可替换列表。
+  校验通过后，投影和 `PROJECT_STATE.md` 会从完整列表中选出最后追加的本操作会话记录，再显示其余路径中的最后一条。没有匹配的会话记录时，展示前两条路径。
 - `record-scope.mjs` 在共享写锁内按顺序计算当前正文哈希并记录提议范围. 作者显式确认后,
   `--confirm` 只接受完全未变的提议记录, 不会静默刷新哈希. 排除项记录当前清单中的非正文条目.
 - 共享运行时契约: 保留在已安装 setup 技能的 `assets/references/` 中并直接读取,
@@ -761,7 +762,9 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 发布时，将复核人交回的 `path`、`sha256` 和 `finding_count` 分别传给 `scaffold-report.mjs` 的 `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`。在 `--review-dispositions FILE` 中为每个临时 ID 指明最终发现项或排除原因。没有意见时，原稿仍须包含 `findings: []`，数量填 `0`，处置列表用 `[]`。
 CLI 核对原稿字节和数量，在 `Review reconciliation` 中保留每条完整观察、当前位置和去向。复用 ID 时，最终信封的 `issue` 沿用历史描述。旧报告仍可读取。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
-调用者可将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。输入和决定记录未变时，同一份草稿共用一次查询的结果。`--summary` 每条观察最多显示三个候选，`--source-id ID` 可按临时编号查看全部候选和原因。将历史 `issue` 与 `observed_issues` 中不同的审阅原话对照。多个编号都可能适用时，在报告里写清判为相同或不同问题的依据。行号相同不足以认定是同一问题。每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
+复核草稿中有观察时，调用者将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。同一份草稿的输入和决定记录未变时，可复用查询结果。`--summary` 每条观察最多显示三个候选。拟分配新编号的观察若有 `omitted_count > 0`，先将 `--summary` 换成 `--source-id ID`，按临时编号查全候选和理由。可重复使用该参数，一次核对多条观察。将历史 `issue` 与 `observed_issues` 中不同的审阅原话对照。多个编号都可能适用时，在报告里列出相关旧编号，写清判为相同或不同问题的依据。行号相同不足以认定是同一问题。
+
+每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
 
 使用复核预设时，CLI 从原始草稿补齐省略的身份字段，并核对草稿已声明、最终输入中省略的
 登记报告目录下的 Markdown 子报告哈希。调用者仍须核实复核人隔离情况和实际覆盖。

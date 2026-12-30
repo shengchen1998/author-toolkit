@@ -1,4 +1,5 @@
 import { summarizeExecution } from "./execution-summary.mjs";
+import { pendingArtifactPointers } from "./navigation-fields.mjs";
 import { readPendingArtifactIndex } from "./pending-artifacts.mjs";
 
 const errorLimit = 12;
@@ -28,13 +29,15 @@ export function failedCheck(check, details) {
 
 export async function manifestProjection(manifest, projectRoot, { diagnostic = false } = {}) {
   const pending = manifest.pending_action;
-  let artifactCount = pending?.artifacts?.length ?? 0;
+  let artifacts = pending?.artifacts ?? [];
+  let artifactCount = artifacts.length;
   let artifactCountError = null;
   if (pending?.artifact_index) {
     try {
       const index = await readPendingArtifactIndex(projectRoot);
       artifactCount = Array.isArray(index.artifacts) ? index.artifacts.length : null;
       if (artifactCount === null) artifactCountError = "pending artifact index has no artifacts array";
+      else if (!diagnostic) artifacts = index.artifacts;
     } catch (error) {
       if (!diagnostic) throw error;
       artifactCount = null;
@@ -62,7 +65,8 @@ export async function manifestProjection(manifest, projectRoot, { diagnostic = f
           status: pending.status,
           scope_id: pending.scope_id ?? null,
           reason: concise(pending.reason),
-          artifacts: (pending.artifacts ?? []).slice(0, 2).map((artifact) => concise(artifact)),
+          artifacts: (diagnostic ? artifacts.slice(0, 2) : pendingArtifactPointers(manifest, artifacts))
+            .map((artifact) => concise(artifact)),
           artifact_count: artifactCount,
           ...(artifactCountError ? { artifact_count_error: artifactCountError } : {}),
           artifact_index: pending.artifact_index ?? null,

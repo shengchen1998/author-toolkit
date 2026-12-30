@@ -165,6 +165,56 @@ test("preflight digest returns the validated bounded manifest projection in JSON
   assert.equal(parsed.navigation_cache.reusable, true);
 });
 
+test("digest and projection prefer the last linked session for the operation in the complete artifact list", async (t) => {
+  const { setupRoot, projectRoot, manifestPath } = await fixture(t);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  manifest.paths.sessions = "./custom/notes/";
+  const note = "custom/notes/2026-01-18T090000Z-002_structure.md";
+  const last = `reports/${"x".repeat(125)}/${"y".repeat(125)}.md`;
+  const artifacts = [
+    ...Array.from({ length: 8 }, (_, i) => `reports/old-${i}.md`),
+    "custom/notes/2026-01-19T090000Z_structure.md",
+    note,
+    "custom/notes/2026-01-20T090000Z_prose.md",
+    "reports/2026-01-21T090000Z_structure.md",
+    last,
+  ];
+  for (const artifact of artifacts) {
+    const file = path.join(projectRoot, artifact);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, "Recorded evidence\n");
+  }
+  const pending = manifest.pending_action;
+  pending.artifacts = artifacts.slice(0, 8);
+  pending.artifact_index = ".author-toolkit/pending-artifacts.json";
+  const index = {
+    schema_version: "1.0.0", operation: pending.operation, scope_id: pending.scope_id,
+    updated_at: pending.updated_at, artifacts,
+  };
+  const indexPath = path.join(projectRoot, pending.artifact_index);
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  await writeFile(indexPath, JSON.stringify(index));
+
+  const check = path.join(setupRoot, "scripts/check.mjs");
+  const result = run(["--project-root", projectRoot, "--digest", "--json"], check);
+  assert.equal(result.status, 0, result.stderr);
+  const projection = JSON.parse(result.stdout).projection.pending_action;
+  const shortened = `${last.slice(0, 239)}…`;
+  assert.deepEqual(projection.artifacts, [note, shortened]);
+  assert.equal(projection.artifact_count, artifacts.length);
+  const cache = await readFile(path.join(projectRoot, "PROJECT_STATE.md"), "utf8");
+  assert.ok(cache.includes(`- Pending artifacts: \`${note}\`, \`${shortened}\`, + 11 more; see \`${pending.artifact_index}\``));
+  assert.equal(await readFile(indexPath, "utf8"), JSON.stringify(index));
+  assert.equal(await readFile(manifestPath, "utf8"), JSON.stringify(manifest));
+
+  await writeFile(indexPath, JSON.stringify({ ...index, operation: "prose" }));
+  const failed = run(["--project-root", projectRoot, "--diagnose", "--json"], check);
+  assert.equal(failed.status, 1, failed.stderr);
+  const diagnostic = JSON.parse(failed.stdout).diagnosis.projection.pending_action;
+  assert.deepEqual(diagnostic.artifacts, pending.artifacts.slice(0, 2));
+  assert.equal(diagnostic.artifact_count, artifacts.length);
+});
+
 test("preflight checks every requested sibling before refreshing the digest", async (t) => {
   const { setupRoot, projectRoot } = await fixture(t);
   const result = run([

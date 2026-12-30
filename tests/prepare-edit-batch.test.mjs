@@ -46,6 +46,7 @@ test("the revision gate binds exact session items through resume, preparation an
   assert.match(gate, /next number.*insertions, rewrites and merged alternatives.*rejected, deferred or superseded.*highest number.*`Work performed`/);
   assert.match(gate, /verbatim original and proposed text.*create-only session note.*`session_note.path`.*`#C<number>`.*`--artifact`/);
   assert.match(gate, /On resume.*unchanged item and input version.*legacy labels.*ambiguous.*fresh label.*explicit acceptance/);
+  assert.match(gate, /superseded item.*compare both versions.*identical inputs.*author.*explicit restoration.*both references/);
   assert.match(gate, /prepare-edit-batch\.mjs.*input_sha256.*combined context-fit replacement read/);
   assert.match(gate, /record-approval.*`Reason`.*all and only the accepted items.*record-backup.*complete-write/);
 });
@@ -100,6 +101,24 @@ test("preview bounds context and marks long changes without splitting Unicode co
 function candidate(id, scopeId, ...files) {
   return `  - Candidate ${id} ${JSON.stringify({ scope_id: scopeId, files })}`;
 }
+
+test("same-input alternatives remain distinct and only the explicitly restored reference enters the batch", async (t) => {
+  const { project, file, scopeId } = await fixture(t);
+  const operation = "chapter-revision";
+  const refs = [];
+  for (const [time, id, after] of [["090000", "C61", "earlier"], ["090030", "C62", "later"]]) {
+    const note = `sessions/2026-01-18T${time}Z_${operation}.md`;
+    await writeFile(path.join(project, note), [
+      `- Operation: ${operation}`, "- Work performed:",
+      candidate(id, scopeId, { ...file, edits: [{ before: "last", after }] }),
+    ].join("\n"));
+    refs.push(`${note}#${id}`);
+  }
+  await assert.rejects(prepareEditBatch(project, scopeId, output, { operation, candidates: refs }), /overlapping edits/);
+  await prepareEditBatch(project, scopeId, output, { operation, candidates: [refs[0]] });
+  const batch = JSON.parse(await readFile(path.join(project, output), "utf8"));
+  assert.equal(batch.files[0].content, original.replace("last", "earlier"));
+});
 
 test("installed preview through session selection, approval, backup and verified publication uses one exact batch", async (t) => {
   const { project, manifestPath, manifest, file, filePath, scopeId } = await fixture(t);

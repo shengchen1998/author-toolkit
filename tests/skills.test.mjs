@@ -2289,7 +2289,8 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /volume and book syntheses add `--synthesis-input-sha256 HASH`/);
   assert.match(protocol, /session note.*`synthesis`.*`report_sha256`.*`synthesis_input_sha256`.*direct child paths and versions by reference/);
   assert.match(handoff, /separately supplied `synthesis_input`.*never open the named reports/);
-  assert.match(protocol, /review-matches.*once.*--summary.*--source-id.*Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
+  assert.match(protocol, /review-matches.*once.*--summary.*Before assigning a new ID.*omitted_count > 0.*--source-id ID.*provisional ID.*Read all matches.*observed_issues.*decision reasons/);
+  assert.match(protocol, /Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
   assert.match(protocol, /At `collect`.*Skip `--synthesis-input`/);
   assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence.*--preview/);
   assert.match(protocol, /only its own reader-state/i);
@@ -2335,6 +2336,7 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   const completion = review.split("## Findings and completion\n")[1];
   assert.match(completion, /reruns in every review mode[\s\S]*new issues, repeats, decisions reused and material changes by ID/);
   assert.match(state, /before `scaffold-report` or ingestion[\s\S]*overlapping location or quotation[\s\S]*prior decision reason/);
+  assert.match(state, /competing IDs.*name the relevant prior IDs.*textual difference or shared reader effect.*reuse or a new ID/);
   assert.match(state, /distinct issues new IDs even at the same location/);
   assert.match(state, /only for a material change[\s\S]*prior decision and concrete change[\s\S]*explicit reopening/);
 });

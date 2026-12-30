@@ -11,7 +11,7 @@ import { TRACKER_STATUSES, trackerFindingRows } from "./tracker.mjs";
 import { pendingArtifactPaths } from "./pending-artifacts.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
-import { code, concise, manifestNavigationFields } from "./navigation-fields.mjs";
+import { code, concise, manifestNavigationFields, pendingArtifactPointers } from "./navigation-fields.mjs";
 
 function field(markdownText, name) {
   const prefix = `- ${name}:`;
@@ -93,12 +93,14 @@ function fallbackReport(tracker) {
   return null;
 }
 
-async function pendingArtifacts(pending, projectRoot) {
+async function pendingArtifacts(manifest, projectRoot) {
+  const pending = manifest.pending_action;
   const artifacts = await pendingArtifactPaths(projectRoot, pending);
-  const total = artifacts.length;
-  if (total === 0) return "none recorded";
-  const visible = artifacts.slice(0, 2).map(code).join(", ");
-  const remainder = total > 2 ? `, + ${total - 2} more; see ${code(pending.artifact_index ?? ".author-toolkit/project.json")}` : "";
+  if (!artifacts.length) return "none recorded";
+  const pointers = pendingArtifactPointers(manifest, artifacts);
+  const visible = pointers.map((artifact) => `\`${concise(artifact)}\``).join(", ");
+  const omitted = artifacts.length - pointers.length;
+  const remainder = omitted ? `, + ${omitted} more; see ${code(pending.artifact_index ?? ".author-toolkit/project.json")}` : "";
   return `${visible}${remainder}`;
 }
 
@@ -115,7 +117,6 @@ export async function renderProjectDigest({ manifest, tracker, latestReport, lat
   const counts = findingCounts(tracker);
   const report = latestReport ?? fallbackReport(tracker);
   const scope = manifest.current_scope;
-  const pending = manifest.pending_action;
   const plan = relativePath(field(sessionText, "Active plan"));
   const nextAction = execution?.unverified_count > 0
     ? `withheld until execution evidence is reconciled; use the ${code("revise-draft")} host command (strict execution gate would fail)`
@@ -147,7 +148,7 @@ export async function renderProjectDigest({ manifest, tracker, latestReport, lat
     manifestFields.pendingAction,
     manifestFields.pendingScope,
     manifestFields.pendingReason,
-    `- Pending artifacts: ${await pendingArtifacts(pending, projectRoot)}`,
+    `- Pending artifacts: ${await pendingArtifacts(manifest, projectRoot)}`,
     `- Findings: ${Object.entries(counts).map(([status, count]) => `${status}=${count}`).join(", ")}`,
     `- Execution evidence: ${executionEvidence(execution, scope?.scope_id)}`,
     `- Active plan: ${plan ? code(plan) : "none recorded"}`,

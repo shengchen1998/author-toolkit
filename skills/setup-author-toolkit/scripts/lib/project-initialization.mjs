@@ -122,7 +122,7 @@ export async function initializeExistingProject(manifestPath) {
   if (indexCreated || directoriesCreated) inspection = await inspectProjectManifest(manifestPath);
 
   const backupIndex = await backupIndexDiagnosis(manifest, manifestPath);
-  const projection = await manifestProjection(manifest, projectRoot, { diagnostic: true });
+  const projection = await manifestProjection(manifest, projectRoot, { diagnostic: !inspection.valid });
   projection.verification = inspection.valid ? "validated" : "recorded_unverified";
   return {
     valid: inspection.valid,

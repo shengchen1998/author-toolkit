@@ -31,7 +31,7 @@ function argumentError(message) {
 function usage() {
   console.log(`Usage:
   node scripts/findings.mjs next-finding-id PREFIX --manifest FILE [--count N]
-  node scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N [--summary | --source-id ID] [--json]
+  node scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N [--summary | --source-id ID ...] [--json]
   node scripts/findings.mjs record-findings --manifest FILE --report FILE...
   node scripts/findings.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT [--report PATH] [--updated-at TIMESTAMP]
   node scripts/findings.mjs decide-batch --manifest FILE --batch FILE|- [--json]
@@ -49,9 +49,10 @@ omitted_count. If a decision cites a clean report, report names the latest
 registered observation and current_report names the decision's evidence.
 Inspect unavailable and omitted_unavailable_count for missing observations.
 --summary shows up to three leads per observation, including differing reviewer
-issues and reasons for resolved, dismissed and deferred findings. Use --source-id
-with one provisional ID for all its matches and full reasons. Both views check
-the entire draft. Null observed_issues means the original trace is unavailable.
+issues and reasons for resolved, dismissed and deferred findings. Before assigning
+a new ID with omitted_count > 0, replace --summary with --source-id ID. Repeat
+for distinct provisional IDs to get all matches and full reasons in draft order.
+Both views check the entire draft. Null observed_issues means the original trace is unavailable.
 Check the actual issue, text and decision in the linked reports.
 Signals never assign IDs or decide whether to merge, reopen or exclude.
 
@@ -90,7 +91,6 @@ function options(args, operation) {
     "--review-draft": "reviewDraftFile",
     "--review-draft-sha256": "reviewDraftSha256",
     "--review-draft-count": "reviewDraftCount",
-    "--source-id": "sourceId",
   };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--json") continue;
@@ -101,6 +101,13 @@ function options(args, operation) {
       const flag = args[index];
       if (flag === "--summary" && !result.summary) {
         result.summary = true;
+        continue;
+      }
+      if (flag === "--source-id" && hasValue && !args[index + 1].startsWith("--")) {
+        const id = args[++index];
+        result.sourceIds ??= [];
+        if (result.sourceIds.includes(id)) throw argumentError(`duplicate --source-id: ${id}`);
+        result.sourceIds.push(id);
         continue;
       }
       if (!Object.hasOwn(reviewFlags, flag) || !hasValue || args[index + 1].startsWith("--") || result[reviewFlags[flag]] !== undefined) {
@@ -132,6 +139,11 @@ async function main() {
     return;
   }
   const operation = args.shift();
+  if (operation?.startsWith("-")) {
+    console.error("Put the subcommand before options, e.g. node scripts/findings.mjs decide-batch --manifest FILE --preview-stale");
+    process.exitCode = 2;
+    return;
+  }
   const prefix = operation === "next-finding-id" ? args.shift() : undefined;
   const selection = options(args, operation);
   if (!selection.manifest || !["next-finding-id", "review-matches", "record-findings", "decide", "decide-batch"].includes(operation)) {
@@ -140,7 +152,7 @@ async function main() {
   const decisionFlags = ["findingId", "status", "reason", "updatedAt"]
     .filter((name) => selection[name] !== undefined);
   if (operation === "review-matches") {
-    if (selection.summary && selection.sourceId) throw argumentError("choose --summary or --source-id ID");
+    if (selection.summary && selection.sourceIds) throw argumentError("choose --summary or --source-id ID");
     if (!selection.reviewDraftFile || !selection.reviewDraftSha256 || !/^(0|[1-9]\d*)$/.test(selection.reviewDraftCount) ||
         !Number.isSafeInteger(Number(selection.reviewDraftCount))) {
       throw argumentError("review-matches requires --review-draft FILE --review-draft-sha256 HASH --review-draft-count N");

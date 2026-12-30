@@ -112,7 +112,7 @@
     },
     {
       "path": "scripts/coverage-index.mjs",
-      "sha256": "78adb129b07b36f6f4797886bcc3d9b63f4d26a13e012b141c0b823716ec6005"
+      "sha256": "aa0f37e3f02d39be07c01de65a76eb34cfdc4afde3dfd971812e26892dbefd75"
     },
     {
       "path": "scripts/doctor.mjs",
@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "ea848cf3713bed99d6243013614f426645c1482193c7509f789cdff259f2110e"
+      "sha256": "90d388be9ca94ebd9b2b365f86de6ce499c4d4258b51a9691dd50f622c05a780"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -172,11 +172,11 @@
     },
     {
       "path": "scripts/lib/coverage-index.mjs",
-      "sha256": "8467943e1f49677b8fe59f8f8914357a2106b27707672ae1e7718f1282a616bf"
+      "sha256": "c0fa0355743843aa23b8561094ebc6d2d47de3ffef4ed20478320decc22614f3"
     },
     {
       "path": "scripts/lib/digest.mjs",
-      "sha256": "87c6a7204493a96ff7e7abf10ea97261546580ae78f65c3a62ce686d0cb17e97"
+      "sha256": "983f5ffaddc7af5da793c713bbb9523764179034ccba3d410a3e65aeea3dac9f"
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
@@ -252,7 +252,7 @@
     },
     {
       "path": "scripts/lib/navigation-fields.mjs",
-      "sha256": "19d2496e9360a5b4990926d5c14049ca5513a63ec3de53676cb44b3ed02c7865"
+      "sha256": "8fe2c38c175b421b7cf0df461f67ce851e5e83b6f69a6cd2f5076d6289491523"
     },
     {
       "path": "scripts/lib/pending-artifacts.mjs",
@@ -264,7 +264,7 @@
     },
     {
       "path": "scripts/lib/project-initialization.mjs",
-      "sha256": "33109937fe19dceff476906a8c2c97f34348b2a348209101191fa552eeee52bb"
+      "sha256": "c67d304cdf274c022945f5297e243c83a015d776a61559cb084ddfd0a62c5b57"
     },
     {
       "path": "scripts/lib/project-inspection.mjs",
@@ -284,7 +284,7 @@
     },
     {
       "path": "scripts/lib/read-projection.mjs",
-      "sha256": "0f9e9fd17c97a226dd7f09eb8c9959c1ab8efa7c5ec64d50de1dd57826462cd1"
+      "sha256": "22831f807856e6b787baeb6c93541d0526f8ea42a5846d07d30f748d933207dd"
     },
     {
       "path": "scripts/lib/report-inputs.mjs",
@@ -312,7 +312,7 @@
     },
     {
       "path": "scripts/lib/review-matches.mjs",
-      "sha256": "4cb21d4b34a4af9729b974676ef5cca46a75f3210baf4d2df12fdfc97d436d71"
+      "sha256": "ed711f64bec6abda63378c47d4dada39415eefca406b6cc00c3c01e99bbc718a"
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",

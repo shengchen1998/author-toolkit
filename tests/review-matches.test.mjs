@@ -115,6 +115,45 @@ test("review-matches keeps empty results and bounds history after ranking corrob
   assert.deepEqual(detail.observations[0].source, issue);
 });
 
+test("one detail query recovers a possible recurrence outside the first three matches on a crowded line", async (t) => {
+  const source = observation(40, 5, "Intent", "It is unclear what Ning needs behind the door.");
+  const other = observation(41, 6, "Timing", "When did the key break?");
+  const prior = [
+    observation(1, 5, "Timing", "The clock was off."),
+    observation(2, 5, "Distance", "The lock is too far away."),
+    observation(3, 5, "Pacing", "The action stalls."),
+    observation(4, 5, "Motivation", "Why does Ning want to get inside?"),
+    observation(5, 6, "Setup", "The broken key appears too early."),
+  ];
+  const { run, trackerFile } = await fixture(t, [
+    source, observation(42, 3, "Voice", "Abrupt shift."), other,
+  ], prior);
+  const tracker = (await readFile(trackerFile, "utf8")).replace(
+    /^(\| STANDARD-004 .*?) open (.*)No author decision recorded\./m, "$1 stale $2The scene changed.",
+  );
+  await writeFile(trackerFile, tracker);
+  const summary = run("--summary");
+  assert.equal(summary.status, 0, summary.stderr);
+  const [lead] = JSON.parse(summary.stdout).observations;
+  assert.equal(lead.omitted_count, 1);
+  assert.deepEqual(lead.candidates.map(({ id }) => id), prior.slice(0, 3).map(({ id }) => id));
+
+  const detail = run("--source-id", other.id, "--source-id", source.id);
+  assert.equal(detail.status, 0, detail.stderr);
+  const observations = JSON.parse(detail.stdout).observations;
+  assert.deepEqual(observations.map((item) => item.source), [source, other]);
+  assert.deepEqual(observations.map((item) => item.omitted_count), [0, 0]);
+  const match = observations[0].candidates[3];
+  assert.equal(match.id, prior[3].id);
+  assert.equal(match.issue, prior[3].issue);
+  assert.equal(match.status, "stale");
+  assert.equal(match.reason, "The scene changed.");
+  assert.equal(observations[1].candidates[0].id, prior[4].id);
+  assert.equal(run("--source-id", other.id, "--source-id", other.id).status, 2);
+  assert.equal(run("--source-id", other.id, "--source-id", "STANDARD-999").status, 1);
+  assert.equal(await readFile(trackerFile, "utf8"), tracker);
+});
+
 test("summary distinguishes stable identity from recent same-line observations and preserves decision evidence", async (t) => {
   const first = observation(1, 5, "Timing", "Timing problem.", "Ning");
   const second = observation(2, 5, "Blocking", "Missing setup.");
@@ -159,6 +198,7 @@ test("summary distinguishes stable identity from recent same-line observations a
   assert.ok(summary.stdout.length < run().stdout.length);
   const detail = JSON.parse(run("--source-id", source.id).stdout).observations[0];
   assert.equal(detail.candidates[1].reason, "No author decision recorded.");
+  assert.deepEqual(detail.candidates[1].observed_issues, candidate.observed_issues);
   assert.equal(run("--source-id", source.id, "--summary").status, 2);
   assert.equal(run("--source-id", "STANDARD-090").status, 1);
   assert.equal(await readFile(trackerFile, "utf8"), tracker);

@@ -213,6 +213,9 @@ test("set-pending --inherit-artifacts carries only paths across transitions and 
   assert.equal(pending.operation, "diagnostics");
   assert.equal(pending.scope_id, undefined);
   assert.deepEqual(pending.artifacts, [original, ...additions]);
+  const read = run("read.mjs", ["--project-root", projectRoot]);
+  assert.equal(read.status, 0, read.stderr);
+  assert.deepEqual(JSON.parse(read.stdout).pending_action.artifacts, [note.path, additions.at(-1)]);
   const indexPath = path.join(projectRoot, pending.artifact_index);
   const recovery = run("set-pending.mjs", [
     ...base, "--inherit-artifacts", "--artifact", note.path, "--artifact", "story-bible.md", "--digest",
@@ -222,6 +225,9 @@ test("set-pending --inherit-artifacts carries only paths across transitions and 
   assert.equal(await readFile(path.join(projectRoot, note.path), "utf8"), "Current session\n");
   assert.deepEqual(JSON.parse(await readFile(indexPath, "utf8")).artifacts,
     [original, ...additions, note.path, "story-bible.md"]);
+  const initialized = run("initialize.mjs", ["--project-root", projectRoot, "--json"]);
+  assert.equal(initialized.status, 0, initialized.stderr);
+  assert.deepEqual(JSON.parse(initialized.stdout).projection.pending_action.artifacts, [note.path, "story-bible.md"]);
   assert.equal((await validatePendingArtifactIndex(JSON.parse(await readFile(manifestPath, "utf8")), manifestPath)).valid, true);
 
   const replace = run("set-pending.mjs", [...base, "--artifact", note.path]);

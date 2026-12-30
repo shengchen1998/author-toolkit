@@ -303,6 +303,7 @@ and any truncation warnings before continuing.
 After a verified write and scope confirmation, use the receipt and mismatch
 list to locate changed inputs. Inspect indexed coverage with
 `coverage-index.mjs --manifest FILE --inspect OPERATION --audit NAME --json`.
+Compare each `usable` unit’s `paths` and `subchecks` with the request.
 Recheck affected text and dependencies even when the list is empty.
 
 Preflight also checks the cache read-only. Legacy or incomplete caches, caches
@@ -517,6 +518,8 @@ Insertions, rewrites and merged alternatives get fresh numbers. If you reject
 C5, the next proposal still gets C6. The agent records the exact text and
 version in a session note and cites each accepted item in the approval. If an
 old number is ambiguous, it checks the wording with you before writing.
+If you select a superseded proposal, the agent compares the two versions
+and asks only if your choice still conflicts with earlier feedback.
 
 For literal replacements, `prepare-edit-batch.mjs --preview` checks file versions
 and shows each change in context without writing files. A preview accepts the saved candidate JSON when its `scope_id` matches `--scope-id`. After your decision,
@@ -846,6 +849,9 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   use `set-pending.mjs --inherit-artifacts` with only the new `--artifact` paths.
   It merges and deduplicates the complete list under the project write lock.
   Omit the flag to replace the list when the work changes.
+  The validated projection and `PROJECT_STATE.md` show the last session note
+  added for the pending operation and the last other path in the list.
+  Without a matching session they show the first two paths.
 - `record-scope.mjs` records a proposed scope with ordered current manuscript
   hashes under the shared write lock. After explicit author confirmation,
   `--confirm` accepts only the exact unchanged proposed record; it never silently
@@ -1266,14 +1272,18 @@ then records each complete observation, its current location and outcome under
 `Review reconciliation`. A repeated ID preserves its historical `issue` in the
 final envelope. Earlier reports remain readable. See [Scaffold report](skills/author-project/references/operations.md#scaffold-report).
 
-The caller can use `findings.mjs review-matches` with the manifest and the same
-draft path, hash and count to compare prior observations and decisions. Reuse
-one result for the draft while inputs and decision history remain unchanged.
-Use `--summary` for three candidates per observation and `--source-id ID` for all
-matches and reasons for one provisional ID. Compare the original `issue` with
-any different reviewer wording in `observed_issues`. When IDs compete, explain
-the shared issue or distinction in the report. A line match alone cannot establish identity. With one source per retained ID, omit
-final `findings` to keep the current judgments, locations and recommendations.
+For drafts with observations, the caller uses `findings.mjs review-matches`
+with the manifest and the same draft path, hash and count to compare prior
+observations and decisions. Reuse the results while inputs and decision
+history remain unchanged.
+Use `--summary` for up to three candidates per observation. Before assigning
+a new ID where `omitted_count > 0`, replace `--summary` with `--source-id ID`
+to read all matches and reasons. Repeat the flag for other provisional IDs
+in the same call. Compare the original `issue` with any different reviewer
+wording in `observed_issues`. Name competing IDs in the report and explain
+the shared issue or distinction. A line match alone cannot establish identity.
+
+With one source per retained ID, omit final `findings` to keep the current judgments, locations and recommendations.
 Supply the full final array for merges or corrections. Each mapping that changes
 `severity` or `confidence` requires an `adjustment_reason`. Use
 `scaffold-report.mjs --preview` to check the resulting findings and changed

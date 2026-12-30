@@ -90,7 +90,7 @@ function observedIssues(report, id) {
   return report.mappings?.filter((row) => row.finding_id === id).map(({ finding }) => finding.issue) ?? null;
 }
 
-function candidatesFor(source, stage, excerpt, history, reports, { summary, sourceId }) {
+function candidatesFor(source, stage, excerpt, history, reports, { summary, detail }) {
   const identity = findingIdentity({ stage }, source);
   const current = source.location;
   const candidates = [];
@@ -113,8 +113,8 @@ function candidatesFor(source, stage, excerpt, history, reports, { summary, sour
     Number(b.signals.includes("lines")) - Number(a.signals.includes("lines")) ||
     b.signals.length - a.signals.length ||
     compareReports(reports.get(b.report), reports.get(a.report)));
-  const visible = candidates.slice(0, summary ? 3 : sourceId ? candidates.length : candidateLimit);
-  if (summary || sourceId) {
+  const visible = detail ? candidates : candidates.slice(0, summary ? 3 : candidateLimit);
+  if (summary || detail) {
     for (const item of visible) {
       const issues = observedIssues(reports.get(item.report), item.id);
       if (issues?.length !== 1 || issues[0] !== item.issue) item.observed_issues = issues;
@@ -154,11 +154,15 @@ export async function reviewMatches(selection, manifest) {
     }
   }
   const audits = new Set(draft.findings.map((item) => item.audit));
-  const { sourceId, summary } = selection;
-  if (sourceId && !draft.findings.some(({ id }) => id === sourceId)) {
-    throw new Error(`unknown review draft source ID: ${sourceId}`);
+  const { sourceId, summary, sourceIds = sourceId ? [sourceId] : [] } = selection;
+  const selected = new Set(sourceIds);
+  const detail = selected.size > 0;
+  if (summary && detail) throw new Error("choose --summary or --source-id ID");
+  const draftIds = new Set(draft.findings.map(({ id }) => id));
+  for (const id of selected) {
+    if (!draftIds.has(id)) throw new Error(`unknown review draft source ID: ${id}`);
   }
-  const { history, unavailable, reports } = await readHistory(root, manifest.paths, stage, audits, Boolean(summary || sourceId));
+  const { history, unavailable, reports } = await readHistory(root, manifest.paths, stage, audits, summary || detail);
   const sources = new Map();
   const observations = [];
   for (const source of draft.findings) {
@@ -172,8 +176,8 @@ export async function reviewMatches(selection, manifest) {
     if (quote && !quotationMatches(passage, normalizedQuote)) {
       throw new Error(`quotation does not match current text for ${source.id}`);
     }
-    if (!sourceId || source.id === sourceId) {
-      observations.push(candidatesFor(source, stage, line ? passage : normalizedQuote ?? null, history, reports, selection));
+    if (!detail || selected.has(source.id)) {
+      observations.push(candidatesFor(source, stage, line ? passage : normalizedQuote ?? null, history, reports, { summary, detail }));
     }
   }
   return {
