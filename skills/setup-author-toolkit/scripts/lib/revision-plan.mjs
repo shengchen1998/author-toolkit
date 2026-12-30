@@ -1,11 +1,13 @@
-import { lstat, readFile, realpath } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { parseApprovalPaths } from "./approval-paths.mjs";
 import { inspectManifestValue } from "./project-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
-import { readJson, sha256 } from "./state-files.mjs";
+import { createFileAtomic, readJson, sha256 } from "./state-files.mjs";
+import { isInsideRoot } from "./tmp-cleanup.mjs";
 import { TRACKER_STATUSES, cleanTrackerCell, parseApprovalsMarkdown, splitTrackerRow, trackerFindingsTable } from "./tracker.mjs";
+import { withVerifiedProjectWriteLock } from "./write-lock.mjs";
 
 const batchColumns = ["Batch", "Operation", "Files", "Intended changes", "Edit approval ID", "Backup ID", "Revision status", "Result or follow-up"];
 const tables = new Map([
@@ -485,4 +487,30 @@ async function readRegularFile(projectRoot, relative, label) {
 export async function readRevisionPlan(projectRoot, plan) {
   if (!validateRelativePath(plan).valid) throw new Error("--plan requires a portable project-relative path");
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await readRegularFile(projectRoot, plan, "plan"));
+}
+
+export async function saveRevisionPlan(projectRoot, changes) {
+  if (changes.refresh === undefined) throw new Error("--save requires --refresh");
+  return withVerifiedProjectWriteLock(projectRoot, async (root, manifest) => {
+    const source = await readRevisionPlan(root, changes.plan);
+    const draft = patchRevisionPlan(source, changes);
+    const relative = `.author-toolkit/revision-plan/${changes.planId}.md`;
+    await verifyRevisionPlan(root, draft, { plan: relative });
+
+    const target = path.join(root, relative);
+    const directory = path.dirname(target);
+    for (const [key, value] of Object.entries(manifest.paths)) {
+      const registered = await realpath(path.resolve(root, value));
+      if (registered === directory || isInsideRoot(registered, directory) || isInsideRoot(directory, registered)) {
+        throw new Error(`revision-plan directory conflicts with ${key}: ${value}`);
+      }
+    }
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    if (await realpath(directory) !== directory) throw new Error("revision-plan path must not traverse symlinks");
+    if ((await lstat(path.join(root, changes.plan))).nlink !== 1 || await readRevisionPlan(root, changes.plan) !== source) {
+      throw new Error("source plan changed or has multiple links");
+    }
+    await createFileAtomic(target, draft);
+    return { path: relative, sha256: sha256(draft) };
+  });
 }

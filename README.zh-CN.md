@@ -724,7 +724,7 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 调用者核实证据后，在授权范围内同轮推进到分卷和全书综合报告及结果汇总。
 单独指定 `collect` 时，仅评估已有证据并列出缺口。
 
-当 `next` 为 `collect` 时，直接汇总结果。仅当意图与一致性、写作标准视角的 `next` 为 `volume:<volume_id>` 或 `book` 时，调用者才运行
+当 `next` 为 `collect` 时，直接汇总结果。意图与一致性、写作标准视角的 `next` 为 `volume:<volume_id>` 或 `book` 时，如果刚登记的报告是唯一的直接子报告，可直接使用 `review-job.mjs advance --next-synthesis-input` 返回的下一单元 `synthesis_input` 和摘要。恢复任务或未返回这两个字段时，运行
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`，逐份提供直接子报告发布时的路径和哈希。
 除该视角允许的任务材料外，只将校验结果中的 `synthesis_input` 交给复核人。它保留正文和子报告版本、本轮观察和正文范围，剔除编号映射、历史决定和调用者批注。
 推进这两类综合报告时，`review-job.mjs advance` 必须带上派发时的 `--synthesis-input-sha256 HASH`。命令用已核验的子报告重算摘要并比对。会话笔记保存实际派发内容和返回的 `synthesis` 引用，通过所引报告的 `inputs` 追溯子报告路径和版本。哈希本身无法证明复核人读了哪些材料。新读者仍只沿用自己的读者状态。详见[视角隔离](skills/author-review/references/chunked-review.md#perspective-isolation)。
@@ -732,7 +732,7 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 `revision-plan.mjs verify --summary` 只统计已通过校验的当前计划。它按跟踪表状态列出发现项 ID，单列未匹配的 ID，并统计尚未填写作者决定的行数和各状态的批次数。发现项移出计划不能证明已解决，全项目的失效发现项数量也不能代表本轮剩余工作。
 
 `revision-plan.mjs patch --project-root DIR --plan PATH` 输出 Markdown 草稿。重复传入 `--row` 可一次更新关联的发现项和批次。可用 `expect` 核对单元格原值，用 `--append-change` 在 `Plan changes` 下追加一条记录。
-同一范围内重新规划时，`patch --refresh` 从标准输入的 JSON 读取明确给出的输入版本、报告引用及待处理行，保留已记录的作者决定和已完成批次，输出前校验草稿。调用者仍须判断哪些证据与发现项适用。任一检查失败就不输出草稿。成功后用新的计划 ID 另存，复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
+同一范围内重新规划时，`patch --refresh` 从标准输入的 JSON 读取明确给出的输入版本、报告引用及待处理行，保留已记录的作者决定和已完成批次，输出前校验草稿。调用者仍须判断哪些证据与发现项适用。加上 `--save` 可在共享写锁内新建 `.author-toolkit/revision-plan/<新 ID>.md`，保留已有计划，以 JSON 返回路径和哈希。采用前复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
 
 `intake-inventory.mjs` 以只读 JSON 返回全部正文路径, Unicode 码点数, 原始字节 SHA-256 和非正文排除项.
 文件必须是合法 UTF-8. 确定性的盘点顺序不代表阅读顺序或 scope 确认; `record-scope` 仍在共享写锁内重新计算哈希.
@@ -758,11 +758,12 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 
 报告正文和信封文件使用 UTF-8。重查 `diagnostics` 和 `characters` 时，根据当前稿件撰写结论，并逐项核对受影响的旧疑问。若范围、操作和审计相同，且某个共同输入的哈希已变，CLI 会拒绝在保留的旧报告整篇正文后追加内容。仅共用标题和语言覆盖说明不会触发检查。个别判断是否仍然成立，需要结合正文核实。
 
-新建 `current-scope-review`（含请求复核）和 `final-review` 报告时，复核人运行 `stage-review.mjs --project-root DIR`，从标准输入提交 JSON 原稿。`## Review reconciliation` 标题由 CLI 生成，暂存和发布时都会检查所交正文是否误含该标题。每次提交都会得到独立的原稿路径和三份最终输入文件各自的文件名。
+新建 `current-scope-review`（含请求复核）和 `final-review` 报告时，复核人运行 `stage-review.mjs --project-root DIR --review-job PATH`，从标准输入提交 JSON 原稿。汇总多个视角时省略 `--review-job`。行级发现项须填写简短的 `location.quote`。跨段问题用能体现关联的最小连续范围，注明起止行，用省略号连接原文片段。报告正文可用发现项 ID 或 `` `路径:行号`「引文」 ``，也可标明起止行。CLI 核对这些引文，仅在分配范围内唯一匹配一行时提示可能的行号。复核人回看原文、修正后重新提交。调用者另行核对叙述中的行号。
+`## Review reconciliation` 标题由 CLI 生成，暂存和发布时都会检查所交正文是否误含该标题。每次提交都会得到独立的原稿路径和三份最终输入文件各自的文件名。
 发布时，将复核人交回的 `path`、`sha256` 和 `finding_count` 分别传给 `scaffold-report.mjs` 的 `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`。在 `--review-dispositions FILE` 中为每个临时 ID 指明最终发现项或排除原因。没有意见时，原稿仍须包含 `findings: []`，数量填 `0`，处置列表用 `[]`。
 CLI 核对原稿字节和数量，在 `Review reconciliation` 中保留每条完整观察、当前位置和去向。复用 ID 时，最终信封的 `issue` 沿用历史描述。旧报告仍可读取。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
-复核草稿中有观察时，调用者将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。同一份草稿的输入和决定记录未变时，可复用查询结果。`--summary` 每条观察最多显示三个候选。拟分配新编号的观察若有 `omitted_count > 0`，先将 `--summary` 换成 `--source-id ID`，按临时编号查全候选和理由。可重复使用该参数，一次核对多条观察。将历史 `issue` 与 `observed_issues` 中不同的审阅原话对照。多个编号都可能适用时，在报告里列出相关旧编号，写清判为相同或不同问题的依据。行号相同不足以认定是同一问题。
+复核草稿中有观察时，调用者将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。同一份草稿的输入和决定记录未变时，可复用查询结果。`--summary` 每条观察最多显示三个候选。拟分配新编号的观察若有 `omitted_count > 0`，先将 `--summary` 换成 `--source-id ID`，按临时编号查全候选和理由。可重复使用该参数，一次核对多条观察。将历史 `issue` 与 `observed_issues` 中不同的审阅原话对照。多个编号都可能适用时，在报告里列出相关旧编号，写清判为相同或不同问题的依据。行号相同不足以认定是同一问题。重提近期修改过的段落时，先核对原候选与作者决定，说明还存在哪个问题、是否会损失作者选择保留的效果。
 
 每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
 

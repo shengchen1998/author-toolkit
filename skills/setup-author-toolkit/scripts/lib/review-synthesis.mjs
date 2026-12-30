@@ -2,15 +2,16 @@ import { lstat, readFile, realpath } from "node:fs/promises";
 
 import { readProjectReviewJobs } from "./evidence-inspection.mjs";
 import { validateEvidenceReport } from "./markdown.mjs";
-import { assertRegularFile, quotationMatches, readReviewSource, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
+import { assertRegularFile, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
 import { currentReviewFiles, readReviewJobBytes, validateReviewJobWithProject } from "./review.mjs";
+import { checkReviewLocations } from "./review-locations.mjs";
 import { readReviewObservations, reviewNotes } from "./review-reconciliation.mjs";
 import { readRevisionPlan, verifyRevisionPlan } from "./revision-plan.mjs";
 import { parseJson, sha256 } from "./state-files.mjs";
 
 // Each node carries its own manuscript ranges and only its direct links.
 // Keep the structural step separate from the report's unit identifier.
-function reviewUnits(job, stateId) {
+export function reviewUnits(job, stateId) {
   const chunks = new Map();
   const volumes = new Map();
   function unit(record, step, id, children) {
@@ -59,42 +60,11 @@ function checkIdentity(envelope, node, stage, audit) {
   return { operation_coverage: fields.get("operation_coverage"), language_coverage: fields.get("language coverage") };
 }
 
-function locationRanges(sources, location) {
-  const ranges = [];
-  for (const source of sources) {
-    if (source.path !== location.file) continue;
-    const last = ranges.at(-1);
-    if (last && last.end + 1 === source.line_start) last.end = source.line_end;
-    else ranges.push({ start: source.line_start, end: source.line_end });
-  }
-  if (!location.line) return ranges;
-  const start = location.line;
-  const end = location.end_line ?? start;
-  return end >= start && ranges.some((range) => start >= range.start && end <= range.end) ? [{ start, end }] : [];
-}
-
 // The caller may have reused a historical identity, merged observations or
 // adjusted a judgment. Only the retained reviewer's own current fields travel.
 async function projectObservations(projectRoot, markdown, envelope, sources, manuscripts) {
   const originals = readReviewObservations(markdown, envelope);
-  for (const finding of [...originals, ...envelope.findings]) {
-    const { location } = finding;
-    const ranges = locationRanges(sources, location);
-    if (!ranges.length) throw new Error("review observation lies outside the assigned source ranges");
-    if (location.quote) {
-      const file = location.file;
-      if (!manuscripts.has(file)) {
-        const { sha256 } = sources.find((item) => item.path === file);
-        const { lines } = await readReviewSource(projectRoot, file, sha256);
-        manuscripts.set(file, lines);
-      }
-      const lines = manuscripts.get(file);
-      const quote = location.quote.replaceAll("\r\n", "\n");
-      if (!ranges.some(({ start, end }) => quotationMatches(lines.slice(start - 1, end).join("\n"), quote))) {
-        throw new Error("review quotation does not match the assigned source ranges");
-      }
-    }
-  }
+  await checkReviewLocations(projectRoot, [...originals, ...envelope.findings], sources, { manuscripts });
   return originals.map(({ technique, severity, location, issue, recommendation, confidence }) =>
     ({ technique, severity, location, issue, recommendation, confidence }));
 }
@@ -129,12 +99,17 @@ function synthesisTarget(job, nodes, target, childHashes, verifyReport) {
 // The job, current scope, manuscript versions and reader-state have already
 // passed validateReviewJobWithProject. Never infer reading or coverage here.
 export async function inspectReviewReports(projectRoot, manifest, job, { next, state_id }, {
-  childHashes, publication, verifyReport,
+  childHashes, publication, verifyReport, nextSynthesisInput,
 } = {}) {
   const nodes = reviewUnits(job, state_id);
   const target = nodes.find((node) => node.step === next);
   if (publication && !target) throw new Error(`no review unit ready for publication: ${next}`);
   const synthesis = synthesisTarget(job, nodes, target, childHashes, verifyReport);
+
+  // The caller has already pinned the sole direct child's path and hash on
+  // advance. Multiple children still need an explicit set of published hashes.
+  const projectNext = nextSynthesisInput && verifyReport && job.perspective !== "fresh" &&
+    target?.children.length === 1 && target.children[0].record.report === verifyReport.path;
 
   const stage = job.mode === "final" ? "final-review" : "current-scope-review";
   const audit = job.perspective === "fresh" ? "author-review-fresh-reader" : `author-review-${job.perspective}`;
@@ -186,6 +161,7 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
   // Only projection needs the original observations in this subtree. Other
   // volumes can have legacy reports without a reconciliation section.
   const direct = new Set(synthesis?.children);
+  if (projectNext) direct.add(target.children[0]);
   const traced = new Set([...direct].flatMap((child) => [child, ...child.children]));
   for (const node of nodes) {
     const { report, status } = node.record;
@@ -210,19 +186,27 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
     const projection = await inspect(node, { markdown, envelope: result.envelope }, trace);
     if (direct.has(node)) projected.set(node, projection);
   }
-  if (publication) await inspect(target, publication, true);
+  if (publication) {
+    await inspect(target, publication, true);
+    await checkReviewLocations(root, publication.citations, target.sources, { manuscripts });
+  }
   const result = {};
   if (target) {
     result.review_unit = { stage, audit, ...target.identity, sources: target.sources, inputs: requiredInputs(target, hashes) };
   }
+  function projection(node) {
+    const { job_id, scope_id, mode, perspective } = job;
+    const { unit } = node.identity;
+    const inputs = requiredInputs(node, hashes);
+    const children = node.children.map((child) => projected.get(child));
+    const synthesis_input = { job_id, scope_id, mode, perspective, unit, inputs, children };
+    return { synthesis_input, synthesis_input_sha256: sha256(JSON.stringify(synthesis_input)) };
+  }
+  if (projectNext) Object.assign(result, projection(target));
   if (!synthesis) return result;
-  const { job_id, scope_id, mode, perspective } = job;
-  const { unit } = synthesis.identity;
-  const inputs = requiredInputs(synthesis, hashes);
-  const children = synthesis.children.map((child) => projected.get(child));
-  const synthesis_input = { job_id, scope_id, mode, perspective, unit, inputs, children };
-  const synthesis_input_sha256 = sha256(JSON.stringify(synthesis_input));
-  if (childHashes) return { ...result, synthesis_input, synthesis_input_sha256 };
+  const input = projection(synthesis);
+  if (childHashes) return { ...result, ...input };
+  const { synthesis_input_sha256, synthesis_input: { job_id, unit } } = input;
   if (verifyReport.synthesisInputSha256 !== synthesis_input_sha256) {
     throw new Error(`${unit}: synthesis input SHA-256 mismatch with dispatch`);
   }
@@ -235,7 +219,7 @@ export async function synthesisInput(projectRoot, manifest, job, next, childHash
   return result.synthesis_input;
 }
 
-export async function checkReviewPublication(projectRoot, manifest, envelope, reviewJobFile, markdown) {
+export async function checkReviewPublication(projectRoot, manifest, envelope, reviewJobFile, markdown, citations) {
   if (!reviewJobFile) {
     const fields = reviewNotes(envelope.engine.notes, "report");
     const reviewer = fields.get("reviewer");
@@ -261,6 +245,6 @@ export async function checkReviewPublication(projectRoot, manifest, envelope, re
   const files = await currentReviewFiles(projectRoot, manifest);
   const result = await validateReviewJobWithProject(job, projectRoot, manifest.current_scope, files);
   if (!result.valid) throw new Error(`invalid review job: ${result.errors[0].message}`);
-  const assignment = await inspectReviewReports(projectRoot, manifest, job, result, { publication: { envelope, markdown } });
+  const assignment = await inspectReviewReports(projectRoot, manifest, job, result, { publication: { envelope, markdown, citations } });
   return assignment.review_unit;
 }

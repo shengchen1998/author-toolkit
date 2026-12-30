@@ -7,7 +7,7 @@ import test from "node:test";
 import { readJson, sha256 } from "../scripts/lib/state-files.mjs";
 import { exampleRoot, readManifest, root } from "./helpers.mjs";
 
-async function fixture(t, perspective = "standards") {
+async function fixture(t, perspective = "standards", chunkCount = 1) {
   const output = path.join(root, ".test-output");
   await mkdir(output, { recursive: true });
   const project = await mkdtemp(path.join(output, "review-progress-"));
@@ -29,7 +29,7 @@ async function fixture(t, perspective = "standards") {
   const job = run("review-job", ["prepare", "--project-root", "."], {
     job_id: "round-1", scope_id: scope.scope_id, mode: "request", perspective,
     context_budget: { profile: "scene", estimate_tokens: 2048 },
-    chunks: scope.files.slice(0, perspective === "fresh" ? 1 : 2).map((file, index) => ({
+    chunks: scope.files.slice(0, chunkCount).map((file, index) => ({
       chunk_id: `c${index + 1}`, sources: [{ path: file.path, line_start: 2, line_end: 6 }],
     })),
   });
@@ -48,7 +48,7 @@ async function fixture(t, perspective = "standards") {
     };
     const body = "## Language coverage\n\nfull\n\n## Review coverage\n\nAssigned passages examined.";
     const draft = { body, engine, inputs, findings: [] };
-    const staged = run("stage-review", ["--project-root", "."], draft);
+    const staged = run("stage-review", error ? ["--project-root", "."] : selection, draft);
     const target = `reports/units/${unit.unit}.md`;
     const envelope = {
       schema_version: "2.0.0", stage, language: "en", skill: { name: "author-review" }, audit, inputs, engine,
@@ -70,17 +70,56 @@ async function fixture(t, perspective = "standards") {
     }
     return result;
   }
-  function advance(hash, report, error, digest) {
+  function advance(hash, report, error, digest, extra = []) {
     return run("review-job", [
       "advance", ...selection, "--job-sha256", hash, "--report", report.path, "--report-sha256", report.sha256,
       ...(digest === undefined ? [] : ["--synthesis-input-sha256", digest]),
+      ...extra,
     ], undefined, error);
   }
-  return { project, job, jobFile, validate, publish, advance, tracker };
+  function projectNext(previous, report, error, digest = previous.synthesis_input_sha256) {
+    return advance(previous.sha256, report, error, digest, ["--next-synthesis-input"]);
+  }
+  return { project, job, jobFile, validate, publish, advance, projectNext, tracker };
+}
+
+function noProjection(result) {
+  assert.equal(result.synthesis_input, undefined);
+  assert.equal(result.synthesis_input_sha256, undefined);
+}
+
+for (const perspective of ["intent", "standards"]) {
+  test(`advance returns the same single-child ${perspective} projections as validate`, async (t) => {
+    const { job, jobFile, validate, publish, projectNext } = await fixture(t, perspective);
+    function compare(result, child) {
+      const expected = validate(["--synthesis-input", "--child-sha256", `${child.path}=${child.sha256}`]);
+      assert.deepEqual(result.synthesis_input, expected.synthesis_input);
+      assert.equal(result.synthesis_input_sha256, expected.synthesis_input_sha256);
+      assert.equal(result.synthesis_input.unit, result.review_unit.unit);
+    }
+    const chunk = await publish(validate().review_unit);
+    const volume = projectNext(job, chunk);
+    assert.equal(volume.next, "volume:volume-1");
+    assert.equal(volume.synthesis, undefined);
+    compare(volume, chunk);
+    const report = await publish(volume.review_unit);
+    projectNext(volume, report, /synthesis input SHA-256 mismatch/, chunk.sha256);
+    assert.equal(sha256(await readFile(jobFile)), volume.sha256);
+    const book = projectNext(volume, report);
+    assert.equal(book.next, "book");
+    assert.equal(book.synthesis.synthesis_input_sha256, volume.synthesis_input_sha256);
+    compare(book, report);
+    const final = await publish(book.review_unit);
+    projectNext(book, final, /synthesis input SHA-256 mismatch/, volume.synthesis_input_sha256);
+    const done = projectNext(book, final);
+    assert.equal(done.next, "collect");
+    assert.equal(done.synthesis.synthesis_input_sha256, book.synthesis_input_sha256);
+    noProjection(done);
+  });
 }
 
 test("installed review jobs reject incomplete synthesis inputs before publishing, then advance through the book", async (t) => {
-  const { project, job, jobFile, validate, publish, advance, tracker } = await fixture(t);
+  const { project, job, jobFile, validate, publish, advance, projectNext, tracker } = await fixture(t, "standards", 2);
   const first = validate();
   assert.equal(first.job_sha256, job.sha256);
   assert.equal(first.review_unit.unit, "c1");
@@ -93,13 +132,15 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
   advance(job.sha256, c1, /inventory/);
   assert.equal(sha256(await readFile(jobFile)), job.sha256);
   await rm(unexpected);
-  const second = advance(job.sha256, c1);
+  const second = projectNext(job, c1);
   assert.equal(second.next, "chunk:c2");
   assert.equal(second.synthesis, undefined);
+  noProjection(second);
   advance(job.sha256, c1, /job changed/);
   const c2 = await publish(second.review_unit);
-  const volume = advance(second.sha256, c2);
+  const volume = projectNext(second, c2);
   assert.equal(volume.next, "volume:volume-1");
+  noProjection(volume);
   const projection = validate(["--synthesis-input", ...[c1, c2].flatMap(({ path, sha256 }) =>
     ["--child-sha256", `${path}=${sha256}`])]);
   const unit = volume.review_unit;
@@ -125,7 +166,7 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
     job_id: job.job.job_id, unit: unit.unit, report: v1.path, report_sha256: v1.sha256,
     synthesis_input_sha256: projection.synthesis_input_sha256,
   });
-  assert.equal(book.synthesis_input, undefined);
+  noProjection(book);
   assert.equal(book.next, "book");
   assert.deepEqual(book.review_unit.inputs, [a, b, { path: v1.path, version_type: "sha256", version: v1.sha256 }]);
   const { synthesis_input_sha256: bookDigest } = validate([
@@ -160,7 +201,7 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
 });
 
 test("fresh progress requires the reader's own state and never exports a synthesis projection", async (t) => {
-  const { project, job, jobFile, validate, publish, advance } = await fixture(t, "fresh");
+  const { project, job, jobFile, validate, publish, advance, projectNext } = await fixture(t, "fresh");
   const { review_unit: unit } = validate();
   assert.equal(unit.context_source, "isolated");
   const report = await publish(unit);
@@ -177,12 +218,14 @@ test("fresh progress requires the reader's own state and never exports a synthes
   advance(job.sha256, { ...report, sha256: "1".repeat(64) }, /SHA-256 mismatch/);
   assert.deepEqual(await readJson(file), state);
   assert.equal(sha256(await readFile(jobFile)), job.sha256);
-  const volume = advance(job.sha256, report);
+  const volume = projectNext(job, report);
+  noProjection(volume);
   assert.equal(volume.review_unit.context_source, `reader-state:${state.state_id}:2`);
   validate(["--synthesis-input", "--child-sha256", report.path + "=" + report.sha256], /only its own reader-state/);
   const v1 = await publish(volume.review_unit);
   advance(volume.sha256, v1, /applies only to intent and standards syntheses/, v1.sha256);
-  const book = advance(volume.sha256, v1);
+  const book = projectNext(volume, v1);
+  noProjection(book);
   assert.equal(book.synthesis, undefined);
   assert.equal(book.review_unit.context_source, volume.review_unit.context_source);
   assert.equal(advance(book.sha256, await publish(book.review_unit)).next, "collect");

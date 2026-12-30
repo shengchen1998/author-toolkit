@@ -117,7 +117,9 @@ preview_sha256 as --preview-sha256 when publishing. Changes to the draft, body,
 dispositions, resolved fields or input versions require a new preview. Publication
 rechecks identities under the write lock and returns changes in review JSON.
 Use --review-job FILE (absolute or project-relative) to check the assigned unit
-and required inputs against the job at preview and publication.
+and required inputs against the job at preview and publication. Keep a short
+location.quote for each line in both original and final findings. Use the
+literal citation format from stage-review --help for manuscript quotes in the body.
 Preserve each declared draft input path, version type and version. Additional
 inputs are allowed. Keep identity fields consistent in engine.notes and never
 raise declared operation or language coverage.

@@ -187,7 +187,7 @@ test("projection refuses fresh, cross-assignment, out-of-range, untraced and ali
   }
   const child = chunks[0];
   for (const location of [
-    { file: original.location.file, scope: "line", line: 9 },
+    { file: original.location.file, scope: "line", line: 9, quote: "Tide Archive" },
     { ...original.location, end_line: 6 },
     { file: original.location.file, scope: "passage", quote: "Ning pressed COPY again" },
   ]) {
@@ -263,4 +263,14 @@ test("unrelated legacy chunks need no trace for another volume's projection", as
   await writeFile(other, (await readFile(other, "utf8")).replace(/## Review reconciliation[\s\S]*?```json/, "```json"));
   const input = await inspect("volume:phase-1", new Map([[chunks[0].report, hash.get(chunks[0].report)]]));
   assert.deepEqual(input.children.map((child) => child.unit), [chunks[0].chunk_id]);
+});
+
+test("a corrected final location cannot lend its quotation to a legacy original in a new synthesis", async (t) => {
+  const { inspect, chunks, publish } = await fixture(t);
+  const legacy = { ...original, location: { file: original.location.file, scope: "line", line: 5 } };
+  const findings = [{ ...original, id: "STANDARD-042", severity: "warning" }];
+  await publish(chunks[0], legacy, [], { findings });
+  await assert.rejects(inspect(), /STANDARD-160.*location.quote/);
+  await publish(chunks[0], { ...legacy, location: { ...legacy.location, quote: "Tide Archive" } }, [], { findings });
+  await assert.rejects(inspect(), /STANDARD-160.*quotation does not match/);
 });

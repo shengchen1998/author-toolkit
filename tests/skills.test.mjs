@@ -544,6 +544,7 @@ test("draft baseline source fidelity produces an auditable review before publica
   assert.match(sourceFidelityContract, /place the same ID and resulting entry in the named destination table/);
   assert.match(authoringContract, /In both `Inferred from the text` and `Unknown or unwritten`, use the original `O-NNN` as `Moved assertion ID` for an assertion moved from `Observed in the text`, and use `—` for an entry drafted directly in that table rather than moved from `Observed in the text`/);
   assert.match(authoringContract, /`—` identifies a direct interpretation—even when it cites the same manuscript passage as an observed assertion—or a newly drafted unknown/);
+  assert.match(sourceFidelityContract, /Distinguish similar events by their cited scenes.*Preserve uncertainty/);
   assert.match(sourceFidelityContract, /same character, object, event, or timeline across all three sections/);
   assert.match(sourceFidelityContract, /apply every correction and move before publication/);
   assert.match(sourceFidelityContract, /a summary claim does not replace the review rows/i);
@@ -1979,7 +1980,7 @@ test("revision plans separate decisions from exact write approvals", async () =>
   assert.match(template, /## Story Bible batches/);
   assert.match(template, /#revision-plan-transition/);
   assert.match(state, /revision-plan\.mjs patch .*--section 'Finding actions' --id STRUCT-001 --set/);
-  assert.match(state, /reassess evidence and batches.*--refresh.*replace_pending.*patch --help/);
+  assert.match(state, /reassess evidence and batches.*--refresh --save.*replace_pending.*patch --help.*returned `path` and `sha256`/);
   assert.match(state, /Before adoption, reuse or handoff for intent and consistency review.*revision-plan\.mjs verify.*historical or custom formats/);
   assert.match(state, /split boundaries and whether each intended change still describes the actual target/);
   assert.match(template, /automatic `draft-baseline` refreshes as dependencies outside these write batches/);
@@ -2283,6 +2284,7 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /intent` and `standards` chunk work may run in parallel/i);
   assert.match(protocol, /fresh` reading is strictly sequential/i);
   assert.match(protocol, /same logical reviewer/i);
+  assert.match(protocol, /--next-synthesis-input[\s\S]*only child.*On resume/);
   assert.match(protocol, /--synthesis-input --child-sha256 'PATH=HASH' --json/);
   assert.match(protocol, /only `synthesis_input`.*Never open child reports in the reviewer context/);
   assert.match(protocol, /actual inputs sent.*synthesis_input_sha256.*Never give it to `fresh`/);
@@ -2306,6 +2308,12 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(review, /collect` validates the review job and coverage/i);
   assert.match(handoff, /Review job path:/);
   for (const text of [review, protocol, handoff]) assert.match(text, /stage-review\.mjs/);
+  for (const text of [protocol, handoff]) {
+    assert.match(text, /stage-review\.mjs .*--review-job PATH/);
+    assert.match(text, /location\.quote/);
+  }
+  assert.match(protocol, /narrative line reference.*assigned version/);
+  assert.match(protocol, /recently edited passage.*earlier candidate and decision/);
   assert.match(protocol, /current observation in full.*unique provisional ID, current location and recommendation/);
   assert.match(protocol, /--review-draft-sha256 HASH --review-draft-count N.*`path`, `sha256` and `finding_count` unchanged/);
   assert.match(protocol, /original SHA-256 and count, final IDs and any exclusions/);

@@ -19,6 +19,7 @@ import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
 import { quotationMatches, reportError, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
 import { verifyReviewDraft } from "./review-draft.mjs";
+import { checkReviewLocations, requireReviewQuote, reviewCitations } from "./review-locations.mjs";
 import { applyReviewDraftIdentity, deriveReviewFindings, reconcileReview, reviewChanges } from "./review-reconciliation.mjs";
 import { checkReviewPublication } from "./review-synthesis.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
@@ -498,7 +499,7 @@ async function readVerifiedSource(projectRoot, rootReal, relativePath) {
   };
 }
 
-async function verifyFindingQuotes(projectRoot, envelope) {
+async function verifyFindingQuotes(projectRoot, envelope, review = false) {
   const findings = Array.isArray(envelope?.findings) ? envelope.findings : [];
   if (findings.length === 0) return;
 
@@ -510,25 +511,32 @@ async function verifyFindingQuotes(projectRoot, envelope) {
     if (!sha256Inputs.has(input.path)) sha256Inputs.set(input.path, new Set());
     sha256Inputs.get(input.path).add(input.version);
   }
-  if (sha256Inputs.size === 0) return;
+  if (!review && sha256Inputs.size === 0) return;
 
   let rootReal = null;
   const sources = new Map();
   for (const finding of findings) {
     const location = finding?.location;
+    if (review) requireReviewQuote(finding);
     const quote = location?.quote;
     if (typeof quote !== "string" || quote.length === 0) continue;
-    const file = location?.file;
-    if (typeof file !== "string" || !validateRelativePath(file).valid) continue;
+    const file = location.file;
+    const strict = review && location.line !== undefined;
     const recordedHashes = sha256Inputs.get(file);
-    if (!recordedHashes) continue;
+    if (!recordedHashes || !validateRelativePath(file).valid) {
+      if (strict) throw reportError(`finding ${finding.id} requires a SHA-256 input for ${file}`);
+      continue;
+    }
 
     if (!sources.has(file)) {
       if (rootReal === null) rootReal = await realpath(projectRoot);
       sources.set(file, await readVerifiedSource(projectRoot, rootReal, file));
     }
     const source = sources.get(file);
-    if (!source || !recordedHashes.has(source.hash)) continue;
+    if (!source || !recordedHashes.has(source.hash)) {
+      if (strict) throw reportError(`stale review input: ${file}`);
+      continue;
+    }
 
     const normalizedQuote = quote.replaceAll("\r\n", "\n");
     if (Number.isInteger(location.line)) {
@@ -792,9 +800,20 @@ export async function writeScaffoldedReport({
     if (checkHistory && !reuseFindingIds.length) {
       checkResult(validateFindingBatch([{ path: null, envelope: prepared.envelope }], tracker, history, { bounded, requireHistory: true }));
     }
-    await verifyFindingQuotes(projectRoot, prepared.envelope);
-    if (reviewDraft) {
-      const unit = await checkReviewPublication(projectRoot, manifest, prepared.envelope, reviewJobFile, prepared.markdown);
+    if (!reviewDraft) await verifyFindingQuotes(projectRoot, prepared.envelope);
+    else {
+      const citations = reviewCitations(body);
+      const unit = await checkReviewPublication(projectRoot, manifest, prepared.envelope, reviewJobFile, prepared.markdown, citations);
+      if (!unit) {
+        const findings = [...reviewDraft.findings, ...prepared.envelope.findings];
+        await verifyFindingQuotes(projectRoot, { ...prepared.envelope, findings }, true);
+        if (citations.length) {
+          const sources = (manifest.current_scope?.files ?? []).filter((file) => prepared.envelope.inputs.some(
+            (input) => input.path === file.path && input.version_type === "sha256" && input.version === file.sha256,
+          ));
+          await checkReviewLocations(projectRoot, citations, sources);
+        }
+      }
       // Automatic timestamps and IDs can change between calls. Bind all supplied
       // values and the resolved evidence, including fields taken from history.
       const resolved = { ...prepared.envelope, created_at: createdAt ?? envelope.created_at, report_id: envelope.report_id };

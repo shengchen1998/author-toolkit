@@ -5,8 +5,9 @@ import { compareReports } from "./artifact-time.mjs";
 import { findingIdentity } from "./finding-identity.mjs";
 import { findingReportForRow, readReportFindings } from "./findings.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
-import { assertRegularFile, quotationMatches, readReviewSource } from "./report-inputs.mjs";
-import { verifyReviewDraft } from "./review-draft.mjs";
+import { assertRegularFile, quotationMatches } from "./report-inputs.mjs";
+import { checkDraftScope, verifyReviewDraft } from "./review-draft.mjs";
+import { checkReviewLocations } from "./review-locations.mjs";
 import { inspectReviewDraft, readReviewMappings } from "./review-reconciliation.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { resolveProjectInput } from "./state-files.mjs";
@@ -142,17 +143,9 @@ export async function reviewMatches(selection, manifest) {
   const { draft, evidence } = verifyReviewDraft(await readFile(file), selection.reviewDraftSha256, selection.reviewDraftCount);
   const { scope_id, review_mode } = inspectReviewDraft(draft);
   const scope = manifest.current_scope;
-  if (scope?.status !== "confirmed" || scope.scope_id !== scope_id) {
-    throw new Error("review draft must match the confirmed current scope");
-  }
+  checkDraftScope(scope, scope_id, draft.inputs);
   const stage = review_mode === "final" ? "final-review" : "current-scope-review";
   if (draft.stage !== undefined && draft.stage !== stage) throw new Error("review draft stage conflicts with review_mode");
-  const versions = new Map(scope.files.map((item) => [item.path, item.sha256]));
-  for (const input of draft.inputs ?? []) {
-    if (versions.has(input.path) && (input.version_type !== "sha256" || input.version !== versions.get(input.path))) {
-      throw new Error(`review draft input conflicts with current scope: ${input.path}`);
-    }
-  }
   const audits = new Set(draft.findings.map((item) => item.audit));
   const { sourceId, summary, sourceIds = sourceId ? [sourceId] : [] } = selection;
   const selected = new Set(sourceIds);
@@ -162,22 +155,15 @@ export async function reviewMatches(selection, manifest) {
   for (const id of selected) {
     if (!draftIds.has(id)) throw new Error(`unknown review draft source ID: ${id}`);
   }
+  const sources = await checkReviewLocations(root, draft.findings, scope.files);
   const { history, unavailable, reports } = await readHistory(root, manifest.paths, stage, audits, summary || detail);
-  const sources = new Map();
   const observations = [];
   for (const source of draft.findings) {
     const { file, line, end_line = line, quote } = source.location;
-    if (!versions.has(file) || !validateRelativePath(file).valid) throw new Error(`finding outside current scope: ${file}`);
-    if (!sources.has(file)) sources.set(file, await readReviewSource(root, file, versions.get(file)));
-    const { lines, text } = sources.get(file);
-    if (line && (end_line < line || end_line > lines.length)) throw new Error(`invalid location for ${source.id}`);
-    const passage = line ? lines.slice(line - 1, end_line).join("\n") : text;
-    const normalizedQuote = quote?.replaceAll("\r\n", "\n");
-    if (quote && !quotationMatches(passage, normalizedQuote)) {
-      throw new Error(`quotation does not match current text for ${source.id}`);
-    }
+    const { lines } = sources.get(file);
+    const passage = line ? lines.slice(line - 1, end_line).join("\n") : quote?.replaceAll("\r\n", "\n") ?? null;
     if (!detail || selected.has(source.id)) {
-      observations.push(candidatesFor(source, stage, line ? passage : normalizedQuote ?? null, history, reports, { summary, detail }));
+      observations.push(candidatesFor(source, stage, passage, history, reports, { summary, detail }));
     }
   }
   return {

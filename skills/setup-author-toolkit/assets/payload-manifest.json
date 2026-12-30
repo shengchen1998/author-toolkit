@@ -224,7 +224,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "f7076b176e4c2227f6601ab81c9d8a8f6ad6b695f1c16268bb57d68910ef3d57"
+      "sha256": "d3a508a781f14bf5c7e684595ec0dfbc96a09e61f7e56e02306df9aae5a4fcd5"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -292,7 +292,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "2b79704bd43f2d4a7380cd65f803d1aeaf2c6e154ecb4948e7a84bda89de790f"
+      "sha256": "0b3675b9ace18c01c44a48308384b4425353f49531de7f335ad1252e422f11bd"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -300,19 +300,23 @@
     },
     {
       "path": "scripts/lib/review-draft.mjs",
-      "sha256": "b67125c6e58d8a7135bb038a4e49868e71bfa4e769963ff1b6ddb5f0bf313601"
+      "sha256": "53d6db9774db26188281e32c250e04b58b51b8818b30d6001add5c1bf6894651"
     },
     {
       "path": "scripts/lib/review-job-advance.mjs",
-      "sha256": "94ca8fdbd206a507cf684c479af566659bdc7007fe50219ecc3bb8588272b982"
+      "sha256": "0eaf2ce874cead338aa1fc0ed26e109a3529ec96e47b853bbeb6c14d40f19689"
     },
     {
       "path": "scripts/lib/review-job-prepare.mjs",
-      "sha256": "254285b9722f25aa64bb5fbf47b499f027b28193f7e38630ef7a2e1d5c6d70e3"
+      "sha256": "9cc51bef3eb9dd3dbd37c44583a6de601a209aabccae6df950cedacf090f9b76"
+    },
+    {
+      "path": "scripts/lib/review-locations.mjs",
+      "sha256": "ed2d237b7966fa1a9666f5d3c7cbc291cf196399e671d7140cdc164f787b0b0a"
     },
     {
       "path": "scripts/lib/review-matches.mjs",
-      "sha256": "ed711f64bec6abda63378c47d4dada39415eefca406b6cc00c3c01e99bbc718a"
+      "sha256": "3b030a3041df2cf5efd7b18ff0aa7e57b8e92ef5e91c73b091e8ddaa1a800078"
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",
@@ -320,7 +324,7 @@
     },
     {
       "path": "scripts/lib/review-synthesis.mjs",
-      "sha256": "4268beed9894d666676ea633af5bce78ea2709d72fdc5ce6cfcb34e8fb89671c"
+      "sha256": "f9507a76152849c0fab6dc32828fd93e07342596664b855153a4e0308722ec86"
     },
     {
       "path": "scripts/lib/review.mjs",
@@ -328,7 +332,7 @@
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
-      "sha256": "aa9875262365ea4ec0b0ed7e6beb654d065e0e1356070c4e7febab4985f6f698"
+      "sha256": "7bceae397504563369455fd08f524f6bc39b33a0b17519cb95edec4f56ababcc"
     },
     {
       "path": "scripts/lib/schemas.mjs",
@@ -356,7 +360,7 @@
     },
     {
       "path": "scripts/lib/state-files.mjs",
-      "sha256": "4f5a5706f814e67a21d52a9b5e2529d1a8e6c962f910b7c76e24b3117cd6a6c7"
+      "sha256": "871b1f01848c72eeb6882dcd51dcdee3e24db4efd747975d670ccc88a77d0d73"
     },
     {
       "path": "scripts/lib/terminology.mjs",
@@ -380,7 +384,7 @@
     },
     {
       "path": "scripts/lib/write-lock.mjs",
-      "sha256": "7523212095e0d31a12ed022a5bea211aa35f163d3fa3db2504522b165455ad7c"
+      "sha256": "255c25514ed17431486e9f86a96c3a9a93b2ec48cb5d011b421b7d0e035d44b3"
     },
     {
       "path": "scripts/lib/write-operations.mjs",
@@ -444,11 +448,11 @@
     },
     {
       "path": "scripts/review-job.mjs",
-      "sha256": "a7e5edfead9b8b20ad1f79eb433da8ece129176281b90648a291d8a80db73684"
+      "sha256": "1af1f4a42b8171d320341a23c2b045bc4e58240eb06cff57fdeacdb28290b284"
     },
     {
       "path": "scripts/revision-plan.mjs",
-      "sha256": "a482abceac1b9adfdd4b5d16a1d96e7cd28518242bee685acdcf3a5c6c5b6102"
+      "sha256": "d004eb236aee89bfd334f5abdc8213050b7b0c4df76767641d25127edcd8205c"
     },
     {
       "path": "scripts/scaffold-project.mjs",
@@ -456,7 +460,7 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "9610ef72fc04f9819d5b1d51d257525575e29d44d27c86d01702373b397c0fe8"
+      "sha256": "cc573aa99c0b2e18e5b97aab06262b5aa51ad8edcab6cf49556afc1bfd60b3bc"
     },
     {
       "path": "scripts/set-pending.mjs",
@@ -468,7 +472,7 @@
     },
     {
       "path": "scripts/stage-review.mjs",
-      "sha256": "aea073a7834858e959e776b19b4216086510e7a6d722d3ecc0b6a97d4628d313"
+      "sha256": "f93262f47c6eddc81a0d27fb37f9a92e377958e00e3780b73923d67838b17c8c"
     },
     {
       "path": "scripts/status.mjs",

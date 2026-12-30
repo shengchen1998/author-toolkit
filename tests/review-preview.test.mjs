@@ -32,7 +32,7 @@ async function fixture(t) {
   const body = "## Language coverage\n\nfull\n\n## Review coverage\n\nRead lines 3 to 5.\n";
   const finding = {
     id: "STANDARD-002", audit: "author-review-standards", technique: "clarity", issue: "A cue is missing.",
-    location: { file: file.path, scope: "line", line: 3 }, severity: "suggestion", confidence: "judgment",
+    location: { file: file.path, scope: "line", line: 3, quote: "Tide Archive" }, severity: "suggestion", confidence: "judgment",
     recommendation: "Clarify the opening.",
   };
   const input = { path: file.path, version_type: "sha256", version: file.sha256 };
@@ -167,4 +167,44 @@ test("implicit job discovery still checks the required child, assignment ranges 
   assert.match(await run(["--output", "reports/incomplete.md"], 1), /missing child report dependency/);
   await assert.rejects(readFile(path.join(project, "reports/incomplete.md")), { code: "ENOENT" });
   assert.equal(await readFile(tracker, "utf8"), after);
+});
+
+test("preview and publication check literal body references and the retained original and final independently", async (t) => {
+  const { jobPath, saveJob, project, tracker, finding, attempt, run } = await fixture(t);
+  await saveJob();
+  const before = await readFile(tracker);
+  const output = "reports/invalid-citation.md";
+  const args = ["--review-job", jobPath];
+  async function reject(pattern) {
+    for (const flags of [["--preview"], ["--output", output]]) {
+      assert.match(await run([...args, ...flags], 1), pattern);
+    }
+    assert.deepEqual(await readFile(tracker), before);
+    await assert.rejects(readFile(path.join(project, output)), { code: "ENOENT" });
+  }
+  const body = attempt.body;
+  attempt.body += `\n\`${finding.location.file}:5\`「Tide Archive」`;
+  await reject(/body line .*quotation/);
+  attempt.body = body;
+  const withoutQuote = { ...finding, location: { ...finding.location, quote: undefined } };
+  attempt.sources = [withoutQuote];
+  attempt.envelope.findings = [finding];
+  await reject(/STANDARD-002.*location.quote/);
+  attempt.sources = [finding];
+  attempt.envelope.findings = [withoutQuote];
+  await reject(/STANDARD-002.*location.quote/);
+  attempt.envelope.findings = [finding];
+  attempt.body += `\n\`${finding.location.file}:3\`「Tide Archive」`;
+  assert.equal((await run([...args, "--preview"])).preview, true);
+});
+
+test("unbound review publication checks new literal citations and cannot omit a line quotation", async (t) => {
+  const { attempt, finding, run } = await fixture(t);
+  const body = attempt.body;
+  attempt.body += "\n`manuscript/missing.md:1`「not a source」";
+  assert.match(await run(["--preview"], 1), /outside the assigned source ranges/);
+  attempt.body = body;
+  attempt.sources = [{ ...finding, location: { ...finding.location, quote: undefined } }];
+  attempt.envelope.findings = [finding];
+  assert.match(await run(["--preview"], 1), /location.quote/);
 });

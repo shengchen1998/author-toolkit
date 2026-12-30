@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, readFile, realpath, unlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
 
-import { validateManifest } from "./manifest.mjs";
 import { currentReviewFiles, validateReaderStateForJob, validateReviewJob } from "./review.mjs";
-import { parseJson, sha256 } from "./state-files.mjs";
-import { withProjectWriteLock } from "./write-lock.mjs";
+import { createFileAtomic, sha256 } from "./state-files.mjs";
+import { withVerifiedProjectWriteLock } from "./write-lock.mjs";
 
 const directory = ".author-toolkit/reviews";
 const pending = { status: "pending", report: null };
@@ -90,38 +89,14 @@ function buildJob(spec, files) {
 
 async function createJson(root, relative, value, created) {
   const target = path.join(root, relative);
-  const temporary = path.join(root, directory, `.${randomUUID()}.tmp`);
   const text = `${JSON.stringify(value, null, 2)}\n`;
-  await writeFile(temporary, text, { flag: "wx", mode: 0o600 });
-  try {
-    await link(temporary, target);
-    created.push(target);
-  } finally {
-    await unlink(temporary);
-  }
+  await createFileAtomic(target, text, created);
   return sha256(text);
-}
-
-export async function withReviewJobLock(projectRoot, operation) {
-  const root = await realpath(projectRoot);
-  const manifestPath = path.join(root, ".author-toolkit/project.json");
-  if (await realpath(manifestPath) !== manifestPath || !(await lstat(manifestPath)).isFile()) {
-    throw new Error("expected a regular project manifest without symlinks");
-  }
-  const original = await readFile(manifestPath);
-  const manifest = parseJson(new TextDecoder("utf8", { fatal: true }).decode(original), "project manifest");
-  requireValid(validateManifest(manifest));
-  const backupRoot = path.resolve(root, manifest.paths.backups);
-  if (await realpath(backupRoot) !== backupRoot) throw new Error("backup path must not traverse symlinks");
-  return withProjectWriteLock(manifestPath, manifest, async () => {
-    if (!(await readFile(manifestPath)).equals(original)) throw new Error("project manifest changed before review job update");
-    return operation(root, manifest);
-  });
 }
 
 export async function prepareReviewJob(projectRoot, spec) {
   fields(spec, ["job_id", "scope_id", "mode", "perspective", "context_budget", "chunks", "volumes"], "review job");
-  return withReviewJobLock(projectRoot, async (root, manifest) => {
+  return withVerifiedProjectWriteLock(projectRoot, async (root, manifest) => {
     if (manifest.current_scope?.status !== "confirmed" || spec.scope_id !== manifest.current_scope.scope_id) {
       throw new Error("review job requires the confirmed current scope");
     }

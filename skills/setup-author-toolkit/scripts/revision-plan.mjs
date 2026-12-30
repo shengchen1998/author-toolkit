@@ -4,16 +4,16 @@ import { buffer } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 
 import { hasHelpFlag } from "./lib/cli-help.mjs";
-import { parseJson, patchRevisionPlan, readRevisionPlan, verifyRevisionPlan } from "./lib/index.mjs";
+import { parseJson, patchRevisionPlan, readRevisionPlan, saveRevisionPlan, verifyRevisionPlan } from "./lib/index.mjs";
 
 const usage = `Usage:
   node scripts/revision-plan.mjs verify --project-root DIR --plan PATH [--historical | --summary] [--json]
   node scripts/revision-plan.mjs patch --project-root DIR --plan PATH
     [--plan-id ID] [--revised-at UTC] [--append-change TEXT]
     [--row JSON ... | --section NAME --id ID --set 'Column=value' ...]
-    [--refresh]
+    [--refresh [--save [--json]]]
 
-Only verify accepts --json. JSON is already its default output.
+verify and patch --refresh --save return JSON by default and accept --json.
 Use a project-relative template plan. verify checks Plan ID against <ID>.md,
 ordered confirmed scope inputs, declared baselines and batch records. For older
 template plans, --historical checks records for the stated scope only. Its JSON
@@ -23,7 +23,7 @@ For a current plan, --summary groups Finding actions IDs by tracker status
 statuses across both tables. These counts do not establish evidence currency
 or current-draft revision convergence.
 
-patch prints draft Markdown only. Supply at least one change. Use --plan-id for
+patch prints draft Markdown unless --save is set. Supply at least one change. Use --plan-id for
 the new filename stem and --revised-at for a UTC timestamp ending in Z.
 --append-change adds a single-line bullet under the unique ## Plan changes.
 
@@ -52,10 +52,10 @@ fill a missing Backup ID and update Result or follow-up.
 Edits to pending rows in a replaced table must move them into protected status
 before replacement. New rows require no decision or write IDs and only proposed
 or in_progress batch status. Example: {"replace_pending":{"Finding actions":[]}}
-Only --refresh verifies the result against the project before printing it.
-Any failed check suppresses the entire draft. Save stdout separately,
-reassess inputs and verify the new version. Neither command writes files or
-grants approval.`;
+Only --refresh verifies the result against the project. Add --save to create
+.author-toolkit/revision-plan/<new-id>.md under the project write lock and
+return its path and sha256. Existing files are never overwritten. Verify the
+saved file and reassess evidence before adoption. Neither command grants approval.`;
 
 const args = process.argv.slice(2);
 if (hasHelpFlag(args)) {
@@ -63,9 +63,10 @@ if (hasHelpFlag(args)) {
 } else {
   try {
     const command = args.shift();
-    const options = { "project-root": { type: "string" }, plan: { type: "string" } };
+    const options = { "project-root": { type: "string" }, plan: { type: "string" }, json: { type: "boolean" } };
     if (command === "patch") {
       options.refresh = { type: "boolean" };
+      options.save = { type: "boolean" };
       options["plan-id"] = { type: "string" };
       options["revised-at"] = { type: "string" };
       options["append-change"] = { type: "string" };
@@ -76,7 +77,6 @@ if (hasHelpFlag(args)) {
     } else {
       options.historical = { type: "boolean" };
       options.summary = { type: "boolean" };
-      options.json = { type: "boolean" };
     }
     const { values, tokens } = parseArgs({ args, options, tokens: true });
     const root = values["project-root"];
@@ -89,21 +89,26 @@ if (hasHelpFlag(args)) {
       : !values.row && !planId && !revisedAt && !appendChange);
     const invalidRefresh = values.refresh && (!planId || !revisedAt || !appendChange || process.stdin.isTTY);
     if (!["verify", "patch"].includes(command) || !root || !values.plan || invalidPatch || invalidRefresh ||
+        (values.save && !values.refresh) || (command === "patch" && values.json && !values.save) ||
         (values.historical && values.summary) ||
         Object.keys(values).some((key) => !values[key] || (!options[key].multiple && tokens.filter((token) => token.name === key).length !== 1))) {
       console.error(usage);
       process.exitCode = 2;
     } else {
-      const markdown = await readRevisionPlan(root, values.plan);
       if (command === "patch") {
         const rows = values.row?.map((text, i) => parseJson(text, `--row ${i + 1}`));
         const refresh = values.refresh
           ? parseJson(new TextDecoder("utf-8", { fatal: true }).decode(await buffer(process.stdin)), "--refresh")
           : undefined;
-        const draft = patchRevisionPlan(markdown, { ...values, rows, planId, revisedAt, appendChange, refresh });
-        if (values.refresh) await verifyRevisionPlan(root, draft, { plan: `${planId}.md` });
-        process.stdout.write(draft);
-      } else console.log(JSON.stringify(await verifyRevisionPlan(root, markdown, values)));
+        const changes = { ...values, rows, planId, revisedAt, appendChange, refresh };
+        if (values.save) {
+          console.log(JSON.stringify(await saveRevisionPlan(root, changes)));
+        } else {
+          const draft = patchRevisionPlan(await readRevisionPlan(root, values.plan), changes);
+          if (values.refresh) await verifyRevisionPlan(root, draft, { plan: `${planId}.md` });
+          process.stdout.write(draft);
+        }
+      } else console.log(JSON.stringify(await verifyRevisionPlan(root, await readRevisionPlan(root, values.plan), values)));
     }
   } catch (error) {
     console.error(error.message);

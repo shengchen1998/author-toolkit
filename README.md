@@ -1068,7 +1068,10 @@ line ranges in sequence and cannot establish a full-target reader chain. Report
 a claim that unread target-scope text was covered.
 
 At `next: "collect"` the job has no further synthesis. Only for an intent or
-standards job with `next` set to `volume:<volume_id>` or `book`, the caller runs
+standards job with `next` set to `volume:<volume_id>` or `book`, use the next
+`synthesis_input` and its digest from `review-job.mjs advance --next-synthesis-input`
+when the report just linked is the only direct child. On resume or when
+these fields are absent, run
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`
 with each direct child's published hash. The reviewer receives only
 `synthesis_input` from the job check alongside the permitted assignment inputs.
@@ -1214,8 +1217,9 @@ For same-scope replanning, `patch --refresh` reads explicit input versions,
 report references and replacement rows for pending work from JSON on stdin.
 It retains recorded decisions and completed batches and verifies the draft
 before printing it. The caller checks which evidence and findings still apply.
-Any failed check suppresses the draft. Save successful output under a new plan ID,
-recheck input versions and run [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes).
+Use `patch --refresh --save` to create `.author-toolkit/revision-plan/<new-id>.md`
+under the project lock and return its path and SHA-256 as JSON. Existing plans
+stay intact. Recheck input versions and run [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes).
 
 `intake-inventory.mjs` returns read-only JSON with every manuscript path, Unicode
 code-point count, raw-byte SHA-256 hash, and non-manuscript exclusion. Files must
@@ -1259,8 +1263,15 @@ when a shared input hash changed. Common headings and language coverage alone
 are fine. The check cannot determine whether individual judgments still hold.
 
 For each new `current-scope-review` (including request review) or `final-review`,
-the reviewer runs `stage-review.mjs --project-root DIR` with the draft JSON on
-stdin. Leave the `## Review reconciliation` heading to the CLI. Staging and
+the reviewer runs `stage-review.mjs --project-root DIR --review-job PATH` with
+the draft JSON on stdin. Omit the job for multi-perspective consolidation.
+Include a short `location.quote` for every line finding. For connections across
+paragraphs use the smallest accurate passage with both line numbers and ordered
+fragments. In the body use a finding ID or `` `path:line`「quote」 `` (ranges
+allowed). The CLI checks these citations against the assigned text and suggests
+a correction only for a unique matching line in that assignment. The reviewer
+checks and resubmits. The caller checks narrative references separately.
+Leave the `## Review reconciliation` heading to the CLI. Staging and
 publication reject that heading in the supplied body. Each attempt gets a
 unique path and separate names for the final inputs.
 Pass the returned `path`, `sha256` and `finding_count` to `scaffold-report.mjs`
@@ -1282,6 +1293,8 @@ to read all matches and reasons. Repeat the flag for other provisional IDs
 in the same call. Compare the original `issue` with any different reviewer
 wording in `observed_issues`. Name competing IDs in the report and explain
 the shared issue or distinction. A line match alone cannot establish identity.
+Before revisiting a recent edit, check the earlier candidate and decision.
+Explain what remains and any loss of an effect the author chose to keep.
 
 With one source per retained ID, omit final `findings` to keep the current judgments, locations and recommendations.
 Supply the full final array for merges or corrections. Each mapping that changes

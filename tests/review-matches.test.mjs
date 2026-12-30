@@ -16,6 +16,10 @@ const notes = "scope_id=scope-example-revision; review_mode=current-scope; unit=
 const text = "\uFEFFFirst line\r\n\r\nSecond paragraph\r\n\r\nNing tried the lock.\r\nThe key broke.\r\n";
 const historyPath = "reports/history.md";
 
+function currentObservation(number, line, technique, issue, quote) {
+  return observation(number, line, technique, issue, quote ?? text.split("\r\n")[line - 1]);
+}
+
 function observation(number, line, technique, issue, quote) {
   return {
     id: `STANDARD-${String(number).padStart(3, "0")}`, audit, technique, issue,
@@ -55,9 +59,9 @@ async function fixture(t, findings, prior = []) {
 }
 
 test("review-matches keeps same-line issues distinct, finds shifted quotations and preserves prior decisions", async (t) => {
-  const shifted = observation(21, 5, "Blocking", "No one gave Ning the key.");
-  const partial = observation(22, 6, "Physical   logic", "She still has no free hand.");
-  const fresh = observation(23, 3, "Diction", "Unrelated wording concern.");
+  const shifted = currentObservation(21, 5, "Blocking", "No one gave Ning the key.");
+  const partial = currentObservation(22, 6, "Physical   logic", "She still has no free hand.");
+  const fresh = currentObservation(23, 3, "Diction", "Unrelated wording concern.");
   const other = observation(4, 5, "Blocking", "No one gave Ning the key.");
   const { run, trackerFile } = await fixture(t, [shifted, partial, fresh], [
     observation(1, 5, "Timing", "The clock was off."),
@@ -91,7 +95,7 @@ test("review-matches keeps same-line issues distinct, finds shifted quotations a
 
 test("review-matches keeps empty results and bounds history after ranking corroborating signals", async (t) => {
   const issue = observation(30, 1, "Rhythm", "Abrupt opening.", "First line");
-  const other = observation(31, 3, "Setting", "The room is unclear.");
+  const other = currentObservation(31, 3, "Setting", "The room is unclear.");
   const prior = Array.from({ length: 14 }, (_, i) => observation(i + 1, 1, "Sound", `Noise ${i}`));
   prior.push({ ...issue, id: "STANDARD-015" });
   prior.push(observation(16, 6, "Diction", issue.issue));
@@ -116,8 +120,8 @@ test("review-matches keeps empty results and bounds history after ranking corrob
 });
 
 test("one detail query recovers a possible recurrence outside the first three matches on a crowded line", async (t) => {
-  const source = observation(40, 5, "Intent", "It is unclear what Ning needs behind the door.");
-  const other = observation(41, 6, "Timing", "When did the key break?");
+  const source = currentObservation(40, 5, "Intent", "It is unclear what Ning needs behind the door.");
+  const other = currentObservation(41, 6, "Timing", "When did the key break?");
   const prior = [
     observation(1, 5, "Timing", "The clock was off."),
     observation(2, 5, "Distance", "The lock is too far away."),
@@ -126,7 +130,7 @@ test("one detail query recovers a possible recurrence outside the first three ma
     observation(5, 6, "Setup", "The broken key appears too early."),
   ];
   const { run, trackerFile } = await fixture(t, [
-    source, observation(42, 3, "Voice", "Abrupt shift."), other,
+    source, currentObservation(42, 3, "Voice", "Abrupt shift."), other,
   ], prior);
   const tracker = (await readFile(trackerFile, "utf8")).replace(
     /^(\| STANDARD-004 .*?) open (.*)No author decision recorded\./m, "$1 stale $2The scene changed.",
@@ -205,15 +209,20 @@ test("summary distinguishes stable identity from recent same-line observations a
 });
 
 test("source selection still validates other observations", async (t) => {
-  const good = observation(8, 5, "Timing", "Too early.");
-  const bad = observation(9, 6, "Timing", "Too late.", "Wrong quote");
-  const { options, manifest } = await fixture(t, [good, bad]);
+  const good = currentObservation(8, 5, "Timing", "Too early.");
+  const bad = currentObservation(9, 6, "Timing", "Too late.");
+  const { options, manifest, project } = await fixture(t, [good, bad]);
+  const file = path.join(project, options.reviewDraftFile);
+  const draft = JSON.parse(await readFile(file, "utf8"));
+  draft.findings[1].location.quote = "Wrong quote";
+  await writeFile(file, JSON.stringify(draft));
+  options.reviewDraftSha256 = sha256(JSON.stringify(draft));
   await assert.rejects(reviewMatches({ ...options, sourceId: good.id }, manifest), /quotation/);
 });
 
 test("a clean verification link preserves the decision and only registered reports supply the older observation", async (t) => {
   const old = observation(1, 5, "Timing", "The clock was off.");
-  const next = observation(2, 5, "Blocking", "The door is too far away.");
+  const next = currentObservation(2, 5, "Blocking", "The door is too far away.");
   const { project, trackerFile, options, manifest } = await fixture(t, [next], [old]);
   const report = await readFile(path.join(project, historyPath), "utf8");
   const envelope = extractReportEnvelope(report);
@@ -238,7 +247,7 @@ test("a clean verification link preserves the decision and only registered repor
 });
 
 test("review-matches rejects drift, mixed operations and unsafe report links", async (t) => {
-  const item = observation(1, 5, "Causality", "Where is the key?");
+  const item = currentObservation(1, 5, "Causality", "Where is the key?");
   const { run, project, manifest, options } = await fixture(t, [item], [item]);
   assert.equal(run("--report", historyPath).status, 2);
   assert.equal(run("--review-draft-count", "2").status, 2);
@@ -268,7 +277,7 @@ test("request review searches current-scope-review while final review has separa
       ...options, reviewDraftFile: staged.path, reviewDraftSha256: staged.sha256, reviewDraftCount: 1,
     }, manifest);
   }
-  const current = { ...old, id: "STANDARD-033" };
+  const current = { ...old, id: "STANDARD-033", location: { ...old.location, quote: "Ning" } };
   const request = await preview("request", current);
   assert.equal(request.stage, "current-scope-review");
   assert.equal(request.observations[0].candidates[0].id, old.id);
@@ -278,4 +287,25 @@ test("request review searches current-scope-review while final review has separa
   await assert.rejects(preview("final", current, [{ path: file, version_type: "sha256", version: "0".repeat(64) }]), /input conflicts/);
   await assert.rejects(preview("request", { ...current, location: { ...current.location, line: 7 } }), /invalid location/);
   await assert.rejects(preview("request", { ...current, location: { ...current.location, quote: "First line" } }), /quotation/);
+});
+
+test("a quoted passage spanning two paragraphs surfaces historical issues at either end without merging them", async (t) => {
+  const first = observation(1, 3, "Timing", "The earlier clue arrives late.");
+  const last = observation(2, 5, "Blocking", "Ning has no key.");
+  const source = observation(12, 3, "Setup", "The earlier scene does not explain the attempt.", "Second paragraph…tried the lock");
+  Object.assign(source.location, { scope: "passage", end_line: 5 });
+  const { options, manifest } = await fixture(t, [source], [first, last]);
+  const [entry] = (await reviewMatches({ ...options, summary: true }, manifest)).observations;
+  assert.deepEqual(entry.candidates.map(({ id, signals }) => [id, signals]), [[first.id, ["lines"]], [last.id, ["lines"]]]);
+  assert.equal(entry.candidates[0].reason, "Revised the timing.");
+  assert.equal(entry.omitted_count, 0);
+});
+
+test("matching findings without quotations still verifies the manuscript hash", async (t) => {
+  for (const location of [{ file, scope: "file" }, { file, scope: "chapter", chapter: 1 }]) {
+    const item = { ...observation(1, 5, "Timing", "The ending comes early."), location };
+    const { project, options, manifest } = await fixture(t, [item]);
+    await writeFile(path.join(project, file), "different manuscript");
+    await assert.rejects(reviewMatches(options, manifest), /manuscript changed/);
+  }
 });

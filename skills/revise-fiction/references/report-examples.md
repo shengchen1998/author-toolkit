@@ -58,6 +58,12 @@ For a new `diagnostics` finding, distinguish the observed sequence from a possib
 
 ## Repeated review observation
 
+A reviewer who relies on the contrast between two paragraphs can cite `` `manuscript/scene.md:12-15`「The bell rang…she missed the train」 `` in the body. Use the same text in the observation.
+
+```json
+{ "file": "manuscript/scene.md", "scope": "passage", "line": 12, "end_line": 15, "quote": "The bell rang…she missed the train" }
+```
+
 Suppose the caller confirms that provisional `STANDARD-016` is the same issue as `STANDARD-004`. Use `--reuse-finding-id STANDARD-004` and omit final `findings` to preserve the original observation's current judgments, location and recommendation. A second, unrelated observation on the same line keeps its unused ID. The dispositions are:
 
 ```json

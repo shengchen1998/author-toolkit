@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { assertRegularFile } from "./report-inputs.mjs";
-import { withReviewJobLock } from "./review-job-prepare.mjs";
 import { inspectReviewReports } from "./review-synthesis.mjs";
 import { currentReviewFiles, readReviewJobBytes, validateReviewJob, validateReviewJobWithProject } from "./review.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { parseJson, sha256, writeJsonAtomic } from "./state-files.mjs";
 import { trackerAuditRunReports } from "./tracker.mjs";
+import { withVerifiedProjectWriteLock } from "./write-lock.mjs";
 
 function requireValid(result) {
   if (!result.valid) throw new Error(`invalid review job: ${result.errors[0].message}`);
@@ -16,12 +16,12 @@ function requireValid(result) {
 
 // The caller confirms actual reading and coverage before advancing. Only the
 // next unit can change. Fresh continuity must already match the proposed link.
-export async function advanceReviewJob(projectRoot, { jobPath, jobSha256, report, reportSha256, synthesisInputSha256 }) {
+export async function advanceReviewJob(projectRoot, { jobPath, jobSha256, report, reportSha256, synthesisInputSha256, nextSynthesisInput }) {
   if (!validateRelativePath(jobPath).valid || !jobPath.endsWith(".json") ||
       !validateRelativePath(report).valid || ![jobSha256, reportSha256].every((hash) => /^[a-f0-9]{64}$/.test(hash))) {
     throw new Error("expected project-relative job and report paths and their SHA-256 hashes");
   }
-  return withReviewJobLock(projectRoot, async (root, manifest) => {
+  return withVerifiedProjectWriteLock(projectRoot, async (root, manifest) => {
     const file = path.resolve(root, jobPath);
     async function readCurrent() {
       const bytes = await readReviewJobBytes(root, manifest, jobPath);
@@ -47,7 +47,7 @@ export async function advanceReviewJob(projectRoot, { jobPath, jobSha256, report
     const sources = await currentReviewFiles(root, manifest);
     const checked = requireValid(await validateReviewJobWithProject(job, root, manifest.current_scope, sources));
     const assignment = await inspectReviewReports(root, manifest, job, checked, {
-      verifyReport: { path: report, sha256: reportSha256, synthesisInputSha256 },
+      nextSynthesisInput, verifyReport: { path: report, sha256: reportSha256, synthesisInputSha256 },
     });
     await writeJsonAtomic(file, job, { beforeRename: readCurrent });
     return { path: jobPath, sha256: sha256(`${JSON.stringify(job, null, 2)}\n`), next: checked.next, ...assignment };

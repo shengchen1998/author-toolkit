@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "n
 import path from "node:path";
 import test from "node:test";
 
-import { extractReportEnvelope, stageReviewDraft } from "../scripts/lib/index.mjs";
+import { extractReportEnvelope, prepareReviewJob, stageReviewDraft } from "../scripts/lib/index.mjs";
 import { trackerAuditRunReports } from "../scripts/lib/tracker.mjs";
 import { exampleRoot, readManifest, readReport, root } from "./helpers.mjs";
 
@@ -121,4 +121,61 @@ test("installed review CLIs retain all four inputs on failure and clean them aft
   assert.deepEqual(extractReportEnvelope(report).findings, draft.findings);
   const tracker = await readFile(path.join(project, paths.audit_tracker), "utf8");
   assert.ok(trackerAuditRunReports(tracker).reports.has(output.path));
+});
+
+test("the isolated reviewer can correct shifted citations only within the dispatched ranges before staging", async (t) => {
+  const project = await fixture(t);
+  await cp(exampleRoot(), project, { recursive: true });
+  const manifest = await readManifest();
+  const [source] = manifest.current_scope.files;
+  const file = source.path;
+  const lines = Array(85).fill("");
+  const shifted = [[41, 39, "借书证"], [55, 57, "笔尖一点点移过纸面"], [69, 71, "空椅子"], [73, 75, "他合上书"]];
+  for (const [, actual, quote] of shifted) lines[actual - 1] = quote;
+  lines[82] = "天一点点暗下来";
+  lines[48] = "范围外的钟声";
+  const text = "\uFEFF" + lines.join("\r\n") + "\r\n";
+  source.sha256 = createHash("sha256").update(text).digest("hex");
+  await writeFile(path.join(project, file), text);
+  await writeFile(path.join(project, ".author-toolkit/project.json"), JSON.stringify(manifest));
+  const job = await prepareReviewJob(project, {
+    job_id: "job-1", scope_id: scope.scope_id, mode: "request", perspective: "standards",
+    context_budget: { profile: "two scenes", estimate_tokens: 2048 },
+    chunks: [{ chunk_id: "part", sources: [
+      { path: file, line_start: 39, line_end: 45 }, { path: file, line_start: 55, line_end: 84 },
+    ] }],
+  });
+  const engine = { notes: notes.replace("current-scope", "request").replace("volume-1", "part") };
+  const row = (line, quote) => ({ ...draft.findings[0], location: { scope: "line", file, line, quote } });
+  const bytes = (findings, body = draft.body) => Buffer.from(JSON.stringify({ body, engine, findings }));
+  const stage = (input) => stageReviewDraft(project, input, job.path);
+  const errors = shifted.map(([wrong, , quote], i) => ({ ...row(wrong, quote), id: `STANDARD-${434 + i}` }));
+  await assert.rejects(stage(bytes(errors)), (error) => {
+    for (const [i, [wrong, actual]] of shifted.entries()) {
+      assert.match(error.message, new RegExp(`STANDARD-${434 + i}.*:${wrong}.*check .*:${actual} `));
+    }
+    return true;
+  });
+  for (const quote of [undefined, " ", "… ..."]) await assert.rejects(stage(bytes([row(39, quote)])), /location.quote/);
+  for (const quote of ["一点点", "钟声", "不存在"]) {
+    await assert.rejects(stage(bytes([row(55, quote)])), (error) => {
+      assert.match(error.message, /quotation/);
+      assert.doesNotMatch(error.message, /check |:49/);
+      return true;
+    });
+  }
+  await assert.rejects(stage(bytes([row(49, "钟声")])), /outside the assigned/);
+  const passage = row(39, "借书证…笔尖");
+  Object.assign(passage.location, { scope: "passage", end_line: 57 });
+  await assert.rejects(stage(bytes([passage])), /outside the assigned/);
+  await assert.rejects(stage(bytes([], `Heading\n\n\`${file}:55\`「笔尖」`)), /body line 3.*:55.*check .*:57/);
+  await assert.rejects(stage(bytes([], `\`${file}:0\`「借书证」`)), /invalid location/);
+  await assert.rejects(readdir(path.join(project, ".author-toolkit/.tmp")), { code: "ENOENT" });
+  const input = bytes([row(39, "借书证")], `\`${file}:57-75\`「笔尖…他合上书」`);
+  const result = spawnSync(process.execPath, [path.join(root, "skills/setup-author-toolkit/scripts/stage-review.mjs"),
+    "--project-root", project, "--review-job", job.path], { input, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(await readFile(path.join(project, JSON.parse(result.stdout).path)), input);
+  await writeFile(path.join(project, file), text + "changed");
+  await assert.rejects(stage(input), /manuscript changed/);
 });

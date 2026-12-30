@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -131,8 +131,57 @@ test("installed patch --refresh replaces only selected pending rows and verifies
     .replace(`${batch}\r\n${dependent}`, formatted(refresh.replace_pending["Chapter batches"]))
     .replace("- Earlier decision", "- Earlier decision\r\n- Reassessed findings."));
   assert.equal(await readFile(input, "utf8"), source);
-  await writeFile(path.join(project, "next.md"), stdout, { flag: "wx" });
-  assert.deepEqual(await verify(project, stdout, { plan: "next.md" }), { valid: true, batches: 2, findings: 3 });
+  const relative = ".author-toolkit/revision-plan/next.md";
+  const saved = run(cli, [...args, "--save", "--json"], 0, JSON.stringify(refresh));
+  assert.deepEqual(JSON.parse(saved.stdout), { path: relative, sha256: sha256(stdout) });
+  assert.equal(await readFile(path.join(project, relative), "utf8"), stdout);
+  const verified = run(cli, ["verify", "--project-root", project, "--plan", relative]);
+  assert.deepEqual(JSON.parse(verified.stdout), { valid: true, batches: 2, findings: 3 });
+  const retry = run(cli, [...args, "--save"], 1, JSON.stringify({ ...refresh, other_evidence: "Other" }));
+  assert.match(retry.stderr, /EEXIST/);
+  assert.equal(retry.stdout, "");
+  assert.equal(await readFile(path.join(project, relative), "utf8"), stdout);
+  assert.equal(await readFile(input, "utf8"), source);
+  assert.deepEqual(await readdir(path.dirname(path.join(project, relative))), ["next.md"]);
+});
+
+test("installed patch --save requires a verified refresh and the project lock", async (t) => {
+  const project = await fixture(t);
+  await writeFile(path.join(project, "plan.md"), plan);
+  const args = [...refreshArgs(project), "--save"];
+  const input = JSON.stringify({ inputs: pairs });
+  assert.equal(run(cli, args.filter((arg) => arg !== "--refresh"), 2).stdout, "");
+  assert.equal(run(cli, [...args, "--save"], 2, input).stdout, "");
+  assert.equal(run(cli, [...refreshArgs(project), "--json"], 2, input).stdout, "");
+  const stale = JSON.stringify({ inputs: pairs.with(0, [file.path, sha256("previous")]) });
+  assert.match(run(cli, args, 1, stale).stderr, /manuscript input version/);
+  assert.match(run(cli, args.with(args.indexOf("next"), "../escape"), 1, input).stderr, /filename stem/);
+  const lock = path.join(project, "backups/.writes.lock");
+  await writeFile(lock, "busy");
+  assert.match(run(cli, args, 1, input).stderr, /another project write/);
+  assert.equal(await readFile(lock, "utf8"), "busy");
+  await assert.rejects(readdir(path.join(project, ".author-toolkit/revision-plan")), { code: "ENOENT" });
+});
+
+test("installed patch --refresh --save refuses source and destination aliases", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const directory = path.join(project, ".author-toolkit/revision-plan");
+  const args = [...refreshArgs(project), "--save"];
+  const save = () => run(cli, args, 1, JSON.stringify({ inputs: pairs }));
+  await writeFile(input, plan);
+  await symlink(project, directory);
+  assert.match(save().stderr, /symlinks/);
+  await assert.rejects(readFile(path.join(project, "next.md")), { code: "ENOENT" });
+  await rm(directory);
+  await mkdir(directory);
+  await link(input, path.join(project, "alias.md"));
+  assert.match(save().stderr, /multiple links/);
+  await rm(path.join(project, "alias.md"));
+  await symlink(input, path.join(directory, "next.md"));
+  assert.match(save().stderr, /EEXIST/);
+  assert.equal(await readFile(input, "utf8"), plan);
+  assert.deepEqual(await readdir(directory), ["next.md"]);
 });
 
 test("installed patch --refresh rejects unsafe replacements and stale versions without partial output", async (t) => {

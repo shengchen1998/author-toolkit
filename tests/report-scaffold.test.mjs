@@ -1894,7 +1894,7 @@ async function reuseFixture(t, firstFinding = {}, secondFinding = {}) {
   source.engine.notes = source.engine.notes.replace("subchecks=standards", "subchecks=intent");
   const repeats = ["INTENT-001", "INTENT-003"].map((id) => ({
     id, audit: source.audit, severity: "note", confidence: "judgment",
-    location: { file: file.path, scope: "line", line: 2 }, recommendation: "Check the new context.",
+    location: { file: file.path, scope: "line", line: 3, quote: "Tide Archive" }, recommendation: "Check the new context.",
   }));
   const originals = repeats.map((item, index) => ({
     ...item, technique: `timing-${index}`, issue: `Timeline  gap ${index}`,
@@ -1922,7 +1922,7 @@ async function reuseFixture(t, firstFinding = {}, secondFinding = {}) {
 test("scaffold reuses only named identities and preserves new evidence, location and prior decisions", async (t) => {
   const v = await reuseFixture(t);
   await writeFile(v.tracker, v.prior.replace(`\`${v.first}\``, `[current report](${v.first})`));
-  const body = `${v.body}\nINTENT-001 and INTENT-003 now recur on line 2.`;
+  const body = `${v.body}\nINTENT-001 and INTENT-003 now recur on line 3.`;
   const fresh = { ...v.originals[0], id: "INTENT-004", issue: "New finding." };
   const envelope = { ...v.source, findings: [...v.repeats, fresh] };
   await writeFile(v.bodyPath, body);
@@ -1942,7 +1942,7 @@ test("scaffold reuses only named identities and preserves new evidence, location
     ...v.repeats.map((item, index) => ({ ...v.originals[index], ...item })), fresh,
   ]);
   const tracker = await readFile(v.tracker, "utf8");
-  assert.match(tracker, /INTENT-001 .*line 2 \| dismissed .*repeat.md` \| 2026-11-15T00:00:00Z \| Intentional gap/);
+  assert.match(tracker, /INTENT-001 .*line 3 Tide Archive \| dismissed .*repeat.md` \| 2026-11-15T00:00:00Z \| Intentional gap/);
 });
 
 test("reuse resolves legacy structure report links with or without bounded history", async (t) => {
@@ -2439,7 +2439,7 @@ test("review publication binds the returned observation to its bytes and count w
   const file = "manuscript/chapter-01.md";
   const v = await reuseFixture(t, {
     issue: "The speaker on line 71 is unclear.",
-    location: { file, scope: "line", line: 71 },
+    location: { file, scope: "line", line: 71, quote: "I know how water works" },
   });
   const [historical] = v.originals;
   const location = { file, scope: "line", line: 73, quote: "concrete is a moral position" };
