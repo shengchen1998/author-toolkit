@@ -71,7 +71,7 @@ async function projectObservations(projectRoot, markdown, envelope, sources, man
 
 // Dispatch projects the next assignment. Advancement checks that same projection
 // after linking the report in memory, when the next assignment has changed.
-function synthesisTarget(job, nodes, target, childHashes, verifyReport) {
+function synthesisTarget(job, nodes, target, childHashes, verifyReport, advance) {
   if (childHashes) {
     if (job.perspective === "fresh") throw new Error("fresh review may receive only its own reader-state for continuation");
     if (!target?.children.length) throw new Error("synthesis input requires a volume or book as the next review step");
@@ -82,16 +82,17 @@ function synthesisTarget(job, nodes, target, childHashes, verifyReport) {
     }
     return target;
   }
-  if (!verifyReport) return;
-  const linked = nodes.find(({ record }) => record.status === "complete" && record.report === verifyReport.path);
+  if (!verifyReport && !advance) return;
+  const linked = advance ? target :
+    nodes.find(({ record }) => record.status === "complete" && record.report === verifyReport.path);
   if (!linked) throw new Error("review report is not linked to a completed unit");
   if (job.perspective !== "fresh" && linked.children.length) {
-    if (!/^[a-f0-9]{64}$/.test(verifyReport.synthesisInputSha256)) {
+    if (!/^[a-f0-9]{64}$/.test((advance ?? verifyReport).synthesisInputSha256)) {
       throw new Error("intent and standards syntheses require --synthesis-input-sha256 from dispatch");
     }
     return linked;
   }
-  if (verifyReport.synthesisInputSha256 !== undefined) {
+  if ((advance ?? verifyReport).synthesisInputSha256 !== undefined) {
     throw new Error("--synthesis-input-sha256 applies only to intent and standards syntheses");
   }
 }
@@ -104,7 +105,10 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
   const nodes = reviewUnits(job, state_id);
   const target = nodes.find((node) => node.step === next);
   if (publication && !target) throw new Error(`no review unit ready for publication: ${next}`);
-  const synthesis = synthesisTarget(job, nodes, target, childHashes, verifyReport);
+  const advance = publication?.advance;
+  if (advance && job.perspective === "fresh") throw new Error("save fresh reader-state separately before review-job advance");
+  if (advance && target.record.report) throw new Error(`review unit already names a report: ${target.record.report}`);
+  const synthesis = synthesisTarget(job, nodes, target, childHashes, verifyReport, advance);
 
   // The caller has already pinned the sole direct child's path and hash on
   // advance. Multiple children still need an explicit set of published hashes.
@@ -126,6 +130,9 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
   async function inspect(node, { markdown, envelope }, trace) {
     const { unit } = node.identity;
     const coverage = checkIdentity(envelope, node, stage, audit);
+    if (advance && node === target && coverage.operation_coverage === "skipped") {
+      throw new Error(`${unit}: a skipped review cannot be complete`);
+    }
     const inputs = new Map(envelope.inputs.map((input) => [input.path, input]));
     if (inputs.size !== envelope.inputs.length) throw new Error(`${unit}: duplicate report inputs`);
     const links = new Set(node.children.map((child) => child.record.report));
@@ -207,10 +214,12 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
   const input = projection(synthesis);
   if (childHashes) return { ...result, ...input };
   const { synthesis_input_sha256, synthesis_input: { job_id, unit } } = input;
-  if (verifyReport.synthesisInputSha256 !== synthesis_input_sha256) {
+  if ((advance ?? verifyReport).synthesisInputSha256 !== synthesis_input_sha256) {
     throw new Error(`${unit}: synthesis input SHA-256 mismatch with dispatch`);
   }
-  result.synthesis = { job_id, unit, report: verifyReport.path, report_sha256: verifyReport.sha256, synthesis_input_sha256 };
+  if (verifyReport) {
+    result.synthesis = { job_id, unit, report: verifyReport.path, report_sha256: verifyReport.sha256, synthesis_input_sha256 };
+  }
   return result;
 }
 
@@ -219,7 +228,7 @@ export async function synthesisInput(projectRoot, manifest, job, next, childHash
   return result.synthesis_input;
 }
 
-export async function checkReviewPublication(projectRoot, manifest, envelope, reviewJobFile, markdown, citations) {
+export async function checkReviewPublication(projectRoot, manifest, envelope, reviewJobFile, markdown, citations, advance) {
   if (!reviewJobFile) {
     const fields = reviewNotes(envelope.engine.notes, "report");
     const reviewer = fields.get("reviewer");
@@ -241,10 +250,13 @@ export async function checkReviewPublication(projectRoot, manifest, envelope, re
     reviewJobFile = matches[0].path;
   }
   const bytes = await readReviewJobBytes(projectRoot, manifest, reviewJobFile);
+  if (advance && sha256(bytes) !== advance.jobSha256) throw new Error("review job changed, validate before publishing");
   const job = parseJson(new TextDecoder("utf8", { fatal: true }).decode(bytes), "--review-job");
   const files = await currentReviewFiles(projectRoot, manifest);
   const result = await validateReviewJobWithProject(job, projectRoot, manifest.current_scope, files);
   if (!result.valid) throw new Error(`invalid review job: ${result.errors[0].message}`);
-  const assignment = await inspectReviewReports(projectRoot, manifest, job, result, { publication: { envelope, markdown, citations } });
+  const assignment = await inspectReviewReports(projectRoot, manifest, job, result, {
+    publication: { envelope, markdown, citations, advance },
+  });
   return assignment.review_unit;
 }

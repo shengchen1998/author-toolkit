@@ -10,6 +10,7 @@ import {
 import { validateManifest } from "./manifest.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { resolveProjectInput } from "./state-files.mjs";
+import { injectTestFailure } from "./test-hooks.mjs";
 import { validateTrackerFindingIds, validateTrackerV3Markdown } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
 
@@ -63,12 +64,19 @@ export async function recordFindings(selection, manifest, { locked = false, lock
         throw new Error("temporary tracker verification failed");
       }
       await rename(temporary, trackerPath);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
+    try {
+      injectTestFailure("record-findings-verification");
       if (await readFile(trackerPath, "utf8") !== auditRuns.markdown) {
         throw new Error("published tracker verification failed");
       }
     } catch (error) {
-      await rm(temporary, { force: true });
-      throw error;
+      // The tracker may already reference this report. Keep both for recovery.
+      throw Object.assign(new Error(`tracker replaced, verify registration before retrying: ${error.message}`),
+        { code: "ERR_TRACKER_COMMITTED", cause: error });
     }
     return {
       inserted: findings.inserted,

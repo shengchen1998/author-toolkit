@@ -27,7 +27,7 @@ function usage() {
     (--output PATH | --output-dir PATH | --preview)
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE]
-    [--review-job FILE] [--preview-sha256 HASH]
+    [--review-job FILE [--advance-job JOB_SHA256 [--synthesis-input-sha256 HASH]]] [--preview-sha256 HASH]
     [--preset STAGE --scope-id ID [--input PATH ...] [--fill-inventory]]
     [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
@@ -80,8 +80,9 @@ publication. The CLI validates the complete report before publication and
 refuses to overwrite any existing destination. JSON includes sha256 of the
 published Markdown. --record-findings ingests the
 newly created report into the audit tracker under the shared write lock
-(returning record_findings in JSON output); if ingestion fails, only the newly
-created report file is removed and the tracker is left unchanged.
+(returning record_findings in JSON output). Failure before tracker replacement
+rolls back only the new report. On subsequent failure retain it and verify
+the tracker and job before resuming. Use direct, non-symlink output directories.
 For --preset prose, repeat --audit NAME in requested order for a narrower
 selection (default all 18). A full standard synthesis must match that selection
 and the verified units on the selected inputs. Full standard sources must
@@ -133,6 +134,16 @@ context_source are copied from draft engine.notes when declared. The CLI also
 hashes omitted SHA-256 Markdown inputs named by the draft beneath the registered
 reports path and requires the draft versions to match. Use direct paths without
 aliases. Supply other dependencies explicitly. Verify assignment and provenance.
+After checking reading, isolation and coverage for intent or standards, add
+--advance-job JOB_SHA256 with project-relative --review-job, --record-findings
+and --json. Use all four files from one stage-review attempt without aliases.
+For volumes and books pass --synthesis-input-sha256 from dispatch.
+Verify completion conditions before the book. The CLI links only the report
+it just registered. review_job contains the advance result and the next
+single-child synthesis input when available. Cleanup waits for advancement.
+On failure inspect the report, tracker and job. Recover a registered report
+with review-job advance only. For fresh, publish separately and save the
+reader's state before advancing. Do not combine --advance-job with --preview.
 For no observations use explicit findings: [] and dispositions []. The CLI adds the Review
 reconciliation section to the body. Keep the final --envelope separate.
 --cleanup-inputs removes --body, --envelope and both review inputs only after successful report
@@ -161,6 +172,8 @@ function options(args) {
     "--envelope": "envelope",
     "--review-draft": "reviewDraftFile",
     "--review-job": "reviewJobFile",
+    "--advance-job": "jobSha256",
+    "--synthesis-input-sha256": "synthesisInputSha256",
     "--preview-sha256": "previewSha256",
     "--review-draft-sha256": "reviewDraftSha256",
     "--review-draft-count": "reviewDraftCount",
@@ -192,7 +205,7 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
-      if (["accumulate", "reviewJobFile", "previewSha256"].includes(field) && result[field]) {
+      if (["accumulate", "reviewJobFile", "previewSha256", "jobSha256", "synthesisInputSha256"].includes(field) && result[field]) {
         throw argumentError(`duplicate ${argument}`);
       }
       if (field === "reviewDraftSha256" || field === "reviewDraftCount") {
@@ -220,6 +233,13 @@ function options(args) {
     throw argumentError("--preview requires --review-draft and excludes --cleanup-inputs and --accumulate");
   }
   if (result.reviewJobFile && !result.reviewDraftFile) throw argumentError("--review-job requires --review-draft");
+  if (result.jobSha256 && (!result.reviewJobFile || path.isAbsolute(result.reviewJobFile) || !result.recordFindings ||
+      !result.json || result.preview || !/^[a-f0-9]{64}$/.test(result.jobSha256))) {
+    throw argumentError("--advance-job requires a job SHA-256, project-relative --review-job, --record-findings and --json without --preview");
+  }
+  if (result.synthesisInputSha256 && (!result.jobSha256 || !/^[a-f0-9]{64}$/.test(result.synthesisInputSha256))) {
+    throw argumentError("--synthesis-input-sha256 requires --advance-job and a lowercase SHA-256");
+  }
   if (result.previewSha256 && (!result.reviewDraftFile || result.preview || !/^[a-f0-9]{64}$/.test(result.previewSha256))) {
     throw argumentError("--preview-sha256 requires a lowercase SHA-256 and --review-draft without --preview");
   }
@@ -285,6 +305,9 @@ try {
       envelopeFile: selection.envelope,
       reviewDraftFile: selection.reviewDraftFile,
       reviewJobFile: selection.reviewJobFile,
+      advanceJob: selection.jobSha256 && {
+        jobSha256: selection.jobSha256, synthesisInputSha256: selection.synthesisInputSha256,
+      },
       previewSha256: selection.previewSha256,
       reviewDraftSha256: selection.reviewDraftSha256,
       reviewDraftCount: selection.reviewDraftCount,

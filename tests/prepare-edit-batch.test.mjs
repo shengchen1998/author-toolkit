@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { prepareEditBatch, previewEditBatch, readIntakeInventory } from "../scripts/lib/index.mjs";
+import { setPendingAction } from "../scripts/lib/pending-artifacts.mjs";
 import { exampleRoot, root } from "./helpers.mjs";
 
 const output = ".author-toolkit/.tmp/batch.json";
@@ -144,6 +145,80 @@ test("preview bounds context and marks long changes without splitting Unicode co
 function candidate(id, scopeId, ...files) {
   return `  - Candidate ${id} ${JSON.stringify({ scope_id: scopeId, files })}`;
 }
+
+test("interrupted revision stays in progress until the exact pending candidates validate", async (t) => {
+  const { project, manifest, manifestPath, scopeId, file, filePath } = await fixture(t);
+  const args = ["--project-root", project, "--scope-id", scopeId, "--digest"];
+  const tracker = path.join(project, manifest.paths.audit_tracker);
+  const before = await readFile(tracker, "utf8");
+  const progress = installed("set-pending.mjs", [
+    ...args, "--operation", "characters", "--status", "in_progress", "--reason", "复核人物连续性", "--session-note-stdin",
+  ], "- Operation: characters\n- Work performed: 已核验 C77 执行回执。\n- Author decisions: none\n- Next action: 复核人物连续性。\n");
+  assert.equal(progress.awaiting_candidates, undefined);
+  const saved = JSON.parse(await readFile(manifestPath, "utf8")).pending_action;
+  assert.equal(saved.status, "in_progress");
+  assert.equal(saved.operation, "characters");
+  assert.doesNotMatch(await readFile(path.join(project, progress.session_note.path), "utf8"), /C78/);
+
+  const wait = [...args, "--operation", "chapter-revision", "--status", "awaiting_author"];
+  const result = installed("set-pending.mjs", [
+    ...wait, "--reason", "选择改法", "--session-note-stdin", "--awaiting-candidate", "C78", "--awaiting-candidate", "C79",
+  ], [
+    "- Operation: chapter-revision", "- Work performed: 比较两种改法。",
+    candidate("C78", scopeId, file), candidate("C79", scopeId, { ...file, edits: [{ before: "second", after: "另一种" }] }),
+    "- Author decisions: none", "- Next action: 等待作者选择。",
+  ].join("\n"));
+  const note = result.session_note.path;
+  const refs = [`${note}#C78`, `${note}#C79`];
+  assert.deepEqual(result.awaiting_candidates, refs);
+  assert.deepEqual(result.pending_action.artifacts, [note]);
+  assert.equal(result.pending_action.reason, `选择改法 (${refs.join(", ")})`);
+  assert.ok((await readFile(path.join(project, "PROJECT_STATE.md"), "utf8")).includes(refs[0]));
+
+  const recovered = installed("set-pending.mjs", [...wait, "--reason", result.pending_action.reason,
+    "--awaiting-candidate", refs[0], "--awaiting-candidate", refs[1]]);
+  assert.equal(recovered.session_note, undefined);
+  assert.deepEqual(recovered.awaiting_candidates, refs);
+  assert.deepEqual(recovered.pending_action.artifacts, [note]);
+  assert.equal(recovered.pending_action.reason, result.pending_action.reason);
+  assert.equal(await readFile(tracker, "utf8"), before);
+  assert.equal(await readFile(filePath, "utf8"), original);
+});
+
+test("a rejected candidate wait preserves the previous transition and removes only its own new note", async (t) => {
+  const { project, manifest, manifestPath, scopeId, file, filePath } = await fixture(t);
+  const sessions = path.join(project, manifest.paths.sessions);
+  const initial = await readFile(manifestPath, "utf8");
+  const priorNotes = (await readdir(sessions)).sort();
+  const content = (item) => `- Operation: prose\n- Work performed:\n${item}\n- Author decisions: none\n`;
+  const wait = {
+    operation: "prose", status: "awaiting_author", reason: "Choose wording", scope_id: scopeId,
+    awaitingCandidates: ["C78"], sessionNoteContent: content(candidate("C78", scopeId, file)),
+  };
+  for (const [change, error] of [
+    [{ status: "in_progress" }, /awaiting_author/],
+    [{ operation: "characters" }, /revision edit operation/],
+    [{ scope_id: undefined }, /scope-id/],
+    [{ awaitingCandidates: ["C78", "C78"] }, /duplicate candidate/],
+    [{ awaitingCandidates: ["C78", "C79"] }, /missing literal candidate/],
+    [{ sessionNoteContent: undefined }, /full reference/],
+    [{ operation: "chapter-revision" }, /matching Operation/],
+    [{ sessionNoteContent: content(candidate("C78", "other", file)) }, /scope mismatch/],
+    [{ sessionNoteContent: content(candidate("C78", scopeId, { ...file, input_sha256: "0".repeat(64) })) }, /batch input/],
+  ]) {
+    await assert.rejects(setPendingAction(project, { ...wait, ...change }), error);
+    assert.equal(await readFile(manifestPath, "utf8"), initial);
+    assert.deepEqual((await readdir(sessions)).sort(), priorNotes);
+  }
+  const saved = await setPendingAction(project, wait);
+  const recorded = await readFile(manifestPath, "utf8");
+  await writeFile(filePath, "changed");
+  await assert.rejects(setPendingAction(project, {
+    ...wait, sessionNoteContent: undefined, awaitingCandidates: saved.awaitingCandidates,
+  }), /manuscript content changed/);
+  assert.equal(await readFile(manifestPath, "utf8"), recorded);
+  assert.equal(await readFile(path.join(project, saved.sessionNote.path), "utf8"), wait.sessionNoteContent);
+});
 
 test("same-input alternatives remain distinct and only the explicitly restored reference enters the batch", async (t) => {
   const { project, file, scopeId } = await fixture(t);

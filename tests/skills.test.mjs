@@ -376,6 +376,9 @@ test("shared session notes use one template and compatible UTC filenames", async
     "Next action",
   ];
   for (const field of fields) assert.match(template, new RegExp(`^- ${field}:`, "m"), field);
+  assert.match(template, /^- Author decisions: none$/m);
+  assert.match(sharedState, /Never predict the next candidate number/);
+  assert.match(sharedState, /--awaiting-candidate C5.*session_note\.path#C5.*awaiting_candidates/);
   assert.match(template, /^  - Reports:/m);
   assert.match(template, /^  - Backups:/m);
   assert.ok(project.includes("assets/session-note-template.md"));
@@ -1464,7 +1467,7 @@ test("revise-draft baseline publication uses bounded automatic evidence routes",
   const completeWriteLines = completeWrite.split("\n");
   for (const command of [
     "node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>",
-    "node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json",
+    "node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json --summary",
   ]) {
     assert.ok(completeWriteLines.includes(command), `Complete write must include: ${command}`);
   }
@@ -2287,6 +2290,10 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /intent` and `standards` chunk work may run in parallel/i);
   assert.match(protocol, /fresh` reading is strictly sequential/i);
   assert.match(protocol, /same logical reviewer/i);
+  assert.match(protocol, /--advance-job JOB_SHA256.*job hash.*--synthesis-input-sha256 HASH.*review_job/);
+  assert.match(protocol, /On failure or lost output, stop dependent calls.*Never republish/);
+  assert.match(protocol, /--finalize DRAFT_PATH.*body_path.*envelope_path.*dispositions_path/);
+  assert.match(protocol, /Pass the projection directly as JSON/);
   assert.match(protocol, /--next-synthesis-input[\s\S]*only child.*On resume/);
   assert.match(protocol, /--synthesis-input --child-sha256 'PATH=HASH' --json/);
   assert.match(protocol, /only `synthesis_input`.*Never open child reports in the reviewer context/);
@@ -2297,7 +2304,7 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /review-matches.*once.*--summary.*Before assigning a new ID.*omitted_count > 0.*--source-id ID.*provisional ID.*Read all matches.*observed_issues.*decision reasons/);
   assert.match(protocol, /Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
   assert.match(protocol, /At `collect`.*Skip `--synthesis-input`/);
-  assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence.*--preview/);
+  assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence[\s\S]*--finalize DRAFT_PATH[\s\S]*--preview/);
   assert.match(protocol, /new ID.*`comparisons`.*`compare_if_new`.*reader effect.*prior decision.*`source_id`/);
   assert.match(protocol, /only its own reader-state/i);
   assert.match(protocol, /three perspectives remain isolated/i);
@@ -2330,7 +2337,7 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /unedited envelope.*Never reconstruct originals from selected findings/);
   assert.match(protocol, /review-job\.mjs prepare --project-root DIR.*confirmed `scope_id`/);
   assert.match(protocol, /confirmed reading order.*Request review requires explicit passages.*full file lengths/);
-  assert.match(protocol, /review-job\.mjs advance.*--job-sha256 HASH.*--report-sha256 HASH.*completion conditions/);
+  assert.match(protocol, /verified registered report.*review-job\.mjs advance.*--job-sha256 HASH.*--report-sha256 HASH.*completion conditions/);
   assert.match(protocol, /--review-job PATH.*review_unit\.inputs/);
   assert.match(protocol, /--preview.*--preview-sha256 HASH.*ID reuse alone/);
   assert.match(protocol, /recently edited passage.*reader effect.*optional polish/);
@@ -3081,6 +3088,7 @@ test("revise-draft revisits both audit gates after review and structural edits, 
   assert.match(loop, /`revision-plan` → `chapter-revision`.*every relevant current in-scope `open` finding from review and audits.*outstanding accepted or requested edits/);
   assert.match(loop, /Rebuild only affected unfinished work.*#revision-write-gate/);
   assert.match(loop, /With no such work, both gates passed.*no-edit skip.*#5-revision-plan.*`prose` → `ai-cleanup` → `current-scope-review`/);
+  assert.match(loop, /Before dispatch, record the finding IDs or request.*changed input or dependency.*independent work.*Withhold these leads/);
   assert.match(loop, /4\. Require current coverage and full-target current-scope review after the latest edit.*recheck the triggers.*With no trigger.*#current-draft-revision-convergence-and-reports/);
   assert.match(section("Current-draft revision convergence and reports"), /#current-draft-revision-convergence.*--scope-id <target-scope-id> --require-execution/);
   assert.match(loop, /unchanged.*first unfinished step instead of cycling.*author gate.*concrete blocker as `blocked`/);

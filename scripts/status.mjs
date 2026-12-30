@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { hasHelpFlag } from "./lib/cli-help.mjs";
-import { outputUnverifiedOperationGroups } from "./lib/execution-summary.mjs";
-import { inspectProjectStatus } from "./lib/index.mjs";
+import { outputUnverifiedOperationGroups, summarizeExecution } from "./lib/execution-summary.mjs";
+import { inspectProjectStatus, summarizeRecordedBlockers } from "./lib/index.mjs";
 import { validateManifest } from "./lib/manifest.mjs";
 
 function argumentError(message) {
@@ -16,7 +16,7 @@ function argumentError(message) {
 
 function usage() {
   console.log(`Usage:
-  node scripts/status.mjs --manifest FILE [--scope-id ID] [--require-execution] [--json]
+  node scripts/status.mjs --manifest FILE [--scope-id ID] [--require-execution] [--json [--summary]]
 
 Report current scope, pending action, recorded stale or blocked state, and
 execution-receipt coverage without reading manuscript content or comparing
@@ -25,7 +25,13 @@ to one target scope; stale findings remain project-wide because tracker finding 
 have no scope ID. Missing receipts are valid intermediate state and do not set a
 nonzero exit status unless --require-execution is present with --scope-id. The strict
 check exits 1 for unverified approvals in the selected scope. Operation-specific
-evidence completeness is not evaluated.`);
+evidence completeness is not evaluated.
+
+Use --json --summary for project-wide stale_by_operation counts (other for
+unrecognized stages) and the first 12 unverified_by_operation groups with
+first and last approval IDs. omitted_operation_count counts any extra groups.
+Totals, the selected blocked pending action and exit status are unchanged.
+Omit --summary for individual findings and approvals.`);
 }
 
 function concise(value, limit = 240) {
@@ -40,9 +46,11 @@ function options(args) {
     else if (args[index] === "--scope-id" && args[index + 1]) result.scopeId = args[++index];
     else if (args[index] === "--require-execution") result.requireExecution = true;
     else if (args[index] === "--json") result.json = true;
+    else if (args[index] === "--summary") result.summary = true;
     else throw argumentError(`Unknown or incomplete argument: ${args[index]}`);
   }
   if (!result.manifest) throw argumentError("--manifest FILE is required");
+  if (result.summary && !result.json) throw argumentError("--summary requires --json");
   if (result.requireExecution && !result.scopeId) {
     throw argumentError("--require-execution requires --scope-id ID");
   }
@@ -96,7 +104,11 @@ async function main() {
   }
   const result = await inspectProjectStatus(manifest, selection.manifest, selection);
   if (selection.json) {
-    console.log(JSON.stringify(result, null, 2));
+    if (selection.summary) {
+      result.execution = summarizeExecution(result.execution, { maxGroups: 12 });
+      result.recorded_blockers = summarizeRecordedBlockers(result.recorded_blockers);
+    }
+    console.log(JSON.stringify(result, null, selection.summary ? 0 : 2));
   } else {
     outputText(result);
   }

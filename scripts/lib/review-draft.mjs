@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 
 import { validateManifest } from "./manifest.mjs";
@@ -8,10 +8,18 @@ import { checkReviewLocations, reviewCitations } from "./review-locations.mjs";
 import { inspectReviewDraft } from "./review-reconciliation.mjs";
 import { reviewUnits } from "./review-synthesis.mjs";
 import { readReviewJobBytes, reviewJobScopeErrors, validateReviewJob } from "./review.mjs";
-import { parseJson, sha256 } from "./state-files.mjs";
+import { createFileAtomic, parseJson, sha256 } from "./state-files.mjs";
+import { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
 
-function decodeDraft(bytes) {
-  return parseJson(new TextDecoder("utf8", { fatal: true }).decode(bytes), "--review-draft");
+function decodeDraft(bytes, label = "--review-draft") {
+  return parseJson(new TextDecoder("utf8", { fatal: true }).decode(bytes), label);
+}
+
+function reviewPaths(prefix) {
+  return {
+    path: `${prefix}.draft.json`, body_path: `${prefix}.md`,
+    envelope_path: `${prefix}.json`, dispositions_path: `${prefix}.dispositions.json`,
+  };
 }
 
 export function checkDraftScope(scope, scopeId, inputs) {
@@ -66,13 +74,9 @@ export async function stageReviewDraft(projectRoot, bytes, jobFile) {
   }
 
   // Job and unit IDs stay in the draft. Each attempt gets unrelated, portable filenames.
-  const prefix = `.author-toolkit/.tmp/review-${randomUUID()}`;
-  const file = `${prefix}.draft.json`;
-  await writeFile(path.join(root, file), bytes, { flag: "wx", mode: 0o600 });
-  return {
-    ...identity, path: file, sha256: sha256(bytes),
-    body_path: `${prefix}.md`, envelope_path: `${prefix}.json`, dispositions_path: `${prefix}.dispositions.json`,
-  };
+  const paths = reviewPaths(`.author-toolkit/.tmp/review-${randomUUID()}`);
+  await createFileAtomic(path.join(root, paths.path), bytes);
+  return { ...identity, ...paths, sha256: sha256(bytes) };
 }
 
 export function verifyReviewDraft(bytes, expectedHash, expectedCount) {
@@ -83,4 +87,41 @@ export function verifyReviewDraft(bytes, expectedHash, expectedCount) {
     throw new Error("--review-draft-count must match the reviewer's explicit findings array");
   }
   return { draft, evidence: { sha256: hash, finding_count: expectedCount } };
+}
+
+export async function stagedReviewPaths(projectRoot, draftPath) {
+  const pattern = /^(\.author-toolkit\/\.tmp\/review-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.draft\.json$/;
+  const match = pattern.exec(draftPath);
+  if (!match) throw new Error("expected the original project-relative staged draft path");
+  const paths = reviewPaths(match[1]);
+  const root = await realpath(projectRoot);
+  const file = path.join(root, paths.path);
+  const stats = await lstat(file);
+  if (!stats.isFile() || stats.nlink !== 1 || await realpath(file) !== file) {
+    throw new Error("expected a regular staged draft without aliases");
+  }
+  return { root, file, paths };
+}
+
+// The caller supplies final inputs. Publication still owns reconciliation and job checks.
+export async function finalizeReviewDraft(projectRoot, bytes, original) {
+  const { root, file, paths } = await stagedReviewPaths(projectRoot, original.path);
+  const { draft, evidence } = verifyReviewDraft(await readFile(file), original.sha256, original.finding_count);
+  const identity = inspectReviewDraft(draft);
+  const inputs = decodeDraft(bytes, "--finalize");
+  if (typeof inputs?.body !== "string" || !inputs.body.trim() || !inputs.body.isWellFormed() ||
+      !inputs.envelope || typeof inputs.envelope !== "object" || Array.isArray(inputs.envelope) ||
+      !Array.isArray(inputs.dispositions) || Object.keys(inputs).length !== 3) {
+    throw new Error("--finalize requires exactly a body string, envelope object and dispositions array");
+  }
+  const created = [];
+  try {
+    await createFileAtomic(path.join(root, paths.body_path), inputs.body, created);
+    await createFileAtomic(path.join(root, paths.envelope_path), JSON.stringify(inputs.envelope), created);
+    await createFileAtomic(path.join(root, paths.dispositions_path), JSON.stringify(inputs.dispositions), created);
+  } catch (error) {
+    await cleanupTemporaryInputs(root, created);
+    throw error;
+  }
+  return { ...identity, ...paths, ...evidence };
 }

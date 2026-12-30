@@ -21,11 +21,14 @@ function usage() {
   node scripts/set-pending.mjs --project-root DIR --operation ID
     --status in_progress|awaiting_author|blocked --reason TEXT
     [--scope-id ID] [--inherit-artifacts] [--artifact PATH]... [--updated-at TIMESTAMP]
-    [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin] [--digest]
+    [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin]
+    [--awaiting-candidate ID|NOTE#ID]... [--digest]
 
 JSON is the default output. The optional --json flag preserves it.
 
 At transitions, use the next authorized --operation with --status in_progress.
+Record only explicit choices in Author decisions (none if absent). Put completed
+work in Work performed. Never anticipate the next candidate in a progress note.
 Use awaiting_author for a required author decision and blocked for a blocker.
 pending_action has no completed status: at an explicit pause or the end of
 requested work, keep the current --operation with --status awaiting_author
@@ -33,6 +36,12 @@ and explain the pause or end in --reason.
 Record --reason, persistent --artifact paths and --digest with the session note
 (--session-note-stdin or --session-note-file). Match its Operation to --operation.
 On recovery, reuse an existing note via --artifact instead of duplicating it.
+For a literal modify decision in chapter-revision, prose or ai-cleanup, use
+--status awaiting_author --scope-id ID with --awaiting-candidate C5 for a new
+note or --awaiting-candidate sessions/2026-01-18T090000Z_prose.md#C5 on recovery.
+Repeat for distinct items. Each is checked separately against the current
+inputs. The CLI retains the notes, appends the references to the reason and
+returns awaiting_candidates. This grants no approval. Omit for other waits.
 By default the new artifact list replaces the previous one. Only when all
 previous paths still apply, use --inherit-artifacts and pass just additions.
 Under the project write lock this keeps the complete current list (or an
@@ -69,7 +78,7 @@ async function readStdinBytes(stream = process.stdin) {
 }
 
 function options(args) {
-  const result = { artifacts: [], digest: false, cleanupInputs: false, sessionNoteStdin: false };
+  const result = { artifacts: [], awaitingCandidates: [], digest: false, cleanupInputs: false, sessionNoteStdin: false };
   const valueFlags = {
     "--project-root": "projectRoot",
     "--operation": "operation",
@@ -80,7 +89,7 @@ function options(args) {
   };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--json") continue;
-    const hasValue = args[index + 1] && !["--json", "--inherit-artifacts"].includes(args[index + 1]);
+    const hasValue = args[index + 1] && !["--json", "--inherit-artifacts", "--awaiting-candidate"].includes(args[index + 1]);
     const argument = args[index];
     if (argument === "--digest") {
       result.digest = true;
@@ -99,6 +108,8 @@ function options(args) {
       index += 1;
     } else if (argument === "--artifact" && hasValue) {
       result.artifacts.push(args[++index]);
+    } else if (argument === "--awaiting-candidate" && hasValue && !args[index + 1].startsWith("--")) {
+      result.awaitingCandidates.push(args[++index]);
     } else if (valueFlags[argument] && hasValue) {
       result[valueFlags[argument]] = args[++index];
     } else {
@@ -143,6 +154,9 @@ try {
     };
     if (result.sessionNote) {
       output.session_note = { path: result.sessionNote.path };
+    }
+    if (result.awaitingCandidates) {
+      output.awaiting_candidates = result.awaitingCandidates;
     }
     if (selection.digest) {
       const digest = await generateProjectDigest(selection.projectRoot);

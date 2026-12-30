@@ -15,9 +15,9 @@ import { inspectNavigationCache, markNavigationCacheStale } from "./lib/navigati
 import {
   inspectProjectManifest,
   inspectProjectStatus,
+  summarizeRecordedBlockers,
 } from "./lib/project-inspection.mjs";
 import { concise, failedCheck, manifestProjection } from "./lib/read-projection.mjs";
-import { REPORT_STAGES } from "./lib/schemas.mjs";
 import { inspectSetupPayload, requiredSiblingNames } from "./lib/setup-payload.mjs";
 import { inspectProjectStateDrift } from "./lib/state-drift.mjs";
 
@@ -550,14 +550,7 @@ try {
         result.evidence.checks = checks.filter((check) => !check.valid || check.status || check.errors?.length);
         result.evidence.omitted_passed_checks = checks.length - result.evidence.checks.length;
       }
-      const { stale_findings, ...blockers } = result.status.recorded_blockers;
-      const counts = {};
-      for (const { operation } of stale_findings) {
-        // Older trackers can contain free-form Stage values. Bound the summary to the report vocabulary.
-        const key = REPORT_STAGES.includes(operation) ? operation : "other";
-        counts[key] = (counts[key] ?? 0) + 1;
-      }
-      result.status.recorded_blockers = { ...blockers, stale_by_operation: counts };
+      result.status.recorded_blockers = summarizeRecordedBlockers(result.status.recorded_blockers);
     }
     if (selection.json) console.log(JSON.stringify(result, null, selection.summary ? 0 : 2));
     else outputText(result, selection);

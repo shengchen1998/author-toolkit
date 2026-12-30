@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { writeJsonAtomic } from "./atomic-json.mjs";
+import { previewEditBatch } from "./edit-batch.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validatePendingArtifactIndex, validateProjectFiles } from "./project-files.mjs";
 import { validateRelativePath } from "./schemas.mjs";
@@ -207,6 +208,29 @@ export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
   });
 }
 
+function resolveAwaitingCandidates({ awaitingCandidates = [], status, scope_id, operation }, newNote) {
+  function invalid(message) {
+    return Object.assign(new Error(`--awaiting-candidate ${message}`), { code: "ERR_ARGUMENT" });
+  }
+  if (!Array.isArray(awaitingCandidates)) throw invalid("requires a list of candidate references");
+  if (!awaitingCandidates.length) return [];
+  if (status !== "awaiting_author" || !scope_id || !["chapter-revision", "prose", "ai-cleanup"].includes(operation)) {
+    throw invalid("requires --status awaiting_author, --scope-id and a revision edit operation");
+  }
+  const ids = new Set();
+  return awaitingCandidates.map((item) => {
+    const match = typeof item === "string" && item.match(/^(?:(.+)#)?(C[1-9]\d*)$/);
+    if (!match) throw invalid("expects C<number> or session_note.path#C<number>");
+    const [, existing, id] = match;
+    if (!existing && !newNote) throw invalid(`${id} requires a new session note or a full reference`);
+    if (existing === newNote) throw invalid("use the bare candidate ID for a new note");
+    if (ids.has(id)) throw invalid(`has duplicate candidate ID: ${id}`);
+    ids.add(id);
+    const note = existing ?? newNote;
+    return { note, ref: `${note}#${id}` };
+  });
+}
+
 async function publishPendingAction(projectRoot, manifestPath, manifest, values, explicitUpdatedAt, lock) {
   const updatedAt = explicitUpdatedAt ?? new Date().toISOString();
   const hasSessionNoteFile = values.sessionNoteFile !== undefined;
@@ -228,10 +252,17 @@ async function publishPendingAction(projectRoot, manifestPath, manifest, values,
     ? await resolveSessionNoteDestination(projectRoot, manifest, values.operation, updatedAt, explicitUpdatedAt === undefined)
     : null;
 
-  const combinedArtifacts = sessionNoteTarget
-    ? [...(values.artifacts ?? []), sessionNoteTarget.relativePath]
-    : (values.artifacts ?? []);
-  const prepared = preparePendingAction(manifest, { ...values, artifacts: combinedArtifacts }, updatedAt);
+  const candidates = resolveAwaitingCandidates(values, sessionNoteTarget?.relativePath);
+  const refs = candidates.map(({ ref }) => ref);
+  const artifacts = [...(values.artifacts ?? [])];
+  for (const { note } of candidates) {
+    if (note !== sessionNoteTarget?.relativePath) artifacts.push(note);
+  }
+  if (sessionNoteTarget) artifacts.push(sessionNoteTarget.relativePath);
+  const suffix = ` (${refs.join(", ")})`;
+  const reason = refs.length && values.reason && !values.reason.endsWith(suffix)
+    ? values.reason + suffix : values.reason;
+  const prepared = preparePendingAction(manifest, { ...values, reason, artifacts }, updatedAt);
 
   if (lock) {
     // A missing inherited note must not be recreated with new content under its old name.
@@ -247,6 +278,11 @@ async function publishPendingAction(projectRoot, manifestPath, manifest, values,
   }
 
   try {
+    // Alternatives can overlap. Only accepted items undergo a combined check.
+    for (const ref of refs) {
+      await previewEditBatch(projectRoot, values.scope_id, { operation: values.operation, candidates: [ref] }, 0);
+    }
+    if (refs.length) prepared.awaitingCandidates = refs;
     requireValid(await validateProjectFiles(prepared.manifest, manifestPath, {
       skipPendingArtifacts: Boolean(prepared.index || (lock && !sessionNoteTarget)),
     }));

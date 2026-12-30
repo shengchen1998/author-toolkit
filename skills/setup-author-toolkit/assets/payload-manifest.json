@@ -204,7 +204,7 @@
     },
     {
       "path": "scripts/lib/execution-summary.mjs",
-      "sha256": "4f899ade1ec8b0beb1123263857d6a0e68d4c552fa8008092f3d096f683f9157"
+      "sha256": "83167955a8e80a07ccee4693ab480f244f0ad9bcc9bbe92a0f3243d207ddaf2e"
     },
     {
       "path": "scripts/lib/finding-decisions.mjs",
@@ -220,7 +220,7 @@
     },
     {
       "path": "scripts/lib/finding-recording.mjs",
-      "sha256": "c9f40536e6da535491ff7d4341dd2366d046b0cc1922e3a90cba57b8cb54178b"
+      "sha256": "ab476f5e9a0a5aa4663d370dc7e40ee5ed1a2722c1e485c4cce48582aaaef9da"
     },
     {
       "path": "scripts/lib/findings.mjs",
@@ -228,7 +228,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "81858a632c0c411551a4566bbeaea4ad735a8d176ec0c5c730a99bf73b5e0b3f"
+      "sha256": "8998f33c47457db60340ac5375b6005723ca3b6e977cd94069a3cfb6e1c6dfca"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -260,7 +260,7 @@
     },
     {
       "path": "scripts/lib/pending-artifacts.mjs",
-      "sha256": "8d3e0b504fb1e493708f5bf4344c10640968846a7c842e236397c9eacdf0a4f8"
+      "sha256": "6c0b82bfbd712bb6ea0d1d5cc97d8522d074ac7b656fe805e50c236181bdb72f"
     },
     {
       "path": "scripts/lib/project-files.mjs",
@@ -272,7 +272,7 @@
     },
     {
       "path": "scripts/lib/project-inspection.mjs",
-      "sha256": "eb72b89ec8743203b1ce7140015a14d79cdc437dc4c25cd67595a50da514b9ad"
+      "sha256": "109208e3d6edb02cf0a19d76e2f0e96ff61a3c4fd54b9ca45b556759cef5d7bb"
     },
     {
       "path": "scripts/lib/project-scaffold.mjs",
@@ -296,7 +296,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "94a274500dac164b0ffea03a349e05fc5a87daff93f7334a1a1398c92ed77bd8"
+      "sha256": "4b260d5ac1caa7c103a83986fac5d6dab045b622d336cceac09ae9849b207fb3"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -304,11 +304,11 @@
     },
     {
       "path": "scripts/lib/review-draft.mjs",
-      "sha256": "53d6db9774db26188281e32c250e04b58b51b8818b30d6001add5c1bf6894651"
+      "sha256": "8aa3ac5dc982091f899b1a006fc650360835d33a8a778186532b56ac53fad252"
     },
     {
       "path": "scripts/lib/review-job-advance.mjs",
-      "sha256": "0eaf2ce874cead338aa1fc0ed26e109a3529ec96e47b853bbeb6c14d40f19689"
+      "sha256": "6008dcc72b134b8279b9447ba72329344aa352200cc9c514c37e5a34791e5dfc"
     },
     {
       "path": "scripts/lib/review-job-prepare.mjs",
@@ -328,7 +328,7 @@
     },
     {
       "path": "scripts/lib/review-synthesis.mjs",
-      "sha256": "f9507a76152849c0fab6dc32828fd93e07342596664b855153a4e0308722ec86"
+      "sha256": "42bfba688febab24459f3f550d247ca0d19229bb097eaa49a1fbd74d17718270"
     },
     {
       "path": "scripts/lib/review.mjs",
@@ -424,7 +424,7 @@
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "e530f2810303e6351debe2cadc77b86b09c2823734e5e888d75c7f169f96408b"
+      "sha256": "2e3e9471373875c244c308e212365260c6c10e57ee42d53a8d55968d9fea2916"
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
@@ -464,11 +464,11 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "257ffddd3ed5429721fd6570998416b9331386356a6e877d230ed548bcd7ae75"
+      "sha256": "bdd16e9b1f916f0ac569a32c996fddbca7bf4826852eb53554e9d459041ec3da"
     },
     {
       "path": "scripts/set-pending.mjs",
-      "sha256": "5f40df6cda5f5ede36c2ff00b07c30480b300978d929b30313878057bcdfe312"
+      "sha256": "8ed1a4089bf7eb02957f9d294a433bfc22e380ef692d5ba19c7febbaa383d4be"
     },
     {
       "path": "scripts/setup-report.mjs",
@@ -476,11 +476,11 @@
     },
     {
       "path": "scripts/stage-review.mjs",
-      "sha256": "f93262f47c6eddc81a0d27fb37f9a92e377958e00e3780b73923d67838b17c8c"
+      "sha256": "8d189555cd65523485c8aaaed5b841399e66dbd105bacc535a0ff66c1d82a934"
     },
     {
       "path": "scripts/status.mjs",
-      "sha256": "b2a775b2123524cfde263faf9ed512c4046468b3354e9f648584f573dade9db8"
+      "sha256": "cd988bc4ac36bb4fbd296dd977146d8e529ea62532d836bfacc043ab6c29ff7d"
     },
     {
       "path": "scripts/terminology.mjs",

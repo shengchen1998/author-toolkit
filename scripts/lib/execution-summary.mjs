@@ -12,11 +12,13 @@ export function unverifiedOperationGroups(approvals) {
   }));
 }
 
-export function summarizeExecution(execution) {
+export function summarizeExecution(execution, { maxGroups = Infinity } = {}) {
   const { unverified, ...summary } = execution;
+  const groups = unverifiedOperationGroups(unverified);
   return {
     ...summary,
-    unverified_by_operation: unverifiedOperationGroups(unverified),
+    unverified_by_operation: groups.slice(0, maxGroups),
+    ...(groups.length > maxGroups ? { omitted_operation_count: groups.length - maxGroups } : {}),
   };
 }
 

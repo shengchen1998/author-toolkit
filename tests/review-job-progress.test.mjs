@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -13,10 +13,13 @@ async function fixture(t, perspective = "standards", chunkCount = 1) {
   const project = await mkdtemp(path.join(output, "review-progress-"));
   t.after(() => rm(project, { recursive: true, force: true }));
   await cp(exampleRoot(), project, { recursive: true });
-  function run(script, args, input, error) {
+  function run(script, args, input, error, failure) {
     const result = spawnSync(process.execPath, [
       path.join(root, "skills/setup-author-toolkit/scripts", script + ".mjs"), ...args, "--json",
-    ], { cwd: project, encoding: "utf8", input: JSON.stringify(input) });
+    ], {
+      cwd: project, encoding: "utf8", input: JSON.stringify(input),
+      env: { ...process.env, AUTHOR_TOOLKIT_TEST_FAILURE: failure },
+    });
     if (error) {
       assert.equal(result.status, 1, result.stdout || result.stderr);
       assert.match(result.stderr + result.stdout, error);
@@ -39,7 +42,7 @@ async function fixture(t, perspective = "standards", chunkCount = 1) {
     return run("validate", [...selection, ...extra], undefined, error)?.checks.at(-1);
   }
   const tracker = path.join(project, paths.audit_tracker);
-  async function publish(unit, inputs = unit.inputs, error, extra = []) {
+  function stage(unit, inputs = unit.inputs, unbound = false) {
     const { stage, audit, sources, inputs: assigned, ...identity } = unit;
     const notes = Object.entries(identity).map(([key, value]) => `${key}=${value}`).join("; ");
     const engine = {
@@ -48,20 +51,26 @@ async function fixture(t, perspective = "standards", chunkCount = 1) {
     };
     const body = "## Language coverage\n\nfull\n\n## Review coverage\n\nAssigned passages examined.";
     const draft = { body, engine, inputs, findings: [] };
-    const staged = run("stage-review", error ? ["--project-root", "."] : selection, draft);
+    const staged = run("stage-review", unbound ? ["--project-root", "."] : selection, draft);
     const target = `reports/units/${unit.unit}.md`;
     const envelope = {
       schema_version: "2.0.0", stage, language: "en", skill: { name: "author-review" }, audit, inputs, engine,
     };
-    const before = await readFile(tracker, "utf8");
-    await writeFile(path.join(project, staged.body_path), body);
-    await writeFile(path.join(project, staged.envelope_path), JSON.stringify(envelope));
-    await writeFile(path.join(project, staged.dispositions_path), "[]");
-    const result = run("scaffold-report", [
+    const evidence = ["--review-draft-count", "0", "--review-draft-sha256", staged.sha256];
+    run("stage-review", ["--project-root", ".", "--finalize", staged.path, ...evidence],
+      { body, envelope, dispositions: [] });
+    const args = [
       "--manifest", ".author-toolkit/project.json", "--review-job", job.path,
       "--body", staged.body_path, "--envelope", staged.envelope_path, "--review-draft", staged.path,
-      "--review-dispositions", staged.dispositions_path, "--review-draft-count", "0", "--review-draft-sha256", staged.sha256,
-      "--record-findings", ...(extra.includes("--preview") ? [] : ["--output", target, "--cleanup-inputs"]), ...extra,
+      "--review-dispositions", staged.dispositions_path, ...evidence, "--record-findings",
+    ];
+    return { args, staged, target };
+  }
+  async function publish(unit, inputs = unit.inputs, error, extra = []) {
+    const before = await readFile(tracker, "utf8");
+    const { args, staged, target } = stage(unit, inputs, Boolean(error));
+    const result = run("scaffold-report", [
+      ...args, ...(extra.includes("--preview") ? [] : ["--output", target, "--cleanup-inputs"]), ...extra,
     ], undefined, error);
     if (error) {
       assert.equal(await readFile(tracker, "utf8"), before);
@@ -80,7 +89,7 @@ async function fixture(t, perspective = "standards", chunkCount = 1) {
   function projectNext(previous, report, error, digest = previous.synthesis_input_sha256) {
     return advance(previous.sha256, report, error, digest, ["--next-synthesis-input"]);
   }
-  return { project, job, jobFile, validate, publish, advance, projectNext, tracker };
+  return { project, job, jobFile, validate, stage, publish, advance, projectNext, tracker, run };
 }
 
 function noProjection(result) {
@@ -229,4 +238,129 @@ test("fresh progress requires the reader's own state and never exports a synthes
   assert.equal(book.synthesis, undefined);
   assert.equal(book.review_unit.context_source, volume.review_unit.context_source);
   assert.equal(advance(book.sha256, await publish(book.review_unit)).next, "collect");
+});
+
+test("combined publication binds each advance to this job, report and dispatch through the book", async (t) => {
+  const { project, job, jobFile, validate, publish, stage, tracker, run } = await fixture(t);
+  const unit = validate().review_unit;
+  const flags = ["--advance-job", job.sha256];
+  await publish({ ...unit, reviewer: "old-job" }, undefined, /reviewer does not match/, flags);
+  await publish(unit, undefined, /review job changed/, ["--advance-job", "0".repeat(64)]);
+  await publish(unit, undefined, /applies only/, [...flags, "--synthesis-input-sha256", job.sha256]);
+  const { args, target, staged } = stage(unit);
+  const before = await readFile(tracker, "utf8");
+  const original = path.join(project, staged.path);
+  const file = path.join(project, target);
+  await mkdir(path.dirname(file));
+  await writeFile(file, "Earlier attempt");
+  run("scaffold-report", [...args, "--output", target, "--cleanup-inputs", ...flags], undefined, /already exists/);
+  assert.equal(await readFile(file, "utf8"), "Earlier attempt");
+  assert.equal(await readFile(tracker, "utf8"), before);
+  assert.equal(sha256(await readFile(original)), staged.sha256);
+  assert.equal(sha256(await readFile(jobFile)), job.sha256);
+  await rm(file);
+
+  const attempt = [...args, "--output-dir", "reports/units", ...flags];
+  const chunk = run("scaffold-report", attempt);
+  const volume = chunk.review_job;
+  assert.equal(volume.next, "volume:volume-1");
+  assert.equal((await readJson(jobFile)).chunks[0].report, chunk.path);
+  assert.equal(volume.synthesis_input.inputs.at(-1).version, chunk.sha256);
+  const registered = await readFile(tracker, "utf8");
+  run("scaffold-report", attempt, undefined, /review job changed/);
+  assert.equal(await readFile(tracker, "utf8"), registered);
+  assert.equal(sha256(await readFile(jobFile)), volume.sha256);
+
+  const publishFlags = (step) => ["--advance-job", step.sha256, "--synthesis-input-sha256", step.synthesis_input_sha256];
+  await publish(volume.review_unit, undefined, /require --synthesis-input-sha256/, ["--advance-job", volume.sha256]);
+  await publish(volume.review_unit, undefined, /mismatch with dispatch/, [...publishFlags(volume).slice(0, -1), job.sha256]);
+  assert.equal(sha256(await readFile(jobFile)), volume.sha256);
+  const parent = await publish(volume.review_unit, undefined, undefined, publishFlags(volume));
+  assert.equal(parent.cleaned_inputs.length, 4);
+  const book = parent.review_job;
+  assert.equal(book.synthesis.report, parent.path);
+  assert.equal(book.synthesis.synthesis_input_sha256, volume.synthesis_input_sha256);
+  assert.equal(book.next, "book");
+  const final = await publish(book.review_unit, undefined, undefined, publishFlags(book));
+  assert.equal(final.review_job.next, "collect");
+  assert.equal(final.review_job.synthesis.report_sha256, final.sha256);
+  assert.equal(validate().job_sha256, final.review_job.sha256);
+});
+
+test("interrupted review registration preserves the four inputs and resumes without another report", async (t) => {
+  const { project, job, jobFile, validate, stage, advance, tracker, run } = await fixture(t, "intent");
+  const { args, staged } = stage(validate().review_unit);
+  const dir = "reports/units";
+  const attempt = [...args, "--output-dir", dir, "--advance-job", job.sha256, "--cleanup-inputs"];
+  const before = await readFile(tracker, "utf8");
+  run("scaffold-report", attempt, undefined, /report recorded at .*review-job advance.*injected failure/, "review-job-advance");
+  const registered = await readFile(tracker, "utf8");
+  assert.notEqual(registered, before);
+  const files = await readdir(path.join(project, dir));
+  assert.equal(files.length, 1);
+  const report = path.posix.join(dir, files[0]);
+  assert.ok(registered.includes(report));
+  run("scaffold-report", attempt, undefined, /already exists.*resume with review-job advance/);
+  assert.equal(sha256(await readFile(jobFile)), job.sha256);
+  assert.equal(await readFile(tracker, "utf8"), registered);
+  await writeFile(tracker, before);
+  run("scaffold-report", attempt, undefined, /already exists.*missing Audit runs entry/);
+  assert.deepEqual(await readdir(path.join(project, dir)), files);
+  for (const relative of [staged.path, staged.envelope_path, staged.body_path, staged.dispositions_path]) {
+    assert.ok((await readFile(path.join(project, relative))).length);
+  }
+  await writeFile(tracker, registered);
+  const sha = sha256(await readFile(path.join(project, report)));
+  assert.equal(advance(job.sha256, { path: report, sha256: sha }).next, "volume:volume-1");
+  assert.equal(await readFile(tracker, "utf8"), registered);
+});
+
+test("combined publication leaves fresh review to its reader-state transition", async (t) => {
+  const { job, validate, publish } = await fixture(t, "fresh");
+  await publish(validate().review_unit, undefined, /save fresh reader-state/, ["--advance-job", job.sha256]);
+  assert.equal(validate().job_sha256, job.sha256);
+});
+
+test("combined publication requires a complete original draft and a direct report path", async (t) => {
+  const { project, job, validate, stage, tracker, run } = await fixture(t);
+  const { args, staged } = stage(validate().review_unit);
+  const before = await readFile(tracker, "utf8");
+  const attempt = [...args, "--advance-job", job.sha256];
+  const out = ["--output", "./reports//units/c1.md"];
+  const older = stage(validate().review_unit).staged;
+  for (const field of ["body_path", "envelope_path", "dispositions_path"]) {
+    const mixed = attempt.map((value) => value === staged[field] ? older[field] : value);
+    run("scaffold-report", [...mixed, ...out, "--cleanup-inputs"], undefined, /same stage-review attempt/);
+    assert.ok((await readFile(path.join(project, older[field]))).length);
+  }
+  const original = path.join(project, staged.path);
+  const bytes = await readFile(original);
+  const incomplete = '{"findings":[]}';
+  await writeFile(original, incomplete);
+  run("scaffold-report", [...attempt.map((value) => value === staged.sha256 ? sha256(incomplete) : value), ...out],
+    undefined, /draft requires a body/);
+  await writeFile(original, bytes);
+  const alias = path.join(project, "reports/alias");
+  await symlink(path.join(project, "manuscript"), alias);
+  for (const target of [["--output", "reports/alias/unit.md"], ["--output-dir", "reports/alias/new"]]) {
+    run("scaffold-report", [...attempt, ...target], undefined, /non-symlink report directory/);
+  }
+  await assert.rejects(readdir(path.join(project, "manuscript/new")), { code: "ENOENT" });
+  assert.equal(await readFile(tracker, "utf8"), before);
+  assert.equal(validate().job_sha256, job.sha256);
+  const published = run("scaffold-report", [...attempt, ...out]);
+  assert.equal(published.path, "reports/units/c1.md");
+  assert.equal(published.review_job.synthesis_input.inputs.at(-1).path, published.path);
+});
+
+test("failed tracker readback retains the registered report for verification and advance only", async (t) => {
+  const { project, job, validate, stage, tracker, run, advance } = await fixture(t);
+  const { args, target, staged } = stage(validate().review_unit);
+  run("scaffold-report", [...args, "--advance-job", job.sha256, "--output", target, "--cleanup-inputs"],
+    undefined, /report retained.*tracker replaced/, "record-findings-verification");
+  assert.equal(validate().job_sha256, job.sha256);
+  assert.ok((await readFile(tracker, "utf8")).includes(target));
+  assert.equal(sha256(await readFile(path.join(project, staged.path))), staged.sha256);
+  const report = await readFile(path.join(project, target));
+  assert.equal(advance(job.sha256, { path: target, sha256: sha256(report) }).next, "volume:volume-1");
 });

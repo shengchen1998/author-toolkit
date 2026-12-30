@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { extractReportEnvelope, prepareReviewJob, stageReviewDraft } from "../scripts/lib/index.mjs";
+import { extractReportEnvelope, finalizeReviewDraft, prepareReviewJob, stageReviewDraft } from "../scripts/lib/index.mjs";
 import { trackerAuditRunReports } from "../scripts/lib/tracker.mjs";
 import { exampleRoot, readManifest, readReport, root } from "./helpers.mjs";
 
@@ -78,6 +78,63 @@ test("review staging leaves linked toolkit or temporary directories untouched", 
   }
 });
 
+test("caller finalization requires the exact draft, paths and strict UTF-8 JSON without project history", async (t) => {
+  const project = await fixture(t);
+  await mkdir(path.join(project, ".author-toolkit"));
+  const original = Buffer.from(JSON.stringify({ ...draft, findings: [] }));
+  const staged = await stageReviewDraft(project, original);
+  const inputs = { body: "第一卷\r\n「灯熄了。」\n", envelope: { engine: draft.engine }, dispositions: [] };
+  const bytes = Buffer.from(JSON.stringify(inputs));
+  const finalize = (data, patch = {}) => finalizeReviewDraft(project, data, { ...staged, ...patch });
+  await assert.rejects(finalize(bytes, { sha256: "f".repeat(64) }), /--review-draft-sha256/);
+  await assert.rejects(finalize(bytes, { finding_count: 1 }), /--review-draft-count/);
+  for (const file of [path.join(project, staged.path), `./${staged.path}`, staged.path.replace("/.tmp", "/x/../.tmp"),
+    staged.path.replace(/review-.*\.draft/, "manual.draft"), staged.envelope_path]) {
+    await assert.rejects(finalize(bytes, { path: file }), /staged draft path/);
+  }
+  await assert.rejects(finalize(Buffer.from([255])), /utf-8/i);
+  await assert.rejects(finalize(Buffer.from(bytes.toString().replace(/}$/, ',"body":"x"}'))), /duplicate keys/);
+  for (const patch of [{ body: "" }, { body: "\ud800" }, { envelope: [] }, { dispositions: {} }, { path: "x" }]) {
+    await assert.rejects(finalize(Buffer.from(JSON.stringify({ ...inputs, ...patch }))), /requires exactly/);
+  }
+  assert.deepEqual(await readdir(path.join(project, ".author-toolkit/.tmp")), [path.basename(staged.path)]);
+  assert.deepEqual(await finalize(bytes), staged);
+  await assert.rejects(finalize(Buffer.from(JSON.stringify({ ...inputs, body: "重试" }))), { code: "EEXIST" });
+  assert.deepEqual(await readFile(path.join(project, staged.path)), original);
+  assert.equal(await readFile(path.join(project, staged.body_path), "utf8"), inputs.body);
+  assert.equal(await readFile(path.join(project, staged.dispositions_path), "utf8"), "[]");
+});
+
+test("caller finalization rejects aliases and rolls back only files created by this attempt", async (t) => {
+  const project = await fixture(t);
+  await mkdir(path.join(project, ".author-toolkit"));
+  const original = Buffer.from(JSON.stringify(draft));
+  const staged = await stageReviewDraft(project, original);
+  const bytes = Buffer.from(JSON.stringify({ body: draft.body, envelope: {}, dispositions: [] }));
+  const finalize = () => finalizeReviewDraft(project, bytes, staged);
+  const temporary = path.join(project, ".author-toolkit/.tmp");
+  const file = path.join(project, staged.path);
+  const existing = path.join(project, "prior.json");
+  await writeFile(existing, original);
+  await symlink(existing, path.join(project, staged.dispositions_path));
+  await assert.rejects(finalize(), { code: "EEXIST" });
+  assert.deepEqual((await readdir(temporary)).sort(), [staged.path, staged.dispositions_path].map((p) => path.basename(p)).sort());
+  assert.deepEqual(await readFile(existing), original);
+  assert.deepEqual(await readFile(file), original);
+  await rm(file);
+  await link(existing, file);
+  await assert.rejects(finalize(), /without aliases/);
+  await rm(file);
+  await symlink(existing, file);
+  await assert.rejects(finalize(), /without aliases/);
+  await rm(file);
+  await writeFile(file, original);
+  const other = path.join(project, "other");
+  await rename(temporary, other);
+  await symlink(other, temporary, "dir");
+  await assert.rejects(finalize(), /without aliases/);
+});
+
 test("installed review CLIs retain all four inputs on failure and clean them after registration", async (t) => {
   const project = await fixture(t);
   await cp(exampleRoot(), project, { recursive: true });
@@ -91,12 +148,19 @@ test("installed review CLIs retain all four inputs on failure and clean them aft
   const review = JSON.parse(staged.stdout);
   const { id, audit } = draft.findings[0];
   const files = [review.path, review.body_path, review.envelope_path, review.dispositions_path];
-  const contents = [
-    input, `${draft.body}\n## Review reconciliation`,
-    JSON.stringify({ audit, skill: { name: "author-review" }, engine, findings: draft.findings }),
-    JSON.stringify([{ source_id: id, finding_id: id }]),
-  ];
-  for (let i = 1; i < files.length; i++) await writeFile(path.join(project, files[i]), contents[i]);
+  const body = `${draft.body}\n## Review reconciliation`;
+  const envelope = { audit, skill: { name: "author-review" }, engine, findings: draft.findings };
+  const dispositions = [{ source_id: id, finding_id: id }];
+  const contents = [input, body, JSON.stringify(envelope), JSON.stringify(dispositions)];
+  const finalize = (...args) => spawnSync(process.execPath, [
+    path.join(scripts, "stage-review.mjs"), "--project-root", ".", "--finalize", review.path, "--json", ...args,
+  ], { ...options, input: JSON.stringify({ body, envelope, dispositions }) });
+  const evidence = ["--review-draft-sha256", review.sha256, "--review-draft-count", String(review.finding_count)];
+  assert.equal(finalize().status, 2);
+  assert.equal(finalize(...evidence, "--review-job", "unexpected").status, 2);
+  const finalized = finalize(...evidence);
+  assert.equal(finalized.status, 0, finalized.stderr);
+  assert.deepEqual(JSON.parse(finalized.stdout), review);
   const publish = () => spawnSync(process.execPath, [
     path.join(scripts, "scaffold-report.mjs"), "--manifest", ".author-toolkit/project.json",
     "--preset", "current-scope-review", "--scope-id", scope.scope_id, "--output-dir", "reports/reviews",

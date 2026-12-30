@@ -113,6 +113,9 @@ test("successful full summaries bound project-wide stale findings and preserve t
     blocked_pending_action: blocked,
   });
   assert.ok(JSON.stringify(summary).length < JSON.stringify(before).length + 128);
+  const statusArgs = ["--manifest", manifestPath, "--scope-id", evidenceScopeId, "--require-execution", "--json", "--summary"];
+  assert.deepEqual(JSON.parse(run("scripts/status.mjs", statusArgs)), summary.status);
+  assert.deepEqual(JSON.parse(run(path.join(setup, "scripts/status.mjs"), statusArgs)), summary.status);
   const complete = check().status.recorded_blockers;
   assert.equal(complete.stale_findings.length, rows.length);
   assert.deepEqual(check("--details").status.recorded_blockers, complete);

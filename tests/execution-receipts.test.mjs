@@ -386,6 +386,34 @@ test("status text groups unverified approvals while scoped JSON retains complete
   assert.equal(result.evidence.operation_specific, "not_evaluated");
 });
 
+test("status JSON summary bounds legacy operation groups without weakening strict execution", async (t) => {
+  const project = await fixture(t);
+  const args = ["--manifest", project.manifestPath, "--scope-id", targetScope, "--summary"];
+  const missingJson = runCli("status.mjs", args);
+  assert.equal(missingJson.status, 2);
+  assert.match(missingJson.stderr, /--summary requires --json/);
+
+  const tracker = await readFile(project.trackerPath, "utf8");
+  const rows = Array.from({ length: 201 }, (_, index) =>
+    approvalRow(`EXTRA-${100 + index}`, "edit", `legacy-${index % 200}`, targetScope, "manuscript/chapter-01.md"),
+  );
+  await writeFile(project.trackerPath, tracker.replace(approvalTable, `${approvalTable}\n${rows.join("\n")}`));
+  const ordinary = runCli("status.mjs", [...args, "--json"]);
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+  const strict = runCli("status.mjs", [...args, "--json", "--require-execution"]);
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /Execution gate failed: 201 unverified approvals/);
+  assert.equal(strict.stdout, ordinary.stdout);
+  const { execution } = JSON.parse(strict.stdout);
+  assert.equal(execution.unverified_count, rows.length);
+  assert.equal(execution.unverified, undefined);
+  assert.equal(execution.unverified_by_operation.length, 12);
+  assert.equal(execution.omitted_operation_count, 188);
+  assert.deepEqual(execution.unverified_by_operation[0], {
+    operation: "legacy-0", count: 2, first: "EXTRA-100", last: "EXTRA-300",
+  });
+});
+
 test("status operation summaries preserve interleaved first and last approval IDs", async (t) => {
   const project = await fixture(t);
   const groupedRows = [

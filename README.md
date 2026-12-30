@@ -807,6 +807,11 @@ strategy retains those judgments at operation gates. It runs strict status whene
 it determines or claims current-draft revision convergence, before entering
 `write-fiction`, `revise-fiction`, or `revise-request` with a base scope, and
 before entering `revise-increment` with a previous scope.
+For the same scope and unchanged state, reuse the strict execution result
+from `check.mjs --full --json --summary` within this invocation. For status
+alone, `status.mjs --json --summary` groups stale findings by operation and
+shows up to 12 unverified approval groups. All approvals count toward the
+gate. Omit `--summary` for individual records.
 A recorded statement of that state or a
 current-scope-review pending action does not replace that check. A failed strict
 check records a `blocked` pending action; it does not alter approvals or manufacture
@@ -858,6 +863,12 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   The validated projection and `PROJECT_STATE.md` show the last session note
   added for the pending operation and the last other path in the list.
   Without a matching session they show the first two paths.
+- Keep only actual choices under `Author decisions`, using `none` between
+  decisions. When awaiting a literal edit, add `--awaiting-candidate C5`
+  to `set-pending.mjs` for the new note, or supply the full `NOTE#C5`
+  on recovery. Each reference must match the operation, scope and source
+  version. The CLI retains the notes and returns `awaiting_candidates`.
+  A pending choice grants no approval.
 - `record-scope.mjs` records a proposed scope with ordered current manuscript
   hashes under the shared write lock. After explicit author confirmation,
   `--confirm` accepts only the exact unchanged proposed record; it never silently
@@ -1075,14 +1086,15 @@ a claim that unread target-scope text was covered.
 
 At `next: "collect"` the job has no further synthesis. Only for an intent or
 standards job with `next` set to `volume:<volume_id>` or `book`, use the next
-`synthesis_input` and its digest from `review-job.mjs advance --next-synthesis-input`
+`synthesis_input` and its digest from `review_job` or, on separate advancement,
+`review-job.mjs advance --next-synthesis-input`
 when the report just linked is the only direct child. On resume or when
 these fields are absent, run
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`
 with each direct child's published hash. The reviewer receives only
 `synthesis_input` from the job check alongside the permitted assignment inputs.
 It carries manuscript and child versions, source ranges and this round's observations without ID mappings,
-decision history or caller commentary. For these syntheses `review-job.mjs advance`
+decision history or caller commentary. Pass this JSON directly to the reviewer. Advancing these syntheses
 requires `--synthesis-input-sha256 HASH` from dispatch. It checks the digest against
 the verified child reports. Save the returned `synthesis` reference with the actual
 dispatch details in the session note. The linked report's `inputs` preserve the child
@@ -1203,10 +1215,13 @@ job's linked reader-state. This also checks completed reports against their
 assigned manuscript and child versions. With `--json`, `job_sha256` and any
 next `review_unit` give the caller the checked job hash, assignment and inputs.
 `check --full` verifies counts for selected jobs matching the confirmed scope.
-Use `scaffold-report.mjs --review-job PATH` for each unit. After checking the
-reading and coverage, save any fresh reader-state and use `review-job.mjs advance`
-with the job and registered report paths and hashes. A failed check leaves the
-job unchanged. See [Caller loop](skills/author-review/references/chunked-review.md#caller-loop) for recovery.
+For a ready intent or standards unit, check reading, isolation and coverage,
+then use `scaffold-report.mjs --review-job PATH --advance-job JOB_SHA256` with
+`--record-findings --json`. The CLI links only the report it just registered.
+Use `review_job` for the updated job and next assignment. For fresh review,
+publish separately, save reader-state and use `review-job.mjs advance`.
+On failure verify the report, tracker and job before continuing. If registration
+succeeded but the link is missing, recover with `advance` alone. See [Caller loop](skills/author-review/references/chunked-review.md#caller-loop) for recovery.
 The caller checks evidence and continues authorized work
 through volume and book synthesis and collection in the same turn. `collect`
 alone evaluates existing evidence and returns gaps.
@@ -1219,7 +1234,8 @@ When replanning, the agent tracks unfinished work by finding ID or request
 in `Plan changes`. It distinguishes returning issues from new observations
 and checks the versions before attributing a problem to an edit. Ready work
 normally stays ahead of independent new suggestions. Before repeating a review,
-the agent identifies the missing evidence for the next item. One review on
+the agent records the affected finding IDs or request, missing evidence,
+changed dependencies and why no independent work can proceed. One review on
 the same inputs can support several rechecks. All required perspectives and
 coverage on the latest text still apply.
 
@@ -1287,6 +1303,11 @@ checks and resubmits. The caller checks narrative references separately.
 Leave the `## Review reconciliation` heading to the CLI. Staging and
 publication reject that heading in the supplied body. Each attempt gets a
 unique path and separate names for the final inputs.
+After reconciliation the caller runs
+`stage-review.mjs --project-root DIR --finalize DRAFT_PATH --review-draft-sha256 HASH --review-draft-count N`
+with a UTF-8 JSON object containing `body`, `envelope` and `dispositions` on
+stdin. Use the returned paths. The CLI never overwrites existing inputs.
+With `--advance-job`, `--cleanup-inputs` waits for the job update.
 Pass the returned `path`, `sha256` and `finding_count` to `scaffold-report.mjs`
 as `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`.
 Supply `--review-dispositions FILE` mapping every provisional ID to a final

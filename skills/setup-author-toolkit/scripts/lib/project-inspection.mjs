@@ -9,6 +9,7 @@ import {
   validateProjectFiles,
   validateScopeCurrency,
 } from "./project-files.mjs";
+import { REPORT_STAGES } from "./schemas.mjs";
 import { trackerFindingRows, validateTracker } from "./tracker.mjs";
 
 function failure(message) {
@@ -50,6 +51,16 @@ export async function inspectManifestValue(manifest, manifestPath, { scopeId, ex
     check("executions", await inspectExecutionReceipts(manifest, manifestPath, { scopeId, expectedReceipt }));
   }
   return { valid: checks.every((result) => result.valid), manifest, checks };
+}
+
+export function summarizeRecordedBlockers({ stale_findings, ...blockers }) {
+  const counts = {};
+  for (const { operation } of stale_findings) {
+    // Older trackers can contain free-form Stage values. Bound the summary to the report vocabulary.
+    const key = REPORT_STAGES.includes(operation) ? operation : "other";
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return { ...blockers, stale_by_operation: counts };
 }
 
 export async function inspectProjectStatus(manifest, manifestPath, { scopeId } = {}) {

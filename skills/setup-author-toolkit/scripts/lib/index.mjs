@@ -69,13 +69,13 @@ export { readMarkdownSections, selectMarkdownSections } from "./markdown-section
 export { recordScope } from "./scope.mjs";
 export { reportInputHashes } from "./report-inputs.mjs";
 export { parseJson, resolveProjectInput } from "./state-files.mjs";
-export { stageReviewDraft } from "./review-draft.mjs";
+export { finalizeReviewDraft, stageReviewDraft } from "./review-draft.mjs";
 export { prepareReviewJob } from "./review-job-prepare.mjs";
 export { advanceReviewJob } from "./review-job-advance.mjs";
 export { inspectReviewReports } from "./review-synthesis.mjs";
 export { reviewMatches } from "./review-matches.mjs";
 export { cleanupTemporaryInputs } from "./tmp-cleanup.mjs";
-export { inspectManifestValue, inspectProjectManifest, inspectProjectStatus } from "./project-inspection.mjs";
+export { inspectManifestValue, inspectProjectManifest, inspectProjectStatus, summarizeRecordedBlockers } from "./project-inspection.mjs";
 export { initializeExistingProject } from "./project-initialization.mjs";
 export { scaffoldNewProject } from "./project-scaffold.mjs";
 export { inspectNavigationCache, markNavigationCacheStale } from "./navigation-cache.mjs";

@@ -64,7 +64,7 @@ Before dispatch, allocate one consecutive ID block per uppercase `<PREFIX>` for 
 node <setup-skill-root>/scripts/findings.mjs next-finding-id <PREFIX> --manifest <project-root>/.author-toolkit/project.json --count <N>
 ```
 
-Split the returned `ids` into disjoint provisional ranges for reviewers and callees. Allocation reads tracker and report history, including stale reports, without reserving IDs. Reconcile concurrent conflicts on ingestion.
+Split `ids` into disjoint provisional ranges. Allocation checks the tracker and report history, including stale reports. Recheck conflicts at ingestion because allocation reserves nothing.
 
 Reconcile IDs. For single reports, even clean ones, use `scaffold-report.mjs --record-findings --cleanup-inputs --json` for disposable inputs. Submit multi-report batches together.
 
@@ -72,7 +72,7 @@ Reconcile IDs. For single reports, even clean ones, use `scaffold-report.mjs --r
 node <setup-skill-root>/scripts/findings.mjs record-findings --manifest <project-root>/.author-toolkit/project.json --report <report-path> [--report <report-path>...]
 ```
 
-Use new immutable reports under `paths.reports` (relative to project root). Require the standard `Audit runs` table before ingestion. Each report upserts one row by path, including `findings=0` when clean. New findings enter as `open`. Existing IDs update only location and current report, preserving status, reason and timestamp. Handle decisions, currency and brief/cache refresh separately. Reserve manual tracker edits for recovery.
+Use immutable reports under `paths.reports`. Require `Audit runs` and upsert one row per path, including `findings=0` when clean. New findings enter as `open`. Existing IDs update only location and current report, preserving status, reason and timestamp. Handle decisions, currency and brief/cache refresh separately. Reserve manual tracker edits for recovery.
 
 ## Review matches
 
@@ -126,7 +126,7 @@ Output is in deterministic inventory order, not confirmed reading order. When th
 Use [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope) and the CLI for every shared report v2.
 
 ```bash
-node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE] [--review-job PATH] [--preview-sha256 HASH] [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...] [--fill-inventory]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...] [--fill-inventory]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
 Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path`, `report_id` (including suffixes) and Markdown `sha256`.
@@ -135,13 +135,13 @@ Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` proj
 
 For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation). After ingestion, keep the report on index or retention failure. Check tracker and index, recover only missing [registration](#coverage-index) and recheck selection.
 
-For `revise-draft` intake omit `--input` and use `--fill-inventory` with the empty template table. For all reviews follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
+For `revise-draft` intake omit `--input` and use `--fill-inventory` with the empty template table. For review inputs, preview and publication flags follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
 
-For each unit pass `--review-job PATH`. For merges or judgment changes use `--preview` without cleanup, then `--preview-sha256 HASH`.
+For `intent` and `standards` use the [Caller loop](../../author-review/references/chunked-review.md#caller-loop) for `--advance-job` and recovery. Preview merges and judgment changes first.
 
-Stage disposable inputs under `<project-root>/.author-toolkit/.tmp/` and use `--record-findings --cleanup-inputs --json`. Omit cleanup during consolidation or recovery if originals are needed. `--record-findings` publishes and ingests the report into the tracker under one lock. Failed ingestion rolls back the report or identifies its path. For [repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) add `--reuse-finding-id <ID>` per ID. Omit `technique` and `issue` on those final findings.
+With disposable inputs use `--record-findings --cleanup-inputs --json`. Omit cleanup for consolidation or recovery. `--record-findings` publishes and ingests the report into the tracker under one lock with any requested advance. On failure check the report, registration and job. For [repeats](../../revise-fiction/references/state-and-findings.md#finding-identity-across-reruns) pass `--reuse-finding-id <ID>` per ID and omit `technique` and `issue`.
 
-`--cleanup-inputs` removes regular non-symlink body, envelope and review inputs strictly within `<project-root>/.author-toolkit/.tmp/` on success (after ingestion when `--record-findings` is set). See `cleaned_inputs` in JSON. It removes nothing when validation or publication fails.
+`--cleanup-inputs` removes regular non-symlink inputs strictly within `<project-root>/.author-toolkit/.tmp/` on success, after ingestion when `--record-findings` is set and after any advance. See `cleaned_inputs`. It removes nothing when validation or publication fails.
 
 ## Coverage index
 
@@ -191,7 +191,7 @@ node <setup-skill-root>/scripts/review-brief.mjs --project-root <project-root> [
 
 Defaults: `paths.audit_tracker` and `<paths.reports>/review_brief.md`. Without `--updated-at`, an otherwise identical generated brief keeps its timestamp (`reused: true` in JSON). Lists every `resolved` and `dismissed` finding with location, reason, and current report; grants no approval and alters no decisions or manuscript. The default `<paths.reports>/review_brief.md` is not a navigation-cache input: the cache's latest-report selection excludes that path, and its finding counts come from the tracker. Regenerating the brief at its default path therefore needs no additional Digest refresh; the single refresh after the logical shared-state operation that changed the tracker still applies. Run `review-brief.mjs` serially before `check --full` (never in parallel, so `check --full` validates the refreshed brief rather than marking it `not_applicable`); `check --full` is read-only and cannot be combined with `--digest`—refresh the navigation cache afterward (via `set-pending --digest` at a stopping point).
 
-For explicit report validation, `node <setup-skill-root>/scripts/validate.mjs --report <path>...` checks duplicate/conflicting IDs; add `--tracker <path>` or `--manifest <path>` for tracker/project history (relative paths resolve against selected project root or cwd; never mix reports from separate projects).
+For ID conflicts use `validate.mjs --report <path>...` with `--tracker <path>` or `--manifest <path>` for history. Use one project per call.
 
 ## Initialize
 
@@ -217,19 +217,21 @@ After explicit author confirmation of that exact proposal:
 node <setup-skill-root>/scripts/record-scope.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --confirm [--updated-at <UTC-timestamp>]
 ```
 
-Updates only `status` and manifest `updated_at`; stops if any hash or exclusion changed (never refreshes hashes; text changes require a new proposal). See [Author approvals](../../revise-fiction/references/state-and-findings.md#author-approvals) for confirmation/creation approval rules. Both forms always emit JSON without a `--json` option.
+Updates only `status` and manifest `updated_at`. Changed hashes or exclusions require a new proposal. See [Author approvals](../../revise-fiction/references/state-and-findings.md#author-approvals) for confirmation/creation approval rules. Both forms always emit JSON without a `--json` option.
 
 ## Set pending
 
 ```bash
-node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--inherit-artifacts] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs] | --session-note-stdin] [--digest]
+node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--awaiting-candidate ID|NOTE#ID]... [--inherit-artifacts] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs] | --session-note-stdin] [--digest]
 ```
 
 Use [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes) for status and reason. The CLI keeps 8 paths inline and indexes longer lists.
 
-With `--inherit-artifacts` pass only additions. The CLI validates and deduplicates the complete list under the write lock. Omit it to replace the list. Supply other fields explicitly.
+Use `--awaiting-candidate` only for literal `modify` choices per the [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate).
 
-Use a regular non-symlink UTF-8 `--session-note-file` relative to `--project-root` or `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`). The CLI creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` once and rolls it back on update failure. The command always emits JSON without a `--json` option. Use the returned `session_note: { path }` including any suffix. `--cleanup-inputs` removes only successful file inputs in `.author-toolkit/.tmp/` (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. Recover an existing note via `--artifact` with `--digest`.
+With `--inherit-artifacts` pass only additions. The CLI checks and deduplicates the complete list under lock. Omit it to replace the list. Other fields stay explicit.
+
+The command always emits JSON without a `--json` option. Use `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`) or a regular non-symlink UTF-8 file relative to `--project-root`. The CLI creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` once, rolls it back on update failure and returns `session_note: { path }` including any suffix. `--cleanup-inputs` removes successful file inputs in `.author-toolkit/.tmp/` only (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. Recover an existing note via `--artifact` with `--digest`.
 
 At a stopping point, run `set-pending.mjs ... --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`). Use it at transitions too. Quote the heredoc for input without shell expansion.
 
@@ -237,6 +239,7 @@ At a stopping point, run `set-pending.mjs ... --session-note-stdin --digest` (or
 node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation characters --status in_progress --scope-id scope-1 --reason 'Audit character continuity' --artifact <report-path> --session-note-stdin --digest <<'EOF'
 - Operation: characters
 - Work performed: 已验证 `diagnostics` 报告和覆盖度。
+- Author decisions: none
 - Next action: 核对人物连续性。
 EOF
 ```
@@ -291,7 +294,7 @@ Prefer `--verify` on `complete-write` (rejected on all other `writes.mjs` subcom
 
 ```bash
 node <setup-skill-root>/scripts/validate.mjs --project-root <project-root>
-node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json
+node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json --scope-id <scope-id> --require-execution --json --summary
 ```
 
 The approval remains `approved`, while the receipt supplies execution evidence. `complete-write` already verifies each published file's output SHA-256 on write, so no separate post-write `shasum` probe is needed. For interruption recovery, historical execution receipts, or legacy reconciliation, see [Execution recovery and reconciliation](#execution-recovery-and-reconciliation).

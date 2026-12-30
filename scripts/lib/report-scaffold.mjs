@@ -18,17 +18,21 @@ import { readIntakeInventory } from "./intake-inventory.mjs";
 import { validateScopeCurrency } from "./project-files.mjs";
 import { proseLanguageFamily } from "./prose-coverage.mjs";
 import { assertRegularFile, quotationMatches, reportError, reportInputHashes, resolveReportDestination } from "./report-inputs.mjs";
-import { verifyReviewDraft } from "./review-draft.mjs";
+import { stagedReviewPaths, verifyReviewDraft } from "./review-draft.mjs";
+import { advanceReviewJobLocked } from "./review-job-advance.mjs";
 import { checkReviewLocations, requireReviewQuote, reviewCitations } from "./review-locations.mjs";
 import { checkReviewDecisions } from "./review-matches.mjs";
-import { applyReviewDraftIdentity, deriveReviewFindings, reconcileReview, reviewChanges } from "./review-reconciliation.mjs";
+import {
+  applyReviewDraftIdentity, deriveReviewFindings, inspectReviewDraft, reconcileReview, reviewChanges, reviewNotes,
+} from "./review-reconciliation.mjs";
 import { checkReviewPublication } from "./review-synthesis.mjs";
 import { REPORT_STAGES, validateRelativePath } from "./schemas.mjs";
-import { parseJson, sha256 } from "./state-files.mjs";
+import { parseJson, portablePath, sha256 } from "./state-files.mjs";
+import { injectTestFailure } from "./test-hooks.mjs";
 import { cleanupTemporaryInputs, isInsideRoot } from "./tmp-cleanup.mjs";
-import { splitTrackerRow, validateTrackerFindingIds } from "./tracker.mjs";
+import { splitTrackerRow, trackerAuditRunReports, validateTrackerFindingIds } from "./tracker.mjs";
 import { codeSpan } from "./tracker-history.mjs";
-import { withProjectWriteLock } from "./write-lock.mjs";
+import { withProjectWriteLock, withVerifiedProjectWriteLock } from "./write-lock.mjs";
 
 const BASELINE_DEPENDENCY_PRESETS = new Set(["diagnostics", "characters"]);
 const BASELINE_FILE = "draft-baseline.md";
@@ -163,6 +167,19 @@ async function assertAbsent(target) {
     throw error;
   }
   throw reportError(`report destination already exists: ${target}`);
+}
+
+async function checkReportDirectory(projectRoot, directory) {
+  let current = projectRoot;
+  for (const segment of path.relative(projectRoot, directory).split(path.sep)) {
+    current = path.join(current, segment);
+    try {
+      if (!(await lstat(current)).isDirectory()) throw reportError(`expected a non-symlink report directory: ${current}`);
+    } catch (error) {
+      if (error.code === "ENOENT") return;
+      throw error;
+    }
+  }
 }
 
 async function assertRegularInput(file) {
@@ -648,6 +665,21 @@ function reviewSummary({ body, reviewDraft, reviewDispositions, draftEvidence },
   return { changes, preview_sha256 };
 }
 
+// A crash can leave a report on disk before registration or before the job
+// update. Never allocate another report or assume an older one is this attempt.
+function checkUnpublishedUnit(unit, history, tracker) {
+  const prior = history.find(({ envelope }) => {
+    if (envelope.stage !== unit.stage || envelope.audit !== unit.audit ||
+        !envelope.engine?.notes?.includes(`reviewer=${unit.reviewer}`)) return false;
+    const fields = reviewNotes(envelope.engine.notes, "report");
+    return ["scope_id", "review_mode", "reviewer", "unit"].every((key) => fields.get(key) === unit[key]);
+  });
+  if (!prior) return;
+  const registered = trackerAuditRunReports(tracker).reports.has(prior.path);
+  const action = registered ? "verify registration and resume with review-job advance" : "reconcile missing Audit runs entry";
+  throw reportError(`${unit.reviewer}/${unit.unit}: report already exists at ${prior.path}, ${action}`);
+}
+
 export async function writeScaffoldedReport({
   projectRoot,
   manifestPath,
@@ -659,6 +691,7 @@ export async function writeScaffoldedReport({
   envelopeFile,
   reviewDraftFile,
   reviewJobFile,
+  advanceJob,
   previewSha256,
   reviewDraftSha256,
   reviewDraftCount,
@@ -682,6 +715,10 @@ export async function writeScaffoldedReport({
     throw reportError("--preview requires --review-draft and excludes --cleanup-inputs and --accumulate");
   }
   if (reviewJobFile !== undefined && !reviewDraftFile) throw reportError("--review-job requires --review-draft");
+  if (advanceJob && (!recordFindings || preview || accumulate || !validateRelativePath(reviewJobFile).valid ||
+      !/^[a-f0-9]{64}$/.test(advanceJob.jobSha256))) {
+    throw reportError("--advance-job requires a job SHA-256, project-relative --review-job and --record-findings at publication");
+  }
   if (previewSha256 !== undefined && (!reviewDraftFile || preview)) {
     throw reportError("--preview-sha256 requires --review-draft without --preview");
   }
@@ -703,14 +740,25 @@ export async function writeScaffoldedReport({
   let normalizedOutputDir;
   if (destination) {
     ({ reportsRoot, target } = resolveReportDestination(projectRoot, manifest, destination));
+    resolvedDestination = path.posix.normalize(destination);
+    await checkReportDirectory(projectRoot, path.dirname(target));
     await assertAbsent(target);
   } else if (outputDir) {
     ({ reportsRoot, normalizedDir: normalizedOutputDir } = resolveReportOutputDir(projectRoot, manifest, outputDir));
+    await checkReportDirectory(projectRoot, path.resolve(projectRoot, normalizedOutputDir));
   }
   const inputFiles = [bodyFile, envelopeFile, ...[reviewDraftFile, reviewDispositionsFile].filter(Boolean)];
   const stats = await Promise.all(inputFiles.map(assertRegularInput));
   if (stats.length > 2 && new Set(stats.map(({ dev, ino }) => `${dev}:${ino}`)).size !== stats.length) {
     throw reportError("review draft, dispositions, body and final envelope must be separate files");
+  }
+  if (advanceJob) {
+    const { paths } = await stagedReviewPaths(projectRoot, portablePath(projectRoot, reviewDraftFile));
+    const expected = [paths.body_path, paths.envelope_path, paths.path, paths.dispositions_path];
+    if (inputFiles.length !== expected.length || inputFiles.some((file, index) =>
+      stats[index].nlink !== 1 || portablePath(projectRoot, file) !== expected[index])) {
+      throw reportError("--advance-job requires the four unaliased inputs from the same stage-review attempt");
+    }
   }
   if (!reviewDraftFile && (reviewDraftSha256 !== undefined || reviewDraftCount !== undefined)) {
     throw reportError("--review-draft-sha256 and --review-draft-count require --review-draft");
@@ -725,6 +773,7 @@ export async function writeScaffoldedReport({
   const { draft: reviewDraft, evidence: draftEvidence } = draftBytes
     ? verifyReviewDraft(draftBytes, reviewDraftSha256, reviewDraftCount)
     : {};
+  if (advanceJob) inspectReviewDraft(reviewDraft);
   if (!body.trim()) throw reportError("report body must not be empty");
   if (/(^|\n) {0,3}```/.test(body)) {
     throw reportError("report body must not contain fenced code blocks; the CLI adds the report envelope");
@@ -810,7 +859,8 @@ export async function writeScaffoldedReport({
         checkReviewDecisions(prepared.envelope.stage, reviewDraft.findings, reviewDispositions, tracker, history);
       }
       const citations = reviewCitations(body);
-      const unit = await checkReviewPublication(projectRoot, manifest, prepared.envelope, reviewJobFile, prepared.markdown, citations);
+      const unit = await checkReviewPublication(projectRoot, manifest, prepared.envelope, reviewJobFile, prepared.markdown, citations, advanceJob);
+      if (advanceJob) checkUnpublishedUnit(unit, history, tracker);
       if (!unit) {
         const findings = [...reviewDraft.findings, ...prepared.envelope.findings];
         await verifyFindingQuotes(projectRoot, { ...prepared.envelope, findings }, true);
@@ -849,6 +899,7 @@ export async function writeScaffoldedReport({
   let result;
   let publication;
   let coverage;
+  let reviewJob;
 
   const writeAndVerifyReport = async (history = []) => {
     result = await prepareReport(history);
@@ -880,6 +931,7 @@ export async function writeScaffoldedReport({
     }
     await assertAbsent(target);
     await mkdir(path.dirname(target), { recursive: true });
+    await checkReportDirectory(projectRoot, path.dirname(target));
     const temporary = path.join(
       path.dirname(target),
       `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`,
@@ -914,7 +966,13 @@ export async function writeScaffoldedReport({
   let recordFindingsResult = null;
   if (recordFindings || reviewDraft || autoId || autoFilename || inspectPrior || resolvedEnvelope.stage === "prose") {
     const resolvedManifestPath = manifestPath ?? path.join(projectRoot, ".author-toolkit", "project.json");
-    recordFindingsResult = await withProjectWriteLock(resolvedManifestPath, manifest, async () => {
+    if (advanceJob && path.resolve(resolvedManifestPath) !== path.resolve(projectRoot, ".author-toolkit/project.json")) {
+      throw reportError("--advance-job requires the project's .author-toolkit/project.json");
+    }
+    const lock = advanceJob
+      ? (run) => withVerifiedProjectWriteLock(projectRoot, run)
+      : (run) => withProjectWriteLock(resolvedManifestPath, manifest, run);
+    recordFindingsResult = await lock(async (root) => {
       if (recordFindings || reviewDraft) {
         const recordedManifest = JSON.parse(await readFile(resolvedManifestPath, "utf8"));
         if (
@@ -943,10 +1001,24 @@ export async function writeScaffoldedReport({
           if (coverage.registration.evidence_retention?.valid === false) throw reportError("evidence retention failed");
         } else {
           await ingest();
+          if (advanceJob) {
+            injectTestFailure("review-job-advance");
+            reviewJob = await advanceReviewJobLocked(root, manifest, {
+              jobPath: reviewJobFile, jobSha256: advanceJob.jobSha256,
+              report: resolvedDestination, reportSha256: sha256(result.markdown),
+              synthesisInputSha256: advanceJob.synthesisInputSha256, nextSynthesisInput: true,
+            });
+          }
         }
         return recorded;
       } catch (error) {
+        if (error.code === "ERR_TRACKER_COMMITTED") {
+          throw reportError(`report retained at ${resolvedDestination}: ${error.message}`);
+        }
         if (recorded) {
+          if (advanceJob) {
+            throw reportError(`report recorded at ${resolvedDestination} (sha256 ${sha256(result.markdown)}), inspect ${reviewJobFile} and resume with review-job advance if unlinked: ${error.message}`);
+          }
           throw reportError(`report recorded at ${resolvedDestination}; inspect coverage before resuming: ${error.message}`);
         }
         await rollbackCreatedReport(target, resolvedDestination, error, removeFile);
@@ -970,6 +1042,7 @@ export async function writeScaffoldedReport({
     created_at: result.envelope.created_at,
     finding_count: result.envelope.findings.length,
     ...(draftEvidence ? { review_draft: draftEvidence, ...summary } : {}),
+    ...(reviewJob ? { review_job: reviewJob } : {}),
     cleaned_inputs: cleanedInputs,
     ...(coverage ? { coverage } : {}),
     ...(recordFindingsResult ? { record_findings: recordFindingsResult } : {}),
