@@ -16,7 +16,7 @@ function requireValid(result) {
 
 // The caller confirms actual reading and coverage before advancing. Only the
 // next unit can change. Fresh continuity must already match the proposed link.
-export async function advanceReviewJob(projectRoot, { jobPath, jobSha256, report, reportSha256 }) {
+export async function advanceReviewJob(projectRoot, { jobPath, jobSha256, report, reportSha256, synthesisInputSha256 }) {
   if (!validateRelativePath(jobPath).valid || !jobPath.endsWith(".json") ||
       !validateRelativePath(report).valid || ![jobSha256, reportSha256].every((hash) => /^[a-f0-9]{64}$/.test(hash))) {
     throw new Error("expected project-relative job and report paths and their SHA-256 hashes");
@@ -47,7 +47,7 @@ export async function advanceReviewJob(projectRoot, { jobPath, jobSha256, report
     const sources = await currentReviewFiles(root, manifest);
     const checked = requireValid(await validateReviewJobWithProject(job, root, manifest.current_scope, sources));
     const assignment = await inspectReviewReports(root, manifest, job, checked, {
-      verifyReport: { path: report, sha256: reportSha256 },
+      verifyReport: { path: report, sha256: reportSha256, synthesisInputSha256 },
     });
     await writeJsonAtomic(file, job, { beforeRename: readCurrent });
     return { path: jobPath, sha256: sha256(`${JSON.stringify(job, null, 2)}\n`), next: checked.next, ...assignment };

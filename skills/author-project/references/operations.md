@@ -77,14 +77,14 @@ Use new immutable reports under `paths.reports` (relative to project root). Requ
 ## Review matches
 
 ```bash
-node <setup-skill-root>/scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N
+node <setup-skill-root>/scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N --summary
 ```
 
-Caller only. Use the staged path, hash and count once per draft. Requery on changes or uncertainty in the draft, mode, scope, manuscript versions, tracker, linked reports or decisions. Inspect omitted or unavailable history and both links if different. Signals never assign IDs.
+Caller only. Reuse only for unchanged draft, mode, scope, manuscript versions, tracker, reports and decisions. For omitted candidates, `open` or `stale` reasons or ambiguity replace `--summary` with `--source-id ID` (provisional). Compare `issue` and differing `observed_issues` (null for unavailable trace). Check both report links and unavailable history. Signals never assign IDs.
 
 ## Recording finding decisions
 
-Use `decide-batch` for evidence changes on undecided findings. Restore previously undecided rows to `open` only under [Revalidating stale findings](../../revise-fiction/references/state-and-findings.md#revalidating-stale-findings). Check the same issue and author history first.
+For invalidation use `findings.mjs decide-batch --manifest FILE --preview-stale [--finding-id ID]...`. Check `previous_reasons` and author history. Keep only affected undecided rows from `batch` (default all open). Add a reason per row. Restore previously undecided rows to `open` only under [Revalidating stale findings](../../revise-fiction/references/state-and-findings.md#revalidating-stale-findings).
 
 ```bash
 node <setup-skill-root>/scripts/findings.mjs decide-batch --manifest <project-root>/.author-toolkit/project.json --batch - --json <<'EOF'
@@ -92,7 +92,7 @@ node <setup-skill-root>/scripts/findings.mjs decide-batch --manifest <project-ro
 EOF
 ```
 
-Use a JSON array on stdin or `--batch FILE`. Match each unique ID's exact project-relative `Current report`. For `open` → `stale` supply `status: "stale"`, `reason` naming the change and `expected_updated` matching the reviewed `Updated` cell. For `stale` → `open` after ingestion, omit `reason`. Only for local reuse add `unit_id`. The CLI checks the confirmed scope, reports, IDs and applicable hashes and copies the row's actual invalidation into the evidence record.
+Submit a JSON array on stdin or via `--batch FILE`. Keep each ID's exact `Current report` and, for `stale`, `expected_updated` from preview. Name the change in `reason`. For `open` after ingestion omit `reason`. Add `unit_id` only for local reuse. The CLI checks scope, reports, IDs and hashes and copies each invalidation into the evidence record.
 
 Require exit 0 and `valid: true`. The batch validates the project and all rows before one tracker replacement, then refreshes the brief and navigation cache once. On a refresh failure after commit, repair the derived files without replay. Log `results` including `previous_reason` under `Work performed`.
 

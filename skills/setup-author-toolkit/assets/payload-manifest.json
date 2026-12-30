@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "619df8f6c062573ccf0ca6292a80e8560591ed19ed37544e01b6d228ba5cd3f3"
+      "sha256": "c22ecedd6e02e646034699166e749cec4d8b82708b77deb079285b25df9b1df4"
     },
     {
       "path": "assets/AGENTS.md",
@@ -124,7 +124,7 @@
     },
     {
       "path": "scripts/findings.mjs",
-      "sha256": "883eabf47f6d08ab8f6d07a77be2ea068e0fc8a0c2be42033fc50db758b730b8"
+      "sha256": "ea848cf3713bed99d6243013614f426645c1482193c7509f789cdff259f2110e"
     },
     {
       "path": "scripts/initialize.mjs",
@@ -176,7 +176,7 @@
     },
     {
       "path": "scripts/lib/digest.mjs",
-      "sha256": "aad459d79e1546f452c0c5dbd871b430e6766402513eeb205e1629497eeb9d0c"
+      "sha256": "87c6a7204493a96ff7e7abf10ea97261546580ae78f65c3a62ce686d0cb17e97"
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
@@ -208,7 +208,7 @@
     },
     {
       "path": "scripts/lib/finding-decisions.mjs",
-      "sha256": "9f5957c10be89265e540be00bb92de55b597b6a53f6e44645a24ea221a07c14d"
+      "sha256": "dbcbf20b308d9f8f26cdcc3c971437d081aed07302325eda6f890203352eec86"
     },
     {
       "path": "scripts/lib/finding-identity.mjs",
@@ -220,11 +220,11 @@
     },
     {
       "path": "scripts/lib/findings.mjs",
-      "sha256": "44aa10877a01fa0c4f8f1c9d78f3ebcfefc0714d2544ee657216f952d0e8cbe1"
+      "sha256": "91e5649064c55b40b996b0c8ce8c9d00b285efc805ef4566a0b2314b59aaa58a"
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "415792fa81270c5f78221881c928ab1d2a272addccc87c02de0184007ba5ba7a"
+      "sha256": "f7076b176e4c2227f6601ab81c9d8a8f6ad6b695f1c16268bb57d68910ef3d57"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -240,7 +240,7 @@
     },
     {
       "path": "scripts/lib/markdown-sections.mjs",
-      "sha256": "ae699e5f5c9e0a4e4616c68b32dd0b22b0f1bbea8c08463df624c4e32fdfc18f"
+      "sha256": "591ac491e1e87c241f7ee27a36a36780a2549351b14286e72c1cf140f8091909"
     },
     {
       "path": "scripts/lib/markdown.mjs",
@@ -304,7 +304,7 @@
     },
     {
       "path": "scripts/lib/review-job-advance.mjs",
-      "sha256": "70ca957155491895203b212aa9ad0da3d8cbac6539b6646ad888c6f1bd1a9066"
+      "sha256": "94ca8fdbd206a507cf684c479af566659bdc7007fe50219ecc3bb8588272b982"
     },
     {
       "path": "scripts/lib/review-job-prepare.mjs",
@@ -312,15 +312,15 @@
     },
     {
       "path": "scripts/lib/review-matches.mjs",
-      "sha256": "5a3eecf41144f7fbdaaede0d370079513eac6103d7599a09dbb6035c5dad5982"
+      "sha256": "4cb21d4b34a4af9729b974676ef5cca46a75f3210baf4d2df12fdfc97d436d71"
     },
     {
       "path": "scripts/lib/review-reconciliation.mjs",
-      "sha256": "a8d983523f125a5cdae2f0de27da75d2a5fdb29c26a580af53704ac05260d7ba"
+      "sha256": "7c3e76edccf7d30cf59c5b221b7d1aacd9a5117501e290b91a6727d82c564998"
     },
     {
       "path": "scripts/lib/review-synthesis.mjs",
-      "sha256": "e463cb14a668aeece52da5daec2c5f9cda9a5269627906e9942b167a88e2a89a"
+      "sha256": "4268beed9894d666676ea633af5bce78ea2709d72fdc5ce6cfcb34e8fb89671c"
     },
     {
       "path": "scripts/lib/review.mjs",
@@ -376,7 +376,7 @@
     },
     {
       "path": "scripts/lib/tracker.mjs",
-      "sha256": "7f0dd8c3bf27449452bf4e54b42c30bff31aca0c8125def6a3018a6304128596"
+      "sha256": "d5b1e3686d070e71337a51d540f74e4f19d5156e0f265969c99341825d234d69"
     },
     {
       "path": "scripts/lib/write-lock.mjs",
@@ -412,11 +412,11 @@
     },
     {
       "path": "scripts/markdown-sections.mjs",
-      "sha256": "82147d956e5fb182e10ef18c0c624bb09ac71deee31c82657c54516289424aca"
+      "sha256": "33a47e5d7c4bc78fcb1111e1559ab1b5e06fe6e7ae452e4f13d80e0e03398141"
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "45aa2a02909096b8b06077fee7f36013b384866627dae7f6e0bda065e7c8c36b"
+      "sha256": "e530f2810303e6351debe2cadc77b86b09c2823734e5e888d75c7f169f96408b"
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
@@ -444,7 +444,7 @@
     },
     {
       "path": "scripts/review-job.mjs",
-      "sha256": "88b9ccf17cbdb2dce2a6f6130b00a8ffd4a5eaede41a0dc7e84d926704843be5"
+      "sha256": "a7e5edfead9b8b20ad1f79eb433da8ece129176281b90648a291d8a80db73684"
     },
     {
       "path": "scripts/revision-plan.mjs",
@@ -480,7 +480,7 @@
     },
     {
       "path": "scripts/validate.mjs",
-      "sha256": "786ab04ace0c97f846c1b4faaedf84aa8973a02a0cded0f80306a515ab58ae75"
+      "sha256": "d0b374ec66334d29c494684e86bd5913e9bad947b2ac89100480ad3f17dd58cc"
     },
     {
       "path": "scripts/writes.mjs",

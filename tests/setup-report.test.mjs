@@ -46,7 +46,7 @@ function captureEntriesAndCheck(reportStore, projectRoot, strict = false) {
   return capture(
     reportStore,
     "check",
-    ["--project-root", projectRoot, "--diagnose", ...scopeArgs],
+    ["--project-root", projectRoot, "--diagnose", "--summary", ...scopeArgs],
   );
 }
 
@@ -197,6 +197,28 @@ test("setup report can render a captured full summary with grouped stale finding
   assert.match(render(reportStore), /Shared stale evidence: 3 stale findings\n  - structure: 3\n/);
 });
 
+test("setup diagnosis groups stale findings without changing other checks or requesting full evidence", async (t) => {
+  const { projectRoot } = await fixture(t, { existing: true });
+  const tracker = path.join(projectRoot, "audit-tracker.md");
+  await writeFile(tracker, (await readFile(tracker, "utf8")).replaceAll("| open |", "| stale |"));
+  const reportStore = begin(projectRoot);
+  captureDoctor(reportStore);
+  capture(reportStore, "initialize", ["--project-root", projectRoot]);
+  const summary = captureEntriesAndCheck(reportStore, projectRoot, true);
+  const detailed = spawnSync(process.execPath, [
+    path.join(root, "scripts", "check.mjs"), "--project-root", projectRoot, "--diagnose", "--json",
+    "--scope-id", scopeId, "--require-execution",
+  ], { cwd: root, encoding: "utf8" });
+  assert.equal(detailed.status, 0, detailed.stderr);
+  const original = JSON.parse(detailed.stdout);
+  const { stale_findings, ...blockers } = original.status.recorded_blockers;
+  assert.equal(stale_findings.length, 4);
+  original.status.recorded_blockers = { ...blockers, stale_by_operation: { structure: 4 } };
+  assert.deepEqual(summary, original);
+  assert.equal(summary.evidence, null);
+  assert.match(render(reportStore), /Shared stale evidence: 4 stale findings\n  - structure: 4\n/);
+});
+
 test("setup report exposes a format-valid cache whose pending state is stale", async (t) => {
   const { projectRoot } = await fixture(t, { existing: true });
   const reportStore = begin(projectRoot);
@@ -253,8 +275,10 @@ test("setup report preserves a failed strict gate and grouped unverified approva
     "--scope-id",
     scopeId,
     "--require-execution",
+    "--summary",
   ], 1);
   assert.equal(check.setup.strategy_gate, "failed");
+  assert.ok(Array.isArray(check.status.recorded_blockers.stale_findings));
 
   const report = render(reportStore);
   assert.match(report, /Installation: passed\n- Project state: passed\n- Strategy gate: failed/);
@@ -281,6 +305,7 @@ test("setup report renders recorded project failures without treating them as in
     "--scope-id",
     scopeId,
     "--require-execution",
+    "--summary",
   ], 1);
   assert.equal(check.setup.project_state, "failed");
   assert.equal(check.setup.strategy_gate, "blocked_by_project_state");

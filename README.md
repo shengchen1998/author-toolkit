@@ -297,6 +297,9 @@ missing artifacts.
 
 For `revise-draft`, [bounded reading routes](docs/architecture.md#evidence-and-navigation-helpers)
 cover characters, planning, chapter proposals, resume and post-write checks.
+If a route is truncated, add `--part list` to `markdown-sections.mjs --route NAME`
+and retrieve missing source blocks with `--part N`. Check both numbered markers
+and any truncation warnings before continuing.
 After a verified write and scope confirmation, use the receipt and mismatch
 list to locate changed inputs. Inspect indexed coverage with
 `coverage-index.mjs --manifest FILE --inspect OPERATION --audit NAME --json`.
@@ -310,11 +313,11 @@ recorded next action is withheld rather than repeated.
 `node <setup-skill-root>/scripts/check.mjs` is the stable local alias with the
 same arguments and exit statuses. It reuses preflight rather than duplicating
 doctor, validation, or strict execution logic.
-Setup captures `check.mjs --project-root <root> --diagnose` once through
-`setup-report.mjs` after initialization and entry-file repair as its final
-installation and project-state verification, without a following doctor call or
-a repeated ordinary preflight. The strict
-execution gate remains a separate check. Setup reads `PROJECT_STATE.md` only
+After initialization and entry-file repair, Setup uses `setup-report.mjs` to
+capture one final `check.mjs --project-root <root> --diagnose --json --summary`.
+On success this groups stale findings by operation, keeping the total and the
+selected scope's blocked pending action. Omit `--summary` for individual rows.
+Failures retain their diagnostics. The strict execution gate remains separate. Setup reads `PROJECT_STATE.md` only
 after that check reports a reusable snapshot. The full setup report includes
 every non-reusable navigation-cache state. Absence before the first successful
 `--digest` refresh is expected and does not fail installation or preflight. An absent, stale, or
@@ -873,7 +876,11 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   `decide` records one explicit decision or invalidation. For undecided findings,
   [`findings.mjs decide-batch`](skills/author-project/references/operations.md#recording-finding-decisions)
   validates the whole batch under lock, replaces the tracker once and refreshes
-  the review brief and navigation cache. Only this command restores `stale` to
+  the review brief and navigation cache. Before invalidation use the read-only
+  `decide-batch --manifest FILE --preview-stale [--finding-id ID]...`. Review
+  `previous_reasons`, select affected undecided rows from `batch` and add a reason
+  to each. Submission rechecks the report and timestamp for every selected row.
+  Only this command restores `stale` to
   `open`. The agent first checks recurrence and decision history. The CLI verifies
   report identity and inputs and copies each row's own invalidation into its
   revalidation record. The caller records the results in the session note.
@@ -1060,8 +1067,11 @@ standards job with `next` set to `volume:<volume_id>` or `book`, the caller runs
 with each direct child's published hash. The reviewer receives only
 `synthesis_input` from the job check alongside the permitted assignment inputs.
 It carries manuscript and child versions, source ranges and this round's observations without ID mappings,
-decision history or caller commentary. The caller records the actual dispatch
-and `synthesis_input_sha256`. A hash cannot prove what a reviewer saw.
+decision history or caller commentary. For these syntheses `review-job.mjs advance`
+requires `--synthesis-input-sha256 HASH` from dispatch. It checks the digest against
+the verified child reports. Save the returned `synthesis` reference with the actual
+dispatch details in the session note. The linked report's `inputs` preserve the child
+paths and hashes. A hash cannot prove what a reviewer saw.
 See [Perspective isolation](skills/author-review/references/chunked-review.md#perspective-isolation).
 
 ### Finding, report, and creation artifact schemas
@@ -1258,8 +1268,11 @@ final envelope. Earlier reports remain readable. See [Scaffold report](skills/au
 
 The caller can use `findings.mjs review-matches` with the manifest and the same
 draft path, hash and count to compare prior observations and decisions. Reuse
-one result for the draft while inputs and decision history remain unchanged. A line
-match alone cannot establish identity. With one source per retained ID, omit
+one result for the draft while inputs and decision history remain unchanged.
+Use `--summary` for three candidates per observation and `--source-id ID` for all
+matches and reasons for one provisional ID. Compare the original `issue` with
+any different reviewer wording in `observed_issues`. When IDs compete, explain
+the shared issue or distinction in the report. A line match alone cannot establish identity. With one source per retained ID, omit
 final `findings` to keep the current judgments, locations and recommendations.
 Supply the full final array for merges or corrections. Each mapping that changes
 `severity` or `confidence` requires an `adjustment_reason`. Use

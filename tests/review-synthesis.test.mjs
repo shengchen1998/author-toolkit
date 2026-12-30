@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
-import { synthesisInput } from "../scripts/lib/review-synthesis.mjs";
+import { inspectReviewReports, synthesisInput } from "../scripts/lib/review-synthesis.mjs";
 import { sha256 } from "../scripts/lib/state-files.mjs";
 import { exampleRoot, readManifest, root } from "./helpers.mjs";
 
@@ -145,6 +145,32 @@ test("book synthesis checks chunk links and dependencies but exposes only the vo
   assert.doesNotMatch(JSON.stringify(input), /current observation|chunk=|caller|historical/);
   await writeFile(path.join(project, chunks[0].report), "changed");
   await assert.rejects(book(), /stale/);
+});
+
+test("intent advancement verifies the dispatched observations and child versions without returning reviewer text", async (t) => {
+  const { project, job, volume, chunks, hash, inspect, publish } = await fixture(t);
+  const manifest = await readManifest();
+  job.perspective = "intent";
+  await publish(chunks[0], { ...original, audit: "author-review-intent" });
+  await publish(chunks[1]);
+  const input = await inspect();
+  const digest = sha256(JSON.stringify(input));
+  Object.assign(volume, { status: "complete", report: "reports/phase-1.md" });
+  const verify = () => inspectReviewReports(project, manifest, job, { next: "book" }, {
+    verifyReport: { path: volume.report, sha256: hash.get(volume.report), synthesisInputSha256: digest },
+  });
+  await publish(volume, undefined, input.inputs.slice(1));
+  const result = await verify();
+  assert.equal(result.synthesis.synthesis_input_sha256, digest);
+  assert.doesNotMatch(JSON.stringify(result), /current observation|historical issue|caller|STANDARD-|observations/);
+
+  // A changed child and a correspondingly changed parent agree internally but
+  // no longer represent the projection handed to the reviewer.
+  await publish(chunks[0], { ...original, audit: "author-review-intent", issue: "changed reading" });
+  await assert.rejects(verify(), /stale child report dependency/);
+  const children = input.inputs.slice(1).map((item) => ({ ...item, version: hash.get(item.path) }));
+  await publish(volume, undefined, children);
+  await assert.rejects(verify(), /synthesis input SHA-256 mismatch/);
 });
 
 test("projection refuses fresh, cross-assignment, out-of-range, untraced and aliased reports", async (t) => {

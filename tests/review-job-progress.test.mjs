@@ -70,9 +70,10 @@ async function fixture(t, perspective = "standards") {
     }
     return result;
   }
-  function advance(hash, report, error) {
+  function advance(hash, report, error, digest) {
     return run("review-job", [
       "advance", ...selection, "--job-sha256", hash, "--report", report.path, "--report-sha256", report.sha256,
+      ...(digest === undefined ? [] : ["--synthesis-input-sha256", digest]),
     ], undefined, error);
   }
   return { project, job, jobFile, validate, publish, advance, tracker };
@@ -84,6 +85,7 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
   assert.equal(first.job_sha256, job.sha256);
   assert.equal(first.review_unit.unit, "c1");
   const c1 = await publish(first.review_unit);
+  advance(job.sha256, c1, /applies only to intent and standards syntheses/, c1.sha256);
   advance(job.sha256, { ...c1, sha256: "0".repeat(64) }, /SHA-256 mismatch/);
   assert.equal(sha256(await readFile(jobFile)), job.sha256);
   const unexpected = path.join(project, "manuscript/new.md");
@@ -93,6 +95,7 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
   await rm(unexpected);
   const second = advance(job.sha256, c1);
   assert.equal(second.next, "chunk:c2");
+  assert.equal(second.synthesis, undefined);
   advance(job.sha256, c1, /job changed/);
   const c2 = await publish(second.review_unit);
   const volume = advance(second.sha256, c2);
@@ -114,17 +117,34 @@ test("installed review jobs reject incomplete synthesis inputs before publishing
   assert.equal(sha256(await readFile(jobFile)), volume.sha256);
   assert.equal((await readJson(jobFile)).volumes[0].status, "pending");
   const v1 = await publish(unit);
-  const book = advance(volume.sha256, v1);
+  advance(volume.sha256, v1, /require --synthesis-input-sha256/);
+  advance(volume.sha256, v1, /synthesis input SHA-256 mismatch/, v1.sha256);
+  assert.equal(sha256(await readFile(jobFile)), volume.sha256);
+  const book = advance(volume.sha256, v1, undefined, projection.synthesis_input_sha256);
+  assert.deepEqual(book.synthesis, {
+    job_id: job.job.job_id, unit: unit.unit, report: v1.path, report_sha256: v1.sha256,
+    synthesis_input_sha256: projection.synthesis_input_sha256,
+  });
+  assert.equal(book.synthesis_input, undefined);
   assert.equal(book.next, "book");
   assert.deepEqual(book.review_unit.inputs, [a, b, { path: v1.path, version_type: "sha256", version: v1.sha256 }]);
+  const { synthesis_input_sha256: bookDigest } = validate([
+    "--synthesis-input", "--child-sha256", `${v1.path}=${v1.sha256}`,
+  ]);
   await publish(book.review_unit, [a, b], /missing child report dependency/);
   const final = await publish(book.review_unit);
   const registered = await readFile(tracker, "utf8");
   await writeFile(tracker, registered.replace(final.path, "reports/not-registered.md"));
-  advance(book.sha256, final, /Audit runs/);
+  advance(book.sha256, final, /Audit runs/, bookDigest);
   assert.equal(sha256(await readFile(jobFile)), book.sha256);
   await writeFile(tracker, registered);
-  const done = advance(book.sha256, final);
+  advance(book.sha256, final, /synthesis input SHA-256 mismatch/, projection.synthesis_input_sha256);
+  assert.equal(sha256(await readFile(jobFile)), book.sha256);
+  const done = advance(book.sha256, final, undefined, bookDigest);
+  assert.deepEqual(done.synthesis, {
+    job_id: job.job.job_id, unit: "book", report: final.path, report_sha256: final.sha256,
+    synthesis_input_sha256: bookDigest,
+  });
   assert.equal(done.next, "collect");
   assert.equal(done.review_unit, undefined);
   validate(["--synthesis-input", "--child-sha256", `${final.path}=${final.sha256}`], /requires a volume or book/);
@@ -160,7 +180,10 @@ test("fresh progress requires the reader's own state and never exports a synthes
   const volume = advance(job.sha256, report);
   assert.equal(volume.review_unit.context_source, `reader-state:${state.state_id}:2`);
   validate(["--synthesis-input", "--child-sha256", report.path + "=" + report.sha256], /only its own reader-state/);
-  const book = advance(volume.sha256, await publish(volume.review_unit));
+  const v1 = await publish(volume.review_unit);
+  advance(volume.sha256, v1, /applies only to intent and standards syntheses/, v1.sha256);
+  const book = advance(volume.sha256, v1);
+  assert.equal(book.synthesis, undefined);
   assert.equal(book.review_unit.context_source, volume.review_unit.context_source);
   assert.equal(advance(book.sha256, await publish(book.review_unit)).next, "collect");
 });

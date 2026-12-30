@@ -436,10 +436,8 @@ export async function readMarkdownSections({ filePath, sections = [], preamble =
   return selectMarkdownSections(text, titles, { preamble }).join("\n\n");
 }
 
-function unknownRouteError(route) {
-  const error = new Error(
-    `unknown Markdown reading route: ${route} (available routes: ${Object.keys(READING_ROUTES).join(", ")})`,
-  );
+function routeArgumentError(message) {
+  const error = new Error(message);
   error.code = "ERR_ARGUMENT";
   return error;
 }
@@ -620,16 +618,26 @@ function rewriteRelativeMarkdownLinks(text, baseDir) {
   return output;
 }
 
-export async function readMarkdownRoute({ route, setupRoot }) {
+export async function readMarkdownRoute({ route, setupRoot, part }) {
   if (typeof route !== "string" || !Object.hasOwn(READING_ROUTES, route)) {
-    throw unknownRouteError(route);
+    throw routeArgumentError(
+      `unknown Markdown reading route: ${route} (available routes: ${Object.keys(READING_ROUTES).join(", ")})`,
+    );
   }
   if (typeof setupRoot !== "string" || setupRoot.length === 0) {
     throw new Error("setupRoot is required to resolve reading routes");
   }
+  const entries = READING_ROUTES[route];
+  const sourcePath = (entry) => path.resolve(setupRoot, "..", entry.path);
+  if (part === "list") {
+    return entries.map((entry, index) => `${index + 1}/${entries.length} ${sourcePath(entry)}`).join("\n");
+  }
+  if (part !== undefined && (!Number.isInteger(part) || part < 1 || part > entries.length)) {
+    throw routeArgumentError(`--part must be list or 1 to ${entries.length} for ${route}`);
+  }
   const blocks = [];
-  for (const entry of READING_ROUTES[route]) {
-    const filePath = path.resolve(setupRoot, "..", entry.path);
+  for (const entry of part === undefined ? entries : [entries[part - 1]]) {
+    const filePath = sourcePath(entry);
     const content = rewriteRelativeMarkdownLinks(
       await readMarkdownSections({
         filePath,
@@ -640,5 +648,7 @@ export async function readMarkdownRoute({ route, setupRoot }) {
     );
     blocks.push(`<!-- source: ${filePath} -->\n\n${content}`);
   }
-  return blocks.join("\n\n");
+  if (part === undefined) return blocks.join("\n\n");
+  const label = `part ${part}/${entries.length}: ${route}`;
+  return `<!-- ${label} -->\n${blocks[0]}\n<!-- end ${label} -->`;
 }

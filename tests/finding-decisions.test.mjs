@@ -471,6 +471,50 @@ function reopen(finding_id, report) {
   return { finding_id, report, status: "open" };
 }
 
+test("stale preview snapshots each open row's own report and timestamp without changing the tracker", async (t) => {
+  const { directory, batch, report, publish, initial, manifestPath, trackerFile } = await evidenceFixture(t);
+  report.findings = report.findings.slice(0, 1);
+  const second = await publish("second");
+  const decide = (findingId, status, reason) => run(decideArgs(manifestPath, { findingId, status, reason }));
+  assert.equal(decide("STRUCT-002", "open", "Accepted | for later.").status, 0);
+  assert.equal(decide("STRUCT-004", "dismissed", "Deliberate.").status, 0);
+  // Tracker validation accepts whitespace between rows. Preview and submission
+  // must still see every finding, even when several reports cover this file.
+  const spaced = (await readFile(trackerFile, "utf8")).replace("| STRUCT-002 |", "  \n| STRUCT-002 |");
+  await writeFile(trackerFile, spaced);
+  const before = await readFile(trackerFile, "utf8");
+  const preview = (...args) => run(["decide-batch", "--preview-stale", "--manifest", manifestPath, ...args]);
+  const all = preview();
+  assert.equal(all.status, 0, all.stderr);
+  const { batch: items, previous_reasons } = JSON.parse(all.stdout);
+  assert.deepEqual(items.map((row) => row.report), [second, initial, initial]);
+  assert.deepEqual(items.map((row) => row.expected_updated), trackerFindingRows(before).slice(0, 3).map((row) => row.updated));
+  assert.equal(previous_reasons["STRUCT-002"], "Accepted | for later.");
+  assert.equal(batch(items).status, 2, "the snapshot alone cannot invalidate any row");
+  const selected = preview("--finding-id", "STRUCT-003", "--finding-id", "STRUCT-001");
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.deepEqual(JSON.parse(selected.stdout).batch, [items[2], items[0]]);
+  for (const id of ["STRUCT-004", "STRUCT-999"]) assert.equal(preview("--finding-id", id).status, 1);
+  for (const extra of [["--batch", "-"], ["--reason", "x"], ["--finding-id", "STRUCT-001", "--finding-id", "STRUCT-001"]]) {
+    assert.equal(preview(...extra).status, 2);
+  }
+  assert.equal(await readFile(trackerFile, "utf8"), before);
+  await assert.rejects(access(path.join(directory, "PROJECT_STATE.md")), { code: "ENOENT" });
+  const submitted = JSON.parse(selected.stdout).batch.map((row) => ({ ...row, reason: "EDIT-019" }));
+  assert.equal(decide("STRUCT-001", "open", "Accepted later.").status, 0);
+  assert.match(batch(submitted).stderr, /Updated changed/);
+  assert.equal(trackerFindingRows(await readFile(trackerFile, "utf8"))[2].status, "open");
+  const applied = batch([submitted[0]]);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(await readFile(path.join(directory, "PROJECT_STATE.md"), "utf8"), /open=2.*dismissed=1.*stale=1/);
+  report.findings = extractReportEnvelope(await readReport()).findings;
+  const latest = await publish("after-blank");
+  const rows = trackerFindingRows(await readFile(trackerFile, "utf8"));
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every((row) => row.report === latest));
+  assert.equal(rows[2].status, "stale");
+});
+
 test("a batch binds each recurrence to its own invalidation across edits and refreshes derived files once", async (t) => {
   const { batch, publish, revise, trackerFile, directory, initial, scope, report } = await evidenceFixture(t);
   const firstHash = scope.files[1].sha256;
@@ -552,6 +596,7 @@ test("batch CLI refuses conflicting flags and never publishes under a competing 
   const before = await readFile(trackerFile, "utf8");
   for (const args of [
     ["decide-batch"], ["decide-batch", "--batch", "-", "--reason", "override"],
+    ["decide-batch", "--batch", "--preview-stale"], ["decide-batch", "--batch", "-", "--finding-id", "STRUCT-001"],
     ["decide-batch", "--batch", "-", "--batch", "-"], ["decide", "--batch", "-"],
     ["record-findings", "--batch", "-"], ["next-finding-id", "STRUCT", "--batch", "-"],
   ]) {

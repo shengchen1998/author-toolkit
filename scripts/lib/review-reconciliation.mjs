@@ -237,7 +237,7 @@ export function reconcileReview(body, envelope, draft, dispositions, draftEviden
 
 // Only the generated trace preserves the reviewer's wording across ID reuse.
 // Read the original findings, never the caller's prose or historical issue text.
-export function readReviewObservations(markdown, envelope) {
+export function readReviewMappings(markdown, envelope) {
   const sections = markdown.replaceAll("\r\n", "\n").split(/^ {0,3}##[ \t]+Review reconciliation(?:[ \t]+#+)?[ \t]*$/m);
   if (sections.length !== 2) throw new Error("expected one Review reconciliation section");
   const trace = sections[1].split("\n```json\n")[0].trim();
@@ -262,7 +262,7 @@ export function readReviewObservations(markdown, envelope) {
       const disposition = { source_id, finding_id };
       if (adjustment) disposition.adjustment_reason = parseJson(adjustment, "review adjustment");
       dispositions.push(disposition);
-      observations.push(finding);
+      observations.push({ finding_id, finding });
     } else {
       dispositions.push({ source_id, exclude_reason: parseJson(exclusion, "review exclusion") });
     }
@@ -270,4 +270,8 @@ export function readReviewObservations(markdown, envelope) {
   // Use the publication checks for completeness, audit, judgments and ID mapping.
   reconcileReview("", envelope, draft, dispositions, evidence);
   return observations;
+}
+
+export function readReviewObservations(markdown, envelope) {
+  return readReviewMappings(markdown, envelope).map(({ finding }) => finding);
 }

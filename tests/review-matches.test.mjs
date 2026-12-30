@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { extractReportEnvelope, reviewMatches, stageReviewDraft, upsertTrackerAuditRuns, upsertTrackerFindings } from "../scripts/lib/index.mjs";
+import { scaffoldReport } from "../scripts/lib/report-scaffold.mjs";
 import { sha256 } from "../scripts/lib/state-files.mjs";
 import { exampleRoot, readManifest, readReport, readTracker, root } from "./helpers.mjs";
 
@@ -103,6 +104,71 @@ test("review-matches keeps empty results and bounds history after ranking corrob
   assert.equal(first.candidates[1].id, "STANDARD-016");
   assert.deepEqual(second.candidates, []);
   assert.equal(second.omitted_count, 0);
+  const summary = await reviewMatches({ ...options, summary: true }, manifest);
+  assert.equal(summary.observations[0].candidates.length, 3);
+  assert.equal(summary.observations[0].omitted_count, 13);
+  assert.equal(summary.observations[0].candidates[0].observed_issues, null);
+  const detail = await reviewMatches({ ...options, sourceId: issue.id }, manifest);
+  assert.equal(detail.observations.length, 1);
+  assert.equal(detail.observations[0].candidates.length, 16);
+  assert.equal(detail.observations[0].omitted_count, 0);
+  assert.deepEqual(detail.observations[0].source, issue);
+});
+
+test("summary distinguishes stable identity from recent same-line observations and preserves decision evidence", async (t) => {
+  const first = observation(1, 5, "Timing", "Timing problem.", "Ning");
+  const second = observation(2, 5, "Blocking", "Missing setup.");
+  const source = observation(7, 5, "Distance", "Can she reach the lock?", "lock");
+  const older = observation(3, 5, "Viewpoint", "What can she see?");
+  const { project, trackerFile, run } = await fixture(t, [source], [first, older, second]);
+  const envelope = extractReportEnvelope(await readFile(path.join(project, historyPath), "utf8"));
+  const recent = { ...envelope, report_id: "recent", created_at: "2026-03-01T00:00:00Z", findings: [second] };
+  const findings = [
+    observation(11, 5, "Access", "How far is the lock?"),
+    observation(12, 5, "Access", "Is the key within reach?"),
+    observation(13, 5, "Sound", "Excluded observation."),
+  ];
+  const { markdown } = scaffoldReport({
+    body: "## Language coverage\n\nfull\n\n## Review coverage\n\nfull",
+    envelope: recent, reviewDraft: { findings }, draftEvidence: { sha256: "a".repeat(64), finding_count: 3 },
+    reviewDispositions: [
+      { source_id: findings[0].id, finding_id: second.id },
+      { source_id: findings[1].id, finding_id: second.id },
+      { source_id: findings[2].id, exclude_reason: "Out of scope." },
+    ],
+  });
+  const report = "reports/recent.md";
+  await writeFile(path.join(project, report), markdown);
+  const tracker = upsertTrackerFindings(await readFile(trackerFile, "utf8"),
+    [{ path: report, envelope: recent }], [{ path: historyPath, envelope }]).markdown;
+  await writeFile(trackerFile, tracker);
+  const summary = run("--summary");
+  assert.equal(summary.status, 0, summary.stderr);
+  const [result] = JSON.parse(summary.stdout).observations;
+  assert.equal(result.source.issue, source.issue);
+  assert.equal(result.excerpt, "Ning tried the lock.");
+  const [decided, candidate] = result.candidates;
+  assert.deepEqual(result.candidates.map((item) => item.id), [first.id, second.id, older.id]);
+  assert.equal(decided.status, "resolved");
+  assert.equal(decided.reason, "Revised the timing.");
+  assert.equal(decided.location.quote, "Ning");
+  assert.equal(candidate.id, second.id);
+  assert.equal(candidate.issue, second.issue);
+  assert.deepEqual(candidate.observed_issues, findings.slice(0, 2).map((item) => item.issue));
+  assert.equal(candidate.report, report);
+  assert.ok(summary.stdout.length < run().stdout.length);
+  const detail = JSON.parse(run("--source-id", source.id).stdout).observations[0];
+  assert.equal(detail.candidates[1].reason, "No author decision recorded.");
+  assert.equal(run("--source-id", source.id, "--summary").status, 2);
+  assert.equal(run("--source-id", "STANDARD-090").status, 1);
+  assert.equal(await readFile(trackerFile, "utf8"), tracker);
+});
+
+test("source selection still validates other observations", async (t) => {
+  const good = observation(8, 5, "Timing", "Too early.");
+  const bad = observation(9, 6, "Timing", "Too late.", "Wrong quote");
+  const { options, manifest } = await fixture(t, [good, bad]);
+  await assert.rejects(reviewMatches({ ...options, sourceId: good.id }, manifest), /quotation/);
 });
 
 test("a clean verification link preserves the decision and only registered reports supply the older observation", async (t) => {

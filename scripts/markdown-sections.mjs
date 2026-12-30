@@ -26,7 +26,7 @@ function usage() {
     .join("\n");
   console.log(`Usage:
   node scripts/markdown-sections.mjs --file FILE [--preamble] [--section NAME]...
-  node scripts/markdown-sections.mjs --route NAME
+  node scripts/markdown-sections.mjs --route NAME [--part list|N]
 
 Print the requested Markdown sections in document order. --section matches
 exact ATX heading text first, then a unique lowercase heading anchor such as
@@ -38,6 +38,9 @@ Headings inside fenced code blocks are ignored. At least one --section or
 --route NAME expands a named multi-file reading route from the sibling skills
 directory, resolving source headers and relative Markdown file links to
 installed paths. Mutually exclusive with --file, --preamble, and --section.
+With --route, use --part list to list the numbered source paths without reading
+them. --part N prints one source block (1-based) with matching start and end
+markers. Omit --part to print the entire route.
 Available routes:
 ${routeList}
 
@@ -53,6 +56,13 @@ function options(args) {
       if (!route || route.startsWith("--")) throw argumentError("--route requires a name");
       if (result.route) throw argumentError("--route cannot be repeated");
       result.route = route;
+    } else if (args[index] === "--part") {
+      if (result.part !== undefined) throw argumentError("--part cannot be repeated");
+      const part = args[++index];
+      if (part !== "list" && !/^[1-9]\d*$/.test(part)) {
+        throw argumentError("--part requires list or a positive integer");
+      }
+      result.part = part === "list" ? part : Number(part);
     } else if (args[index] === "--file") {
       const filePath = args[++index];
       if (!filePath || filePath.startsWith("--")) throw argumentError("--file requires a path");
@@ -73,13 +83,9 @@ function options(args) {
     if (result.filePath || result.preamble || result.sections.length > 0) {
       throw argumentError("--route cannot be combined with --file, --preamble, or --section");
     }
-    if (!Object.hasOwn(READING_ROUTES, result.route)) {
-      throw argumentError(
-        `unknown Markdown reading route: ${result.route} (available routes: ${Object.keys(READING_ROUTES).join(", ")})`,
-      );
-    }
-    return { route: result.route };
+    return { route: result.route, part: result.part };
   }
+  if (result.part !== undefined) throw argumentError("--part requires --route");
   if (!result.filePath) throw argumentError("--file or --route is required");
   if (!result.preamble && result.sections.length === 0) {
     throw argumentError("at least one --section or --preamble is required");
@@ -95,7 +101,7 @@ try {
     const selection = options(args);
     console.log(
       selection.route
-        ? await readMarkdownRoute({ route: selection.route, setupRoot })
+        ? await readMarkdownRoute({ ...selection, setupRoot })
         : await readMarkdownSections({ ...selection, allowAnchors: true }),
     );
   }

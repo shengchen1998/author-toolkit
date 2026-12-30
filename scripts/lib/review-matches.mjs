@@ -1,12 +1,13 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { compareReports } from "./artifact-time.mjs";
 import { findingIdentity } from "./finding-identity.mjs";
 import { findingReportForRow, readReportFindings } from "./findings.mjs";
 import { projectRootFromManifest } from "./project-files.mjs";
 import { assertRegularFile, quotationMatches, readReviewSource } from "./report-inputs.mjs";
 import { verifyReviewDraft } from "./review-draft.mjs";
-import { inspectReviewDraft } from "./review-reconciliation.mjs";
+import { inspectReviewDraft, readReviewMappings } from "./review-reconciliation.mjs";
 import { validateRelativePath } from "./schemas.mjs";
 import { resolveProjectInput } from "./state-files.mjs";
 import { trackerAuditRunRows } from "./state-drift.mjs";
@@ -15,7 +16,7 @@ import { trackerFindingRows, trackerReportPath, validateTrackerMarkdown } from "
 
 const candidateLimit = 12;
 
-async function readHistory(root, paths, stage, audits) {
+async function readHistory(root, paths, stage, audits, includeMarkdown) {
   const trackerPath = path.resolve(root, paths.audit_tracker);
   await assertRegularFile(root, trackerPath);
   const tracker = await readFile(trackerPath, "utf8");
@@ -32,7 +33,7 @@ async function readHistory(root, paths, stage, audits) {
       }
       await assertRegularFile(root, file);
       await assertRegularFile(reportsRoot, file);
-      reports.set(report, await readReportFindings(file, root));
+      reports.set(report, await readReportFindings(file, root, { includeMarkdown }));
     }
     return reports.get(report);
   }
@@ -72,10 +73,24 @@ async function readHistory(root, paths, stage, audits) {
       reason: row.reason, report: origin.path, ...(origin.path !== current_report && { current_report }),
     });
   }
-  return { history, unavailable };
+  return { history, unavailable, reports };
 }
 
-function candidatesFor(source, stage, excerpt, history) {
+// Reuse fixes the published issue. Only the verified mapping gives us the
+// wording a reviewer actually used for that ID, including merged sources.
+function observedIssues(report, id) {
+  if (report.mappings === undefined) {
+    try {
+      report.mappings = readReviewMappings(report.markdown, report.envelope);
+    } catch {
+      // A legacy or incomplete trace cannot establish the original wording.
+      report.mappings = null;
+    }
+  }
+  return report.mappings?.filter((row) => row.finding_id === id).map(({ finding }) => finding.issue) ?? null;
+}
+
+function candidatesFor(source, stage, excerpt, history, reports, { summary, sourceId }) {
   const identity = findingIdentity({ stage }, source);
   const current = source.location;
   const candidates = [];
@@ -95,11 +110,25 @@ function candidatesFor(source, stage, excerpt, history) {
   candidates.sort((a, b) =>
     Number(b.signals.includes("issue")) - Number(a.signals.includes("issue")) ||
     Number(b.signals.includes("quote")) - Number(a.signals.includes("quote")) ||
-    b.signals.length - a.signals.length);
-  const visible = candidates.slice(0, candidateLimit);
+    Number(b.signals.includes("lines")) - Number(a.signals.includes("lines")) ||
+    b.signals.length - a.signals.length ||
+    compareReports(reports.get(b.report), reports.get(a.report)));
+  const visible = candidates.slice(0, summary ? 3 : sourceId ? candidates.length : candidateLimit);
+  if (summary || sourceId) {
+    for (const item of visible) {
+      const issues = observedIssues(reports.get(item.report), item.id);
+      if (issues?.length !== 1 || issues[0] !== item.issue) item.observed_issues = issues;
+      if (summary) {
+        delete item.audit;
+        delete item.technique;
+        if (["open", "stale"].includes(item.status)) delete item.reason;
+      }
+    }
+  }
   const text = excerpt && [...excerpt];
+  const { id, audit, issue, location } = source;
   return {
-    source,
+    source: summary ? { id, audit, issue, location } : source,
     excerpt: text?.length > 240 ? `${text.slice(0, 240).join("")}…` : excerpt,
     candidates: visible,
     omitted_count: candidates.length - visible.length,
@@ -125,7 +154,11 @@ export async function reviewMatches(selection, manifest) {
     }
   }
   const audits = new Set(draft.findings.map((item) => item.audit));
-  const { history, unavailable } = await readHistory(root, manifest.paths, stage, audits);
+  const { sourceId, summary } = selection;
+  if (sourceId && !draft.findings.some(({ id }) => id === sourceId)) {
+    throw new Error(`unknown review draft source ID: ${sourceId}`);
+  }
+  const { history, unavailable, reports } = await readHistory(root, manifest.paths, stage, audits, Boolean(summary || sourceId));
   const sources = new Map();
   const observations = [];
   for (const source of draft.findings) {
@@ -139,7 +172,9 @@ export async function reviewMatches(selection, manifest) {
     if (quote && !quotationMatches(passage, normalizedQuote)) {
       throw new Error(`quotation does not match current text for ${source.id}`);
     }
-    observations.push(candidatesFor(source, stage, line ? passage : normalizedQuote ?? null, history));
+    if (!sourceId || source.id === sourceId) {
+      observations.push(candidatesFor(source, stage, line ? passage : normalizedQuote ?? null, history, reports, selection));
+    }
   }
   return {
     stage, scope_id, review_draft: evidence, observations,

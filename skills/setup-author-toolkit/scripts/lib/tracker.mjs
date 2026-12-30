@@ -162,31 +162,11 @@ export function trackerReportPath(value) {
 }
 
 export function trackerFindingRows(markdown) {
-  const section = findingsSection(markdown);
-  if (section.error !== undefined) return [];
-  const rows = [];
-  for (let index = 0; index < section.lines.length - 1; index += 1) {
-    const header = splitTrackerRow(section.lines[index]);
-    const separator = splitTrackerRow(section.lines[index + 1]);
-    if (!header || !isSeparator(separator)) continue;
-    const columns = Object.fromEntries(
-      Object.entries(COLUMN_ALIASES).map(([name, aliases]) => [
-        name,
-        header.map(normalizeHeader).findIndex((column) => aliases.includes(column)),
-      ]),
-    );
-    if (Object.values(columns).some((column) => column < 0)) continue;
-    for (const line of section.lines.slice(index + 2)) {
-      const row = splitTrackerRow(line);
-      if (!row) break;
-      if (row.length !== Object.keys(columns).length) continue;
-      rows.push(Object.fromEntries(
-        Object.entries(columns).map(([name, column]) => [name, cleanCell(row[column])]),
-      ));
-    }
-    break;
-  }
-  return rows;
+  const { columns, rows } = trackerFindingsTable(markdown);
+  if (!columns) return [];
+  const fields = Object.entries(columns);
+  return rows.filter(({ cells }) => cells.length === fields.length)
+    .map(({ cells }) => Object.fromEntries(fields.map(([name, column]) => [name, cleanCell(cells[column])])));
 }
 
 export function trackerFindingsTable(markdown) {

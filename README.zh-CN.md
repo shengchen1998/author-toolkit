@@ -155,14 +155,14 @@ JSON 默认同样使用按 operation 聚合的批准摘要和有界失败诊断;
 以及没有任何不可变证据报告的范围仍然失败. 检查不会为通过校验而生成缺失产物.
 
 `revise-draft` 的[按需阅读路线](docs/architecture.md#evidence-and-navigation-helpers)覆盖人物与连续性审计、修订计划、章节候选、会话恢复及写后复核。
+若阅读路线输出被截断，在 `markdown-sections.mjs --route NAME` 后加 `--part list` 查看来源，再用 `--part N` 补读缺失的部分。核对首尾编号和截断提示后再继续。
 写入核验通过且范围已确认后，先用执行回执和差异列表定位变更，再用
 `coverage-index.mjs --manifest FILE --inspect OPERATION --audit NAME --json` 核对已登记的覆盖单元。
 即使列表为空，也要复核受影响的正文和依赖。
 
 `node <setup-skill-root>/scripts/check.mjs` 是参数和退出状态相同的稳定本地检查入口,
 直接复用 preflight, 不重复实现 doctor, 项目校验或严格执行门禁.
-setup 在初始化和入口文件修复后通过 `setup-report.mjs` 捕获一次 `check.mjs --project-root <root> --diagnose`,
-作为最终安装与项目状态核验, 不再运行 doctor 或重复普通预检; 严格执行门禁仍是独立检查.
+初始化和入口文件修复后，setup 通过 `setup-report.mjs` 捕获一次 `check.mjs --project-root <root> --diagnose --json --summary`，完成安装与项目状态核验。检查成功时按操作汇总失效发现项，保留总数和所选范围内受阻的待处理操作。省略 `--summary` 可查看逐项明细。检查失败时保留原有诊断。严格执行门禁仍是独立检查。
 仅当该检查报告缓存可复用时, setup 才读取 `PROJECT_STATE.md`. 完整的 setup 报告包含所有非可复用的导航缓存状态;
 首次成功 `--digest` 刷新前缓存不存在属于正常情况, 不导致安装或 preflight 失败.
 缓存 absent、stale 或未检查时, 使用有界的命令结果而不读取缓存.
@@ -500,7 +500,8 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `decide` 记录单项明确决定或失效原因。对作者尚未决定的发现项，
   [`findings.mjs decide-batch`](skills/author-project/references/operations.md#recording-finding-decisions)
   在写锁内校验整批，一次更新跟踪表，再刷新复核决定摘要和导航缓存。
-  只有这条命令可将 `stale` 恢复为 `open`。agent 先核实同一问题确实重现且作者尚未作决定。
+  标记失效前，用只读的 `decide-batch --manifest FILE --preview-stale [--finding-id ID]...` 预览。核对 `previous_reasons`，从 `batch` 中选出受影响且作者尚未决定的行，逐项补上原因。提交时仍会核对每项的报告和更新时间。
+  只有 `decide-batch` 可将 `stale` 恢复为 `open`。agent 先核实同一问题确实重现且作者尚未作决定。
   CLI 核对报告身份和输入版本，并从每条记录取回各自的失效原因。调用方将结果记入会话笔记。
   `writes.mjs record-approval` 在同一写锁内校验并原子追加一条批准行到 `## Approvals` 表,
   可选 `--supersede` 将指定的旧批准标记为 `superseded`, 仅更新其 `Status` 和 `Updated` 单元格.
@@ -725,7 +726,7 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 当 `next` 为 `collect` 时，直接汇总结果。仅当意图与一致性、写作标准视角的 `next` 为 `volume:<volume_id>` 或 `book` 时，调用者才运行
 `validate.mjs --project-root DIR --review-job FILE --synthesis-input --child-sha256 'PATH=HASH' --json`，逐份提供直接子报告发布时的路径和哈希。
 除该视角允许的任务材料外，只将校验结果中的 `synthesis_input` 交给复核人。它保留正文和子报告版本、本轮观察和正文范围，剔除编号映射、历史决定和调用者批注。
-调用者记录实际派发内容和 `synthesis_input_sha256`。哈希本身无法证明复核人读了哪些材料。新读者仍只沿用自己的读者状态。详见[视角隔离](skills/author-review/references/chunked-review.md#perspective-isolation)。
+推进这两类综合报告时，`review-job.mjs advance` 必须带上派发时的 `--synthesis-input-sha256 HASH`。命令用已核验的子报告重算摘要并比对。会话笔记保存实际派发内容和返回的 `synthesis` 引用，通过所引报告的 `inputs` 追溯子报告路径和版本。哈希本身无法证明复核人读了哪些材料。新读者仍只沿用自己的读者状态。详见[视角隔离](skills/author-review/references/chunked-review.md#perspective-isolation)。
 
 `revision-plan.mjs verify --summary` 只统计已通过校验的当前计划。它按跟踪表状态列出发现项 ID，单列未匹配的 ID，并统计尚未填写作者决定的行数和各状态的批次数。发现项移出计划不能证明已解决，全项目的失效发现项数量也不能代表本轮剩余工作。
 
@@ -760,7 +761,7 @@ intake 报告模板中的每个项目符号标签和二级标题. 此模式检�
 发布时，将复核人交回的 `path`、`sha256` 和 `finding_count` 分别传给 `scaffold-report.mjs` 的 `--review-draft FILE --review-draft-sha256 HASH --review-draft-count N`。在 `--review-dispositions FILE` 中为每个临时 ID 指明最终发现项或排除原因。没有意见时，原稿仍须包含 `findings: []`，数量填 `0`，处置列表用 `[]`。
 CLI 核对原稿字节和数量，在 `Review reconciliation` 中保留每条完整观察、当前位置和去向。复用 ID 时，最终信封的 `issue` 沿用历史描述。旧报告仍可读取。详见[报告脚手架](skills/author-project/references/operations.md#scaffold-report)。
 
-调用者可将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。输入和决定记录未变时，同一份草稿只查询一次，所有观察共用结果。行号相同不足以认定是同一问题。每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
+调用者可将项目清单、原稿路径、哈希和数量交给 `findings.mjs review-matches`，对照历史观察与已有决定。输入和决定记录未变时，同一份草稿共用一次查询的结果。`--summary` 每条观察最多显示三个候选，`--source-id ID` 可按临时编号查看全部候选和原因。将历史 `issue` 与 `observed_issues` 中不同的审阅原话对照。多个编号都可能适用时，在报告里写清判为相同或不同问题的依据。行号相同不足以认定是同一问题。每个保留的 ID 只对应一条原始观察时，省略最终信封的 `findings` 即可保留本轮判断、位置和建议。合并或修正时需提供完整的最终数组，每条改变 `severity` 或 `confidence` 的映射都须写明 `adjustment_reason`。用 `scaffold-report.mjs --preview` 可预览最终发现项与变化字段，报告和跟踪表均保持原样。合并发现项或改变严重程度、置信度时，发布须通过 `--preview-sha256 HASH` 提交预览返回的 `preview_sha256`。任务分配、输入、映射或最终内容有变时需重新预览。单纯复用 ID 无需额外预览。
 
 使用复核预设时，CLI 从原始草稿补齐省略的身份字段，并核对草稿已声明、最终输入中省略的
 登记报告目录下的 Markdown 子报告哈希。调用者仍须核实复核人隔离情况和实际覆盖。

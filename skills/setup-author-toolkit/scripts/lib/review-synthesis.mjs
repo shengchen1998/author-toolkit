@@ -99,14 +99,9 @@ async function projectObservations(projectRoot, markdown, envelope, sources, man
     ({ technique, severity, location, issue, recommendation, confidence }));
 }
 
-// The job, current scope, manuscript versions and reader-state have already
-// passed validateReviewJobWithProject. Never infer reading or coverage here.
-export async function inspectReviewReports(projectRoot, manifest, job, { next, state_id }, {
-  childHashes, publication, verifyReport,
-} = {}) {
-  const nodes = reviewUnits(job, state_id);
-  const target = nodes.find((node) => node.step === next);
-  if (publication && !target) throw new Error(`no review unit ready for publication: ${next}`);
+// Dispatch projects the next assignment. Advancement checks that same projection
+// after linking the report in memory, when the next assignment has changed.
+function synthesisTarget(job, nodes, target, childHashes, verifyReport) {
   if (childHashes) {
     if (job.perspective === "fresh") throw new Error("fresh review may receive only its own reader-state for continuation");
     if (!target?.children.length) throw new Error("synthesis input requires a volume or book as the next review step");
@@ -115,7 +110,31 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
         [...reports].some((file) => !childHashes.has(file))) {
       throw new Error("--child-sha256 must match every direct child report exactly once");
     }
+    return target;
   }
+  if (!verifyReport) return;
+  const linked = nodes.find(({ record }) => record.status === "complete" && record.report === verifyReport.path);
+  if (!linked) throw new Error("review report is not linked to a completed unit");
+  if (job.perspective !== "fresh" && linked.children.length) {
+    if (!/^[a-f0-9]{64}$/.test(verifyReport.synthesisInputSha256)) {
+      throw new Error("intent and standards syntheses require --synthesis-input-sha256 from dispatch");
+    }
+    return linked;
+  }
+  if (verifyReport.synthesisInputSha256 !== undefined) {
+    throw new Error("--synthesis-input-sha256 applies only to intent and standards syntheses");
+  }
+}
+
+// The job, current scope, manuscript versions and reader-state have already
+// passed validateReviewJobWithProject. Never infer reading or coverage here.
+export async function inspectReviewReports(projectRoot, manifest, job, { next, state_id }, {
+  childHashes, publication, verifyReport,
+} = {}) {
+  const nodes = reviewUnits(job, state_id);
+  const target = nodes.find((node) => node.step === next);
+  if (publication && !target) throw new Error(`no review unit ready for publication: ${next}`);
+  const synthesis = synthesisTarget(job, nodes, target, childHashes, verifyReport);
 
   const stage = job.mode === "final" ? "final-review" : "current-scope-review";
   const audit = job.perspective === "fresh" ? "author-review-fresh-reader" : `author-review-${job.perspective}`;
@@ -166,13 +185,8 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
   const projected = new Map();
   // Only projection needs the original observations in this subtree. Other
   // volumes can have legacy reports without a reconciliation section.
-  const traced = new Set();
-  if (childHashes) {
-    for (const child of target.children) {
-      traced.add(child);
-      for (const chunk of child.children) traced.add(chunk);
-    }
-  }
+  const direct = new Set(synthesis?.children);
+  const traced = new Set([...direct].flatMap((child) => [child, ...child.children]));
   for (const node of nodes) {
     const { report, status } = node.record;
     if (status !== "complete") continue;
@@ -194,16 +208,26 @@ export async function inspectReviewReports(projectRoot, manifest, job, { next, s
     hashes.set(report, hash);
     const trace = traced.has(node) || verifyReport?.path === report;
     const projection = await inspect(node, { markdown, envelope: result.envelope }, trace);
-    if (childHashes?.has(report)) projected.set(report, projection);
+    if (direct.has(node)) projected.set(node, projection);
   }
-  if (!target) return {};
   if (publication) await inspect(target, publication, true);
-  const inputs = requiredInputs(target, hashes);
-  const review_unit = { stage, audit, ...target.identity, sources: target.sources, inputs };
-  if (!childHashes) return { review_unit };
+  const result = {};
+  if (target) {
+    result.review_unit = { stage, audit, ...target.identity, sources: target.sources, inputs: requiredInputs(target, hashes) };
+  }
+  if (!synthesis) return result;
   const { job_id, scope_id, mode, perspective } = job;
-  const children = target.children.map((child) => projected.get(child.record.report));
-  return { review_unit, synthesis_input: { job_id, scope_id, mode, perspective, unit: target.identity.unit, inputs, children } };
+  const { unit } = synthesis.identity;
+  const inputs = requiredInputs(synthesis, hashes);
+  const children = synthesis.children.map((child) => projected.get(child));
+  const synthesis_input = { job_id, scope_id, mode, perspective, unit, inputs, children };
+  const synthesis_input_sha256 = sha256(JSON.stringify(synthesis_input));
+  if (childHashes) return { ...result, synthesis_input, synthesis_input_sha256 };
+  if (verifyReport.synthesisInputSha256 !== synthesis_input_sha256) {
+    throw new Error(`${unit}: synthesis input SHA-256 mismatch with dispatch`);
+  }
+  result.synthesis = { job_id, unit, report: verifyReport.path, report_sha256: verifyReport.sha256, synthesis_input_sha256 };
+  return result;
 }
 
 export async function synthesisInput(projectRoot, manifest, job, next, childHashes) {

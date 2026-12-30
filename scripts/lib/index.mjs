@@ -10,6 +10,7 @@ export {
   decideFinding,
   decideFindingBatch,
   prepareFindingDecision,
+  previewStaleFindings,
   recordFindingDecision,
 } from "./finding-decisions.mjs";
 export { allocateFindingIds, validateFindingIdentity } from "./finding-identity.mjs";

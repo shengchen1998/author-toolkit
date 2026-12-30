@@ -26,7 +26,7 @@ Accept one operation per invocation. Return the result to the active strategy, w
 | `review-matches` | Manifest, draft, hash and count | Preview prior observations and decisions for the caller |
 | `record-findings` | Project root and one or more immutable report paths beneath the registered reports path | Under the shared write lock, validate and atomically insert or update finding rows and one Audit runs row per report while preserving author decisions |
 | `decide` | Manifest, finding ID, status, reason, optional report and timestamp | Record one author decision or invalidation under lock |
-| `decide-batch` | Manifest and undecided findings with linked reports | Validate and publish invalidations or revalidations together, then refresh brief and cache |
+| `decide-batch` | Manifest with `--preview-stale` or `--batch` | Preview open rows or validate and publish evidence changes, then refresh brief and cache on commit |
 | `intake-inventory` | Project root or manifest path | Return every manuscript path, Unicode code-point count, SHA-256 hash, and non-manuscript exclusion as read-only JSON; reading order remains a scope decision |
 | `scaffold-report` | Manifest, body, envelope, destination or preview. Reviews require draft, hash, count and dispositions | Fill presets and skill version, map observations, validate and preview review findings or publish create-only |
 | `coverage-index` | Project manifest and one complete operation entry | Validate the referenced full local coverage units and reports, preserve other operations, and atomically update the living coverage index |

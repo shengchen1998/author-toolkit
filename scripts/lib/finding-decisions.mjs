@@ -24,6 +24,7 @@ import {
   trackerFindingsTable,
   trackerReportPath,
   validateTrackerFindingIds,
+  validateTrackerMarkdown,
   validateTrackerV3Markdown,
 } from "./tracker.mjs";
 import { withProjectWriteLock } from "./write-lock.mjs";
@@ -284,6 +285,35 @@ export async function decideFinding(selection, manifest) {
       }),
     };
   });
+}
+
+// Snapshot tracker cells only. The caller selects affected evidence and supplies
+// reasons. The locked batch still checks each report and the reviewed versions.
+export async function previewStaleFindings({ manifest: manifestPath, findingIds }, manifest) {
+  if (findingIds && (findingIds.some((id) => !FINDING_ID.test(id)) || new Set(findingIds).size !== findingIds.length)) {
+    throw argumentError("expected distinct --finding-id values with an uppercase prefix and at least three digits");
+  }
+  const root = projectRootFromManifest(manifestPath);
+  const file = path.resolve(root, manifest.paths.audit_tracker);
+  await assertRegularFile(root, file);
+  const tracker = await readFile(file, "utf8");
+  const validation = await validateTrackerMarkdown(tracker, root);
+  if (!validation.valid) throw new Error(validation.errors.map((error) => error.message).join("; "));
+  const open = new Map(trackerFindingRows(tracker).filter((row) => row.status.toLowerCase() === "open")
+    .map((row) => [row.id, row]));
+  const batch = [];
+  const previous_reasons = {};
+  for (const id of findingIds ?? open.keys()) {
+    const row = open.get(id);
+    if (!row) throw new Error(`${id}: expected an existing open finding`);
+    const report = trackerReportPath(row.report);
+    if (!isInsideRoot(path.resolve(root, manifest.paths.reports), path.resolve(root, report))) {
+      throw new Error(`report must be beneath registered reports path: ${report}`);
+    }
+    batch.push({ finding_id: id, status: "stale", report, expected_updated: row.updated });
+    previous_reasons[id] = row.reason;
+  }
+  return { batch, previous_reasons };
 }
 
 function validateBatch(batch) {

@@ -115,7 +115,8 @@ After successful validation give only the job check's synthesis_input to the
 reviewer. Its inputs identify draft dependencies. Keep the reports private.
 Missing reconciliation evidence blocks projection. Record the accompanying
 synthesis_input_sha256 (SHA-256 of UTF-8 JSON.stringify(synthesis_input))
-with the actual dispatch. A digest alone cannot prove reviewer isolation.
+with the actual dispatch and pass it to review-job advance using
+--synthesis-input-sha256. A digest alone cannot prove reviewer isolation.
 Check authorization and evidence separately, including before collection.
 Passing draft-baseline checks also print an indented disposition summary line
 and any non-blocking warning lines. Passing project checks also print any
@@ -267,7 +268,7 @@ async function main() {
       if (result.review_unit) row.review_unit = result.review_unit;
       if (result.synthesis_input) {
         row.synthesis_input = result.synthesis_input;
-        row.synthesis_input_sha256 = sha256(JSON.stringify(row.synthesis_input));
+        row.synthesis_input_sha256 = result.synthesis_input_sha256;
       }
       if (progress) Object.assign(row, { progress, next: result.next });
       rows.push(row);

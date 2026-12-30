@@ -520,6 +520,45 @@ test("resolves every file link across all READING_ROUTES outputs to an existing 
   }
 });
 
+test("numbered source blocks reconstruct a large route with its original headers and resolved links", () => {
+  const route = "revise-draft:chapter-revision-new";
+  const entries = READING_ROUTES[route];
+  const whole = run(["--route", route]);
+  assert.equal(whole.status, 0, whole.stderr);
+  const list = run(["--part", "list", "--route", route]);
+  assert.equal(list.status, 0, list.stderr);
+  const paths = entries.map(({ path: file }) => path.join(root, "skills", file));
+  assert.equal(list.stdout, paths.map((file, i) => `${i + 1}/${paths.length} ${file}\n`).join(""));
+
+  const blocks = paths.map((file, index) => {
+    const part = index + 1;
+    const result = run(["--route", route, "--part", String(part)]);
+    assert.equal(result.status, 0, result.stderr);
+    const label = `part ${part}/${paths.length}: ${route}`;
+    const start = `<!-- ${label} -->\n`;
+    const end = `\n<!-- end ${label} -->\n`;
+    assert.ok(result.stdout.startsWith(`${start}<!-- source: ${file} -->\n\n`));
+    assert.ok(result.stdout.endsWith(end));
+    return result.stdout.slice(start.length, -end.length);
+  });
+  assert.equal(`${blocks.join("\n\n")}\n`, whole.stdout);
+});
+
+test("listing parts reads no source files and a selected part needs only its own source", async (t) => {
+  const temporary = path.dirname(await fixture(t, "# Guide"));
+  const setupRoot = path.join(temporary, "setup-author-toolkit");
+  const route = "revise-draft:chapter-revision-new";
+  const parts = READING_ROUTES[route];
+  const source = path.join(temporary, parts.at(-1).path);
+  const list = await readMarkdownRoute({ route, setupRoot, part: "list" });
+  assert.ok(list.endsWith(`${parts.length}/${parts.length} ${source}`));
+  await mkdir(path.dirname(source), { recursive: true });
+  await writeFile(source, "# Context\n[Terms](terms.md)\n");
+  const output = await readMarkdownRoute({ route, setupRoot, part: parts.length });
+  assert.ok(output.includes(`[Terms](${path.join(path.dirname(source), "terms.md")})`));
+  await assert.rejects(readMarkdownRoute({ route, setupRoot, part: 1 }), { code: "ENOENT" });
+});
+
 test("resolves --route relative to setupRoot in an installed skills layout and preserves code and non-relative links", async (t) => {
   await mkdir(path.join(root, ".test-output"), { recursive: true });
   const temporary = await mkdtemp(path.join(root, ".test-output", "markdown-sections-installed-"));
@@ -732,6 +771,13 @@ test("rejects unknown --route names and conflicting --route combinations with ex
     ["--preamble", "--route", "revise-draft:first-scope-before"],
     ["--route", "revise-draft:first-scope-before", "--section", "Alpha"],
     ["--section", "Alpha", "--route", "revise-draft:first-scope-before"],
+    ["--file", filePath, "--preamble", "--part", "1"],
+    ["--part", "list"],
+    ["--route", "revise-draft:first-scope-before", "--part"],
+    ["--route", "revise-draft:first-scope-before", "--part", "1", "--part", "list"],
+    ...["0", "-1", "1.5", "2e0", "4", "all"].map((value) => [
+      "--route", "revise-draft:first-scope-before", "--part", value,
+    ]),
   ]) {
     const result = run(args);
     assert.equal(result.status, 2, args.join(" "));
@@ -744,6 +790,7 @@ test("exposes help without reading a file", () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /--file FILE/);
   assert.match(result.stdout, /--route NAME/);
+  assert.match(result.stdout, /--part list\|N/);
   assert.match(result.stdout, /--section NAME/);
   assert.match(result.stdout, /--preamble/);
   for (const name of Object.keys(READING_ROUTES)) {

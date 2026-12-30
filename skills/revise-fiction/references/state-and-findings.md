@@ -65,9 +65,9 @@ After independent review observations return, the caller uses `author-project re
   |---|---|---|---|
   ```
 
-The CLI includes every tracker row whose status is `resolved` or `dismissed`, preserving its actual location, decision reason, and report path without expanding it into a full finding or manuscript excerpt. If neither status has any rows, it states `No resolved or dismissed findings.` beneath both headings. Refresh the brief through the same CLI after relevant tracker changes, including after each finding decision recorded through `author-project` with `decide`. It validates the complete result before atomically replacing the brief; `node <setup-skill-root>/scripts/validate.mjs --review-brief <path> --tracker <tracker-path>` remains the independent check. The tracker remains authoritative; regenerate a missing or inconsistent brief rather than treating its contents as approval.
+After relevant tracker changes, including each `decide`, refresh the brief from the authoritative tracker. It lists `resolved` and `dismissed` decisions and grants no approval. Regenerate an inconsistent brief. Check independently with `validate.mjs --review-brief <path> --tracker <tracker-path>`.
 
-Reviewers, including the fresh reader, do not receive this brief. After independent observations return, before `scaffold-report` or ingestion, the caller checks each candidate against the tracker and linked reports: compare file, overlapping location or quotation (allow line shifts), underlying issue and prior decision reason. Location alone never establishes identity. Apply the identity rules above; retain new wording and evidence in the body.
+Reviewers, including the fresh reader, do not receive this brief. After independent observations return, before `scaffold-report` or ingestion, the caller checks each candidate against the tracker and linked reports: compare file, overlapping location or quotation (allow line shifts), underlying issue and prior decision reason. Location alone never establishes identity. For competing IDs, a prior decision or a possible duplicate, state in the report body which textual difference or shared reader effect justifies reuse or a new ID. Retain current wording and evidence.
 
 For each review, follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings). Use the intact `--review-draft` and reviewer-returned digest and count. For repeat IDs read `Review reconciliation` for the current observation and `location`. The final `issue` preserves historical identity. In `--review-dispositions` account for every observation, including partial recurrences. Compare the actual remaining problem with the prior decision. A matching ID suffix or passage cannot justify exclusion. Retain a still-supported repeat with current evidence, or give a distinct remaining issue a new ID linked to the earlier decision. An exclusion reason records editorial judgment only.
 
@@ -211,7 +211,7 @@ Apply stale state to the smallest affected dependency set. Keep old reports read
 | Manuscript files added, removed, replaced, or reordered | Intake and every audit whose scope or reading order changed, plus affected reviews |
 | Revision plan action or priority change | Affected unexecuted batches and downstream results, plus reviews that used the plan |
 
-Record the changed path and decision, edit batch or derived evidence version. For affected undecided `open` findings use `decide-batch` with `status: "stale"` and that evidence reason before ingesting replacement reports. Keep existing `stale` reasons intact. Preserve prior decisions and reasons when evidence goes stale. Recheck affected findings against new evidence before planning or reuse. Old evidence keeps its original scope.
+Record the changed path and decision, batch or evidence version. For affected undecided `open` findings, use `decide-batch --preview-stale` then submit `status: "stale"` with that reason before replacement reports. Preserve decisions, stale reasons and historical scopes. Recheck affected findings before planning or reuse.
 
 ## Evidence reuse across skills
 

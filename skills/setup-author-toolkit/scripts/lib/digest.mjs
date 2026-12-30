@@ -7,33 +7,11 @@ import { trackerAuditRunRows } from "./state-drift.mjs";
 import { inspectProjectManifest } from "./project-inspection.mjs";
 import { selectProjectReviewJobs } from "./evidence-inspection.mjs";
 import { validateRelativePath } from "./schemas.mjs";
-import { splitTrackerRow, TRACKER_STATUSES } from "./tracker.mjs";
+import { TRACKER_STATUSES, trackerFindingRows } from "./tracker.mjs";
 import { pendingArtifactPaths } from "./pending-artifacts.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validateCoverageIndex } from "./artifacts.mjs";
 import { code, concise, manifestNavigationFields } from "./navigation-fields.mjs";
-
-function section(markdownText, name) {
-  const match = markdownText.match(new RegExp(`^ {0,3}## ${name}[ \\t]*$`, "m"));
-  if (!match) return "";
-  const remainder = markdownText.slice(match.index + match[0].length);
-  return remainder.split(/^ {0,3}## /m)[0];
-}
-
-function tableRows(markdownText, name) {
-  const rows = [];
-  for (const line of section(markdownText, name).split("\n")) {
-    if (!line.trim().startsWith("|")) {
-      if (rows.length > 0) break;
-      continue;
-    }
-    if (/^\|\s*:?-{3,}/.test(line.trim()) || /^\|\s*(?:Finding ID|Stage)\s*\|/.test(line.trim())) {
-      continue;
-    }
-    rows.push(splitTrackerRow(line));
-  }
-  return rows;
-}
 
 function field(markdownText, name) {
   const prefix = `- ${name}:`;
@@ -100,16 +78,16 @@ async function latestFile(projectRoot, directory, extension, excludedPaths = new
 
 function findingCounts(tracker) {
   const counts = Object.fromEntries(TRACKER_STATUSES.map((status) => [status, 0]));
-  for (const row of tableRows(tracker, "Findings")) {
-    const status = row[4]?.replaceAll("`", "").toLowerCase();
+  for (const row of trackerFindingRows(tracker)) {
+    const status = row.status.toLowerCase();
     if (Object.hasOwn(counts, status)) counts[status] += 1;
   }
   return counts;
 }
 
 function fallbackReport(tracker) {
-  for (const row of tableRows(tracker, "Audit runs").reverse()) {
-    const report = relativePath(row[2]);
+  for (const row of trackerAuditRunRows(tracker).reverse()) {
+    const report = relativePath(row.report);
     if (report) return report;
   }
   return null;

@@ -70,11 +70,12 @@ combined with --digest.
 The cache check recognizes the current format, compares manifest timestamps
 and scope/pending fields, and marks stale or failed-state caches without
 displaying their recorded next action or changing files.
-With --full --json, --summary omits routine passing evidence checks on success.
-It replaces status.recorded_blockers.stale_findings with project-wide counts
-in stale_by_operation (other for unrecognized stages). It keeps the total and
-the selected scope's blocked pending action. Omit --summary for individual rows.
-Failures retain the usual diagnostics. Incompatible with --details.
+Use --summary with --json and either --diagnose or --full. On success it
+replaces status.recorded_blockers.stale_findings with project-wide counts in
+stale_by_operation (other for unrecognized stages). It keeps the total and
+the selected scope's blocked pending action. With --full it also omits routine
+passing evidence checks. Omit --summary for individual rows. Failures retain
+the usual diagnostics. Incompatible with --details.
 The text output is a bounded summary. --json also groups unverified approvals
 by operation and bounds failed-check diagnostics. --details restores complete
 failed checks and every unverified approval in JSON without changing text output.
@@ -120,8 +121,8 @@ function options(args) {
   if (result.requireExecution && !result.scopeId && !result.full) {
     throw argumentError("--require-execution requires --scope-id ID");
   }
-  if (result.summary && (!result.full || !result.json || result.details)) {
-    throw argumentError("--summary requires --full --json and excludes --details");
+  if (result.summary && (!(result.full || result.diagnose) || !result.json || result.details)) {
+    throw argumentError("--summary requires --json and either --diagnose or --full and excludes --details");
   }
   if (result.full && result.digest) {
     throw argumentError("--full cannot be combined with --digest");
@@ -544,9 +545,11 @@ try {
     const selection = options(args);
     const result = await preflight(selection);
     if (selection.summary && result.valid) {
-      const { checks } = result.evidence;
-      result.evidence.checks = checks.filter((check) => !check.valid || check.status || check.errors?.length);
-      result.evidence.omitted_passed_checks = checks.length - result.evidence.checks.length;
+      if (selection.full) {
+        const { checks } = result.evidence;
+        result.evidence.checks = checks.filter((check) => !check.valid || check.status || check.errors?.length);
+        result.evidence.omitted_passed_checks = checks.length - result.evidence.checks.length;
+      }
       const { stale_findings, ...blockers } = result.status.recorded_blockers;
       const counts = {};
       for (const { operation } of stale_findings) {

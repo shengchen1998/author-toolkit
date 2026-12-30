@@ -10,6 +10,7 @@ import {
   decideFinding,
   decideFindingBatch,
   prepareFindingDecision,
+  previewStaleFindings,
   projectRootFromManifest,
   recordFindings,
   reportFindingIdentities,
@@ -30,10 +31,11 @@ function argumentError(message) {
 function usage() {
   console.log(`Usage:
   node scripts/findings.mjs next-finding-id PREFIX --manifest FILE [--count N]
-  node scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N [--json]
+  node scripts/findings.mjs review-matches --manifest FILE --review-draft FILE --review-draft-sha256 HASH --review-draft-count N [--summary | --source-id ID] [--json]
   node scripts/findings.mjs record-findings --manifest FILE --report FILE...
   node scripts/findings.mjs decide --manifest FILE --finding-id ID --status STATUS --reason TEXT [--report PATH] [--updated-at TIMESTAMP]
   node scripts/findings.mjs decide-batch --manifest FILE --batch FILE|- [--json]
+  node scripts/findings.mjs decide-batch --manifest FILE --preview-stale [--finding-id ID]... [--json]
 
 JSON is the default output. The optional --json flag preserves it.
 
@@ -46,6 +48,10 @@ For each original observation it shows up to 12 tracker candidates and the
 omitted_count. If a decision cites a clean report, report names the latest
 registered observation and current_report names the decision's evidence.
 Inspect unavailable and omitted_unavailable_count for missing observations.
+--summary shows up to three leads per observation, including differing reviewer
+issues and reasons for resolved, dismissed and deferred findings. Use --source-id
+with one provisional ID for all its matches and full reasons. Both views check
+the entire draft. Null observed_issues means the original trace is unavailable.
 Check the actual issue, text and decision in the linked reports.
 Signals never assign IDs or decide whether to merge, reopen or exclude.
 
@@ -55,7 +61,12 @@ writing finding rows and audit run rows while preserving author decisions and
 timestamps. New findings enter as open. Use decide for an explicit author decision
 or a single invalidation, never for automatic inclusion in planning.
 
-decide-batch takes a JSON array from a file or stdin (-). Submit only undecided
+decide-batch --preview-stale reads open rows without writing. Select IDs or
+inspect all open rows. Keep only affected undecided items from batch, verify
+the prior reasons and add a reason for each before submitting with --batch.
+The preview neither determines impact nor reserves versions.
+
+decide-batch --batch takes a JSON array from a file or stdin (-). Submit only undecided
 findings, once each. Match the exact project-relative Current report. Examples:
   [{"finding_id":"DIAG-001","status":"stale","report":"reports/old.md","reason":"EDIT-007 changed 1.md","expected_updated":"2026-01-17T18:00:00Z"}]
   [{"finding_id":"DIAG-001","status":"open","report":"reports/new.md"}]
@@ -79,17 +90,27 @@ function options(args, operation) {
     "--review-draft": "reviewDraftFile",
     "--review-draft-sha256": "reviewDraftSha256",
     "--review-draft-count": "reviewDraftCount",
+    "--source-id": "sourceId",
   };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--json") continue;
-    const hasValue = args[index + 1] && args[index + 1] !== "--json";
+    const hasValue = args[index + 1] && args[index + 1] !== "--json" &&
+      !(operation === "decide-batch" && args[index + 1].startsWith("--"));
     if (args[index] === "--manifest" && hasValue) result.manifest = path.resolve(args[++index]);
     else if (operation === "review-matches") {
       const flag = args[index];
+      if (flag === "--summary" && !result.summary) {
+        result.summary = true;
+        continue;
+      }
       if (!Object.hasOwn(reviewFlags, flag) || !hasValue || args[index + 1].startsWith("--") || result[reviewFlags[flag]] !== undefined) {
         throw argumentError(`Unknown, duplicate or incomplete review-matches argument: ${flag}`);
       }
       result[reviewFlags[flag]] = args[++index];
+    } else if (operation === "decide-batch" && args[index] === "--preview-stale" && !result.previewStale) {
+      result.previewStale = true;
+    } else if (operation === "decide-batch" && args[index] === "--finding-id" && hasValue) {
+      (result.findingIds ??= []).push(args[++index]);
     } else if (args[index] === "--count" && hasValue) result.count = Number(args[++index]);
     else if (args[index] === "--report" && hasValue) result.reports.push(args[++index]);
     else if (args[index] === "--finding-id" && hasValue) result.findingId = args[++index];
@@ -119,14 +140,16 @@ async function main() {
   const decisionFlags = ["findingId", "status", "reason", "updatedAt"]
     .filter((name) => selection[name] !== undefined);
   if (operation === "review-matches") {
+    if (selection.summary && selection.sourceId) throw argumentError("choose --summary or --source-id ID");
     if (!selection.reviewDraftFile || !selection.reviewDraftSha256 || !/^(0|[1-9]\d*)$/.test(selection.reviewDraftCount) ||
         !Number.isSafeInteger(Number(selection.reviewDraftCount))) {
       throw argumentError("review-matches requires --review-draft FILE --review-draft-sha256 HASH --review-draft-count N");
     }
     selection.reviewDraftCount = Number(selection.reviewDraftCount);
   } else if (operation === "decide-batch") {
-    if (!selection.batch || selection.reports.length || selection.count !== undefined || decisionFlags.length) {
-      throw argumentError("decide-batch requires --batch FILE|- and no other decision flags");
+    if (selection.reports.length || selection.count !== undefined || decisionFlags.length ||
+        (selection.previewStale ? selection.batch !== undefined : !selection.batch || selection.findingIds)) {
+      throw argumentError("decide-batch requires --batch FILE|- or --preview-stale [--finding-id ID]...");
     }
   } else if (selection.batch !== undefined) {
     throw argumentError("--batch is only valid for decide-batch");
@@ -153,10 +176,14 @@ async function main() {
   }
   selection.reports = selection.reports.map((report) => resolveProjectInput(projectRoot, report));
   if (operation === "review-matches") {
-    console.log(JSON.stringify(await reviewMatches(selection, manifest), null, 2));
+    console.log(JSON.stringify(await reviewMatches(selection, manifest), null, selection.summary ? 0 : 2));
     return;
   }
   if (operation === "decide-batch") {
+    if (selection.previewStale) {
+      console.log(JSON.stringify(await previewStaleFindings(selection, manifest), null, 2));
+      return;
+    }
     const input = selection.batch === "-" ? await text(process.stdin)
       : await readFile(resolveProjectInput(projectRoot, selection.batch), "utf8");
     try {

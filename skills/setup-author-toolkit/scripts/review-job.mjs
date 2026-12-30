@@ -9,7 +9,8 @@ import { advanceReviewJob, parseJson, prepareReviewJob } from "./lib/index.mjs";
 const usage = `Usage:
   node scripts/review-job.mjs prepare --project-root DIR [--json]
   node scripts/review-job.mjs advance --project-root DIR --review-job PATH
-    --job-sha256 HASH --report PATH --report-sha256 HASH [--json]
+    --job-sha256 HASH --report PATH --report-sha256 HASH
+    [--synthesis-input-sha256 HASH] [--json]
 
 prepare reads one UTF-8 JSON object on stdin. Choose a new job_id and the
 confirmed scope_id, mode (current-scope, final or request), perspective
@@ -26,6 +27,10 @@ when applicable. Returns path, sha256, next and job. Never reuse a job ID.
 
 advance links one registered report after the caller verifies reading, coverage
 and isolation. Supply project-relative paths and the exact job and report hashes.
+For intent and standards volumes and books, pass --synthesis-input-sha256
+with the digest from validate --synthesis-input at dispatch. Copy the returned
+synthesis reference into the session note with the actual dispatch details.
+Omit this option for chunks and fresh review.
 For fresh, save the reader's own updated state matching the new link first.
 The book step declares full job coverage. Verify all completion conditions before
 this step. Returns path, sha256, next and any next review_unit for the caller.
@@ -41,6 +46,7 @@ if (hasHelpFlag(args)) {
     const required = ["project-root"];
     if (command === "advance") required.push("review-job", "job-sha256", "report", "report-sha256");
     const options = Object.fromEntries(required.map((name) => [name, { type: "string" }]));
+    if (command === "advance") options["synthesis-input-sha256"] = { type: "string" };
     const { values, tokens } = parseArgs({ args, options: { ...options, json: { type: "boolean" } }, tokens: true });
     if (!["prepare", "advance"].includes(command) || required.some((name) => !values[name]) ||
         tokens.length !== Object.keys(values).length || (command === "prepare" && process.stdin.isTTY)) {
@@ -53,6 +59,7 @@ if (hasHelpFlag(args)) {
         : await advanceReviewJob(root, {
           jobPath: values["review-job"], jobSha256: values["job-sha256"],
           report: values.report, reportSha256: values["report-sha256"],
+          synthesisInputSha256: values["synthesis-input-sha256"],
         });
       console.log(JSON.stringify(result));
     }

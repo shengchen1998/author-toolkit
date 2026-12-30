@@ -750,7 +750,7 @@ test("existing-project setup uses bounded inspection references and a categorize
   assert.match(setup, /a reusable cache adds no detail and no recorded route/);
   assert.match(setup, /every non-reusable navigation-cache result/);
   assert.match(setup, /setup-report\.mjs render --report-store <report-store>/);
-  const setupFinalCheck = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind check -- --project-root <project-root> --diagnose");
+  const setupFinalCheck = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs capture --report-store <report-store> --kind check -- --project-root <project-root> --diagnose --summary");
   const setupRender = setup.indexOf("node <setup-skill-root>/scripts/setup-report.mjs render --report-store <report-store>");
   assert.ok(setupFinalCheck >= 0 && setupFinalCheck < setupRender, "Setup renders after the diagnostic check");
   assert.match(setup, /Proceed directly to rendering once the final check is captured, even on a reported project or gate failure/);
@@ -882,7 +882,8 @@ test("author-project routes operations to targeted reference sections", async ()
   assert.match(findingAllocation, /record-findings/);
   assert.match(findingAllocation, /Audit runs/);
   assert.doesNotMatch(findingAllocation, /findings\.mjs decide/);
-  assert.match(findingDecisions, /findings\.mjs decide/);
+  assert.match(findingDecisions, /findings\.mjs decide-batch .*--preview-stale.*--finding-id.*previous_reasons/);
+  assert.match(operations, /review-matches .*--summary[\s\S]*?--source-id ID.*observed_issues/);
   assert.doesNotMatch(findingDecisions, /next-finding-id|record-findings/);
   assert.doesNotMatch(trackerAndApprovals, /next-finding-id|record-findings|Audit runs/);
   assert.match(trackerAndApprovals, /append one row to the `## Approvals` table in the tracker registered through `paths\.audit_tracker`/);
@@ -1262,6 +1263,7 @@ test("revision strategies share one project and keep distinct evidence gates", a
     /`markdown-sections\.mjs --route` resolves source headers and relative cross-file Markdown links to installed paths; resolve any unlinked relative path from its block's `<!-- source: \.\.\. -->` directory\./,
   );
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --route <route-name>/);
+  assert.match(draftGatesPreamble, /--part list.*--part N.*truncation warnings/);
   assert.match(draftGatesPreamble, /markdown-sections\.mjs --file <resolved-path> \[--preamble\] \[--section <exact-heading>\]\.\.\./);
   assert.match(draftGatesPreamble, /Named routes omit `read-operations\.md#Digest` because stopping points create the session note, update `pending_action`, and refresh `PROJECT_STATE\.md` in one invocation via `set-pending\.mjs --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
   assert.match(draftGatesPreamble, /Within one `\/revise-draft` activation \(including same-chat author replies to `awaiting_author` gates\), a preamble or named section already read completely and still unchanged in context satisfies the same selection in a later bounded reading route/);
@@ -2284,8 +2286,10 @@ test("review layers require real text, fresh isolation, and complete synthesis",
   assert.match(protocol, /--synthesis-input --child-sha256 'PATH=HASH' --json/);
   assert.match(protocol, /only `synthesis_input`.*Never open child reports in the reviewer context/);
   assert.match(protocol, /actual inputs sent.*synthesis_input_sha256.*Never give it to `fresh`/);
+  assert.match(protocol, /volume and book syntheses add `--synthesis-input-sha256 HASH`/);
+  assert.match(protocol, /session note.*`synthesis`.*`report_sha256`.*`synthesis_input_sha256`.*direct child paths and versions by reference/);
   assert.match(handoff, /separately supplied `synthesis_input`.*never open the named reports/);
-  assert.match(protocol, /review-matches.*once.*Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
+  assert.match(protocol, /review-matches.*once.*--summary.*--source-id.*Reuse the result.*inputs and decision history remain unchanged.*Replace provisional IDs/);
   assert.match(protocol, /At `collect`.*Skip `--synthesis-input`/);
   assert.match(protocol, /Omit final `findings`.*adjustment_reason.*severity.*confidence.*--preview/);
   assert.match(protocol, /only its own reader-state/i);

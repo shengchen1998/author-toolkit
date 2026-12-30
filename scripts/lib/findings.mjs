@@ -14,16 +14,17 @@ import { codeSpan, syncTrackerFindingHistory, trackerFindingHistory, validateTra
 
 export const EVIDENCE_REPORT_STAGES = new Set(["draft-baseline", "diagnostics", "current-scope-review", "final-review"]);
 
-export async function readReportFindings(file, projectRoot) {
+export async function readReportFindings(file, projectRoot, { includeMarkdown = false } = {}) {
   const relative = path.relative(projectRoot, path.resolve(file)).replaceAll(path.sep, "/");
   if (!validateRelativePath(relative).valid) {
     throw new Error(`report must be inside the project root: ${file}`);
   }
-  const result = validateEvidenceReport(await readFile(file, "utf8"));
+  const markdown = await readFile(file, "utf8");
+  const result = validateEvidenceReport(markdown);
   if (!result.valid) {
     throw new Error(`${relative}: ${result.errors.map((error) => error.message).join("; ")}`);
   }
-  return { path: relative, envelope: result.envelope };
+  return { path: relative, envelope: result.envelope, ...(includeMarkdown && { markdown }) };
 }
 
 async function markdownFiles(directory) {
@@ -176,6 +177,7 @@ function trackerTable(lines, heading, firstHeader) {
     if (!header || header[0].toLowerCase() !== firstHeader.toLowerCase()) continue;
     const rows = [];
     for (let rowIndex = index + 2; rowIndex < stop; rowIndex += 1) {
+      if (!lines[rowIndex].trim()) continue;
       const row = splitTrackerRow(lines[rowIndex]);
       if (!row) break;
       rows.push({ index: rowIndex, cells: row });
