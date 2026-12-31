@@ -369,6 +369,61 @@ test("revise-draft fills only a blank inventory in confirmed reading order and c
   assert.deepEqual(extractReportEnvelope(report).inputs.map((input) => input.path), scope.files.map((file) => file.path));
 });
 
+test("revise-draft intake takes the latest goal separately and rejects copied decisions or continued fields", async (t) => {
+  const values = await fixture(t);
+  const { project, bodyPath } = values;
+  const args = [...await intakeArguments(values), "--fill-inventory"];
+  const target = path.join(project, "reports/intake/scaffold.md");
+  const template = (await completeIntakeBody(values)).replace((await intakeTableRows(values)).join("\n"), "");
+  const prior = "接受 C5，检查通过后写入。";
+  const goal = "给我看下一处的原文和修改建议。";
+  const publish = (text) => run([...args, "--author-goal", text]);
+  for (const [value, message] of [
+    [prior, /exactly one blank or unknown/],
+    ["unknown\n- Current author goal: " + prior, /exactly one blank or unknown/],
+    ["unknown\n  " + prior, /without continuation lines/],
+    ["\n\n" + prior, /without continuation lines/],
+  ]) {
+    const body = template.replace("unknown", value);
+    await writeFile(bodyPath, body);
+    const result = publish(goal);
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    assert.equal(await readFile(bodyPath, "utf8"), body);
+    await assert.rejects(readFile(target), { code: "ENOENT" });
+  }
+  await writeFile(bodyPath, template);
+  for (const text of ["  ", goal + "\n" + prior]) {
+    assert.match(publish(text).stderr, /--author-goal requires one nonblank line/);
+  }
+  const result = publish(goal);
+  assert.equal(result.status, 0, result.stderr);
+  const report = await readFile(target, "utf8");
+  assert.ok(report.includes(`- Current author goal: ${goal}\n`));
+  assert.ok(!report.includes(prior));
+  assert.equal(await readFile(bodyPath, "utf8"), template);
+});
+
+test("--author-goal fills just the blank line in a reordered intake body and respects preset boundaries", async (t) => {
+  const values = await fixture(t);
+  const option = ["--author-goal", "核对 $& 和 $1"];
+  const other = run([...await intakeArguments(values, "revise-fiction"), ...option]);
+  assert.equal(other.status, 1, other.stdout);
+  assert.match(other.stderr, /--author-goal requires revise-draft with --preset intake/);
+  const args = await intakeArguments(values);
+  const duplicate = run([...args, ...option, ...option]);
+  assert.equal(duplicate.status, 2);
+  assert.match(duplicate.stderr, /duplicate --author-goal/);
+  const body = (await completeIntakeBody(values))
+    .replace("- Language: en\n- Current author goal: unknown", "- Current author goal:\n- Language: en")
+    .replaceAll("\n", "\r\n");
+  await writeFile(values.bodyPath, body);
+  const result = run([...args, ...option]);
+  assert.equal(result.status, 0, result.stderr);
+  const report = await readFile(path.join(values.project, "reports/intake/scaffold.md"), "utf8");
+  assert.ok(report.startsWith(body.trimEnd().replace("goal:", () => `goal: ${option[1]}`)));
+});
+
 test("scaffold CLI rejects incomplete, duplicate, extra, reordered, and inaccurate revise-draft intake rows", async (t) => {
   const values = await fixture(t);
   const args = await intakeArguments(values);
@@ -730,6 +785,7 @@ test("scaffold CLI help documents body input and the generated envelope", () => 
   assert.match(result.stdout, /The body must not contain fenced code blocks/);
   assert.match(result.stdout, /CLI appends the single\s+fenced report v2 `json` block/);
   assert.match(result.stdout, /revise-draft with --preset intake/);
+  assert.match(result.stdout, /--author-goal TEXT/);
   assert.match(result.stdout, /every bullet label\s+and level-two heading/);
   assert.match(result.stdout, /current-scope paths in\s+reading order/);
   assert.match(result.stdout, /checks scope currency and rejects --input/);

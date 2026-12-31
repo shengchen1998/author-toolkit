@@ -9,12 +9,12 @@
 - Draft baseline version:
 - Manuscript scope and exclusions:
 
-Save each version as `<Plan ID>.md` with the exact filename stem in `Plan ID` and a UTC timestamp in `Created or revised at`. Use one line per field. Each JSON pair is `["project-relative path","64 lowercase SHA-256 hex digits"]`.
+Save as `<Plan ID>.md`. Use UTC, one line per field and JSON pairs `["project-relative path","64 lowercase SHA-256 hex digits"]`.
 
-- For `Scope ID and input versions`, enter the exact confirmed scope ID, `;` and a JSON array of every pair in reading order, e.g. `scope-1; [["manuscript/Chapter 1.md","<hash>"],["manuscript/Chapter 2.md","<hash>"]]`. Use `JSON.stringify(current_scope.files.map(({path, sha256}) => [path, sha256]))` with the verified scope.
-- For each baseline field enter one pair for the actual input (`paths.story_bible` or `draft-baseline.md`) or the literal `unused`. Include at least one baseline and include the Story Bible for any Story Bible batch.
+- Enter the confirmed scope ID, `;` and all pairs in reading order, e.g. `scope-1; [["manuscript/1.md","<hash>"]]`. For updates see [Revision plan transition](../references/state-and-findings.md#revision-plan-transition).
+- Give a pair per baseline (`paths.story_bible`, `draft-baseline.md`) or `unused`. Require at least one baseline and the Story Bible for its batches.
 
-Keep the `Finding actions`, `Chapter batches` and `Story Bible batches` tables, even when empty. Use unique first-column IDs within each table and comma-separated project-relative paths in `Files` as in tracker approvals. Use `—` for absent IDs. Follow [Revision plan transition](../references/state-and-findings.md#revision-plan-transition) for row changes and verification.
+Keep all tables, even empty. Use unique first-column IDs per table and `—` for absent references. In `Files` list comma-separated project-relative paths as in tracker approvals.
 
 ## Finding actions
 
@@ -46,4 +46,4 @@ Start batches as `proposed` and move directly to `in_progress` for candidate rev
 
 ## Plan changes
 
-Record batch splits or partial rejections/deferrals during `chapter-revision` and other changes in a new version. Use `revision-plan.mjs patch` with `--row` for edits and `--append-change` for the reason. Use `--refresh --save` for same-scope replanning. Propagate stale evidence by dependency and recheck affected batches. Confirm any expansion of authorized work with the author.
+Record batch splits or partial rejections/deferrals during `chapter-revision` and other changes in a new version. Recheck affected dependencies and batches. Confirm any expansion with the author.

@@ -240,7 +240,7 @@ async function resolveSkill(envelope, setupRoot) {
   return { ...envelope, skill: { ...skill, version } };
 }
 
-async function assertReviseDraftIntakeBody(body, setupRoot) {
+async function prepareReviseDraftIntakeBody(body, setupRoot, authorGoal) {
   const templateFile = path.join(setupRoot, "..", "revise-draft", "assets", "intake-report-template.md");
   let template;
   try {
@@ -274,6 +274,21 @@ async function assertReviseDraftIntakeBody(body, setupRoot) {
   if (retained.length > 0) {
     throw reportError(`revise-draft intake body retains template author guidance: ${retained.join("; ")}`);
   }
+  if (authorGoal === undefined) return body;
+  if (typeof authorGoal !== "string" || !authorGoal.trim() || /[\r\n\u2028\u2029]/.test(authorGoal)) {
+    throw reportError("--author-goal requires one nonblank line");
+  }
+  const goals = [...body.matchAll(/^[ \t]*[-*+][ \t]+Current author goal[ \t]*:.*/gm)];
+  const [goal] = goals;
+  if (goals.length !== 1 || !/^- Current author goal:[ \t]*(?:unknown[ \t]*)?$/.test(goal[0])) {
+    throw reportError("--author-goal requires exactly one blank or unknown Current author goal field");
+  }
+  const rest = body.slice(goal.index + goal[0].length);
+  const following = rest.split(/\r?\n/).find((line) => line.trim());
+  if (following && !/^(?:- [^:]+:|#{1,6} \S)/.test(following)) {
+    throw reportError("--author-goal requires a Current author goal field without continuation lines");
+  }
+  return `${body.slice(0, goal.index)}- Current author goal: ${authorGoal.trim()}${rest}`;
 }
 
 function intakeInventoryTable(body, files) {
@@ -701,6 +716,7 @@ export async function writeScaffoldedReport({
   scopeId,
   inputPaths,
   fillInventory = false,
+  authorGoal,
   dependencyPaths = [],
   noBaselineDependency = false,
   recordFindings = false,
@@ -814,8 +830,9 @@ export async function writeScaffoldedReport({
   });
   const draftIntake = preset === "intake" && versionedEnvelope.skill.name === "revise-draft";
   if (fillInventory && !draftIntake) throw reportError("--fill-inventory requires revise-draft with --preset intake");
+  if (authorGoal !== undefined && !draftIntake) throw reportError("--author-goal requires revise-draft with --preset intake");
   if (draftIntake) {
-    await assertReviseDraftIntakeBody(body, setupRoot);
+    body = await prepareReviseDraftIntakeBody(body, setupRoot, authorGoal);
     body = await prepareReviseDraftIntakeInventory({
       body,
       projectRoot,

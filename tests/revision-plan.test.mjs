@@ -98,6 +98,65 @@ test("installed verify --summary separates plan decisions, tracker matches and v
   assert.match(stale.stderr, /manuscript input version/);
 });
 
+test("verify --batch selects exact links and decisions across tables only after checking the whole plan", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const selected = finding.replace("B3", "`B3`").replace("—", "保留");
+  const unrelated = finding.replace("STRUCT-001", "STRUCT-002").replace("B3", "B30");
+  const current = plan.replace(finding, `${selected}\n${unrelated}`);
+  await writeFile(input, current);
+  const args = ["verify", "--project-root", project, "--plan", "plan.md", "--batch", "B3"];
+  const result = JSON.parse(run(cli, args).stdout);
+  assert.equal(result.batches, 3);
+  assert.equal(result.findings, 2);
+  assert.equal(result.summary, undefined);
+  assert.deepEqual(result.selection.batches.map(({ section, row }) => [section, row.Operation]), [
+    ["Chapter batches", "chapter-revision"], ["Story Bible batches", "story-bible"],
+  ]);
+  assert.equal(result.selection.finding_actions.length, 1);
+  assert.equal(result.selection.finding_actions[0]["Finding ID"], "STRUCT-001");
+  assert.equal(result.selection.finding_actions[0]["Author decision"], "保留");
+  assert.equal(JSON.parse(run(cli, [...args, "--summary"]).stdout).summary.undecided_rows, 1);
+  assert.match(run(cli, args.with(-1, "missing"), 1).stderr, /unknown batch/);
+  assert.equal(run(cli, [...args, "--historical"], 2).stdout, "");
+  await writeFile(input, current.replace(dependent, dependent.replace("in_progress", "done")));
+  assert.match(run(cli, args, 1).stderr, /B4.*approved edit/);
+});
+
+test("refresh-inputs snapshots only declared versions, preserving scope, path order and verification at save", async (t) => {
+  const project = await fixture(t);
+  const input = path.join(project, "plan.md");
+  const old = plan.replace(file.sha256, sha256("old")).replace(storyPair, JSON.stringify(["story-bible.md", sha256("old")]));
+  await writeFile(input, old);
+  const args = ["refresh-inputs", "--project-root", project, "--plan", "plan.md", "--json"];
+  const snapshot = run(cli, args).stdout;
+  assert.deepEqual(JSON.parse(snapshot), { inputs: pairs, story_bible: JSON.parse(storyPair) });
+  assert.equal(await readFile(input, "utf8"), old);
+  const patch = [...refreshArgs(project), "--section", "Chapter batches", "--id", "B3", "--set", "Revision status=in_progress"];
+  const unchanged = '{"inputs":"unchanged"}';
+  assert.match(run(cli, patch, 1, "{}").stderr, /nonempty object.*"inputs":"unchanged"/);
+  assert.match(run(cli, patch, 1, unchanged).stderr, /manuscript input version/);
+  assert.ok(run(cli, patch, 0, snapshot).stdout.includes(batch.replace("proposed", "in_progress")));
+  for (const invalid of [
+    plan.replace(scope.scope_id, "different"), plan.replace(JSON.stringify(pairs), JSON.stringify(pairs.toReversed())),
+    plan.replace(storyPair, '["story-bible.md","invalid"]'), plan.replace("Plan ID: plan", "Plan ID: other"),
+  ]) {
+    await writeFile(input, invalid);
+    assert.equal(run(cli, args, 1).stdout, "");
+  }
+  await writeFile(path.join(project, "draft-baseline.md"), "Checked baseline");
+  await writeFile(input, plan.replace("version: unused", `version: ["draft-baseline.md","${sha256("old")}"]`));
+  const withDraft = run(cli, args).stdout;
+  assert.deepEqual(JSON.parse(withDraft).draft_baseline, ["draft-baseline.md", sha256("Checked baseline")]);
+  await writeFile(path.join(project, "draft-baseline.md"), "Intervening change");
+  assert.match(run(cli, [...patch, "--save"], 1, withDraft).stderr, /Draft baseline version/);
+  await writeFile(input, plan);
+  const saved = JSON.parse(run(cli, [...patch, "--save"], 0, unchanged).stdout);
+  assert.ok((await readFile(path.join(project, saved.path), "utf8")).includes(JSON.stringify(pairs)));
+  await writeFile(path.join(project, file.path), "Unconfirmed change");
+  assert.match(run(cli, args, 1).stderr, /invalid project/);
+});
+
 test("installed patch --refresh replaces only selected pending rows and verifies explicit inputs before printing", async (t) => {
   const project = await fixture(t);
   const input = path.join(project, "plan.md");

@@ -135,7 +135,8 @@ function singleRow(section, id, assignments) {
 
 function objectEntries(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value) || !Object.keys(value).length) {
-    throw new Error(`${label} requires a nonempty object`);
+    const hint = label === "--refresh" ? ' (for row edits on unchanged versions use {"inputs":"unchanged"})' : "";
+    throw new Error(`${label} requires a nonempty object${hint}`);
   }
   return Object.entries(value);
 }
@@ -145,6 +146,7 @@ function refreshPreamble(refresh, fields) {
   for (const [key, value] of objectEntries(refresh, "--refresh")) {
     if (key === "replace_pending") continue;
     if (key === "inputs") {
+      if (value === "unchanged") continue;
       const label = "Scope ID and input versions";
       const original = fields.get(label)?.value ?? "";
       const separator = original.indexOf(";");
@@ -385,7 +387,7 @@ function versions(value, label) {
   throw new Error(`${label}: expected a single-line JSON array, rebuild from the current template or use --historical for records only`);
 }
 
-async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatches) {
+async function planInputs(root, plan, fields, scope, storyBible, hasStoryBatches, { requireMatch }) {
   const id = fields.get("Plan ID")?.value;
   checkPlanId(id);
   if (!validateRelativePath(plan).valid || path.basename(plan) !== `${id}.md`) {
@@ -397,9 +399,13 @@ async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatch
   }
   const files = versions(inputs.slice(scope.scope_id.length + 1), "Scope ID and input versions");
   if (files.length !== scope.files.length) throw new Error("expected every current manuscript input version in reading order");
+  function matches(pair, file, hash) {
+    return Array.isArray(pair) && pair.length === 2 && pair[0] === file &&
+      typeof pair[1] === "string" && /^[0-9a-f]{64}$/.test(pair[1]) && (!requireMatch || pair[1] === hash);
+  }
   for (const [i, file] of scope.files.entries()) {
     const pair = files[i];
-    if (!Array.isArray(pair) || pair.length !== 2 || pair[0] !== file.path || pair[1] !== file.sha256) {
+    if (!matches(pair, file.path, file.sha256)) {
       throw new Error(`manuscript input version ${i + 1} must match the current path and SHA-256 in reading order: ${file.path}`);
     }
   }
@@ -412,13 +418,20 @@ async function verifyInputs(root, plan, fields, scope, storyBible, hasStoryBatch
   if (story === "unused" && (hasStoryBatches || draft === "unused")) {
     throw new Error("Story Bible version required for Story Bible batches or when no draft baseline is used");
   }
-  for (const [name, value, file] of [["Story Bible", story, storyBible], ["Draft baseline", draft, "draft-baseline.md"]]) {
+  const result = { inputs: scope.files.map(({ path, sha256 }) => [path, sha256]) };
+  for (const [key, name, value, file] of [
+    ["story_bible", "Story Bible", story, storyBible],
+    ["draft_baseline", "Draft baseline", draft, "draft-baseline.md"],
+  ]) {
     if (value === "unused") continue;
     const pair = versions(value, `${name} version`);
-    if (pair.length !== 2 || pair[0] !== file || pair[1] !== sha256(await readRegularFile(root, file, name))) {
+    const hash = sha256(await readRegularFile(root, file, name));
+    if (!matches(pair, file, hash)) {
       throw new Error(`${name} version must match the current path and SHA-256: ${file}`);
     }
+    result[key] = [file, hash];
   }
+  return result;
 }
 
 function summarizePlan(sections, trackerMarkdown) {
@@ -441,22 +454,50 @@ function summarizePlan(sections, trackerMarkdown) {
   return { findings_by_status: groups, undecided_rows: undecided, batches_by_status: batches };
 }
 
-export async function verifyRevisionPlan(root, markdown, { plan, historical = false, summary = false } = {}) {
-  if (historical && summary) throw new Error("--summary requires a current plan");
-  const { sections, fields } = parsePlan(markdown);
+async function checkedProject(root, exactInventory) {
   const manifestPath = path.join(root, ".author-toolkit/project.json");
-  const inspection = await inspectManifestValue(await readJson(manifestPath), manifestPath, { exactInventory: !historical });
+  const inspection = await inspectManifestValue(await readJson(manifestPath), manifestPath, { exactInventory });
   if (!inspection.valid) {
     const check = inspection.checks.find((item) => !item.valid);
     throw new Error(`invalid project ${check.path}: ${check.errors[0].message}`);
   }
-  const { paths, current_scope: scope } = inspection.manifest;
+  return inspection.manifest;
+}
+
+// Return explicit versions for inspection. A subsequent patch must still verify
+// those same versions and reconcile batch records, including interrupted writes.
+export async function revisionPlanRefreshInputs(root, markdown, plan) {
+  const { fields, sections } = parsePlan(markdown);
+  const { paths, current_scope: scope } = await checkedProject(root, true);
+  return planInputs(root, plan, fields, scope, paths.story_bible, sections.get("Story Bible batches").rows.size > 0,
+    { requireMatch: false });
+}
+
+function selectBatch(sections, id) {
+  const record = (table, row) => Object.fromEntries(table.columns.map((name, i) => [name, row.cells[i]]));
+  const batches = [];
+  for (const name of ["Chapter batches", "Story Bible batches"]) {
+    const table = sections.get(name);
+    const row = table.rows.get(id);
+    if (row) batches.push({ section: name, row: record(table, row) });
+  }
+  if (!batches.length) throw new Error(`unknown batch: ${id}`);
+  const actions = sections.get("Finding actions");
+  const findings = [...actions.rows.values()].filter(({ cells }) => cleanTrackerCell(cells[5]) === id);
+  return { batches, finding_actions: findings.map((row) => record(actions, row)) };
+}
+
+export async function verifyRevisionPlan(root, markdown, { plan, historical = false, summary = false, batch } = {}) {
+  if (historical && (summary || batch !== undefined)) throw new Error("--summary and --batch require a current plan");
+  const { sections, fields } = parsePlan(markdown);
+  const { paths, current_scope: scope } = await checkedProject(root, !historical);
   let scopeId;
   if (historical) {
     scopeId = cleanTrackerCell(fields.get("Scope ID and input versions")?.value.split(/[\s;；,，]/)[0]);
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(scopeId)) throw new Error("expected historical scope ID");
   } else {
-    await verifyInputs(root, plan, fields, scope, paths.story_bible, sections.get("Story Bible batches").rows.size > 0);
+    await planInputs(root, plan, fields, scope, paths.story_bible, sections.get("Story Bible batches").rows.size > 0,
+      { requireMatch: true });
     scopeId = scope.scope_id;
   }
   const trackerMarkdown = await readFile(path.join(root, paths.audit_tracker), "utf8");
@@ -474,7 +515,11 @@ export async function verifyRevisionPlan(root, markdown, { plan, historical = fa
   if (!batches) throw new Error("expected at least one revision batch");
   const findings = sections.get("Finding actions").rows.size;
   if (historical) return { historical: true, records_valid: true, scope_id: scopeId, batches, findings };
-  return { valid: true, batches, findings, ...(summary && { summary: summarizePlan(sections, trackerMarkdown) }) };
+  return {
+    valid: true, batches, findings,
+    ...(summary && { summary: summarizePlan(sections, trackerMarkdown) }),
+    ...(batch !== undefined && { selection: selectBatch(sections, batch) }),
+  };
 }
 
 async function readRegularFile(projectRoot, relative, label) {

@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 
 const pageSize = 40;
 const help = `Usage:
-  node chinese-sentences.mjs --file FILE [--lines FIRST-LAST] [--tolerance R] [--offset N] [--json]
+  node chinese-sentences.mjs --file FILE [--lines FIRST-LAST] [--tolerance R] [--summary | --offset N] [--json]
 
   node chinese-sentences.mjs --file FILE --literal TERM [--literal TERM ...] [--offset N] [--json]
 
@@ -24,7 +24,14 @@ Use 1-based inclusive start lines. Only --tolerance (decimal 0 to 1) enables
 overlapping triples. Both adjacent pairs must satisfy abs(x-y)/max(x,y) <= R.
 The second and third sentences may start beyond LAST. Sentence mode pages
 sentences.items and, with --tolerance, triples.items. Each list reports its full
-total and at most ${pageSize} items. Pass next_offset to continue on the same input.`;
+total and at most ${pageSize} items. In either paged mode, use the top-level
+next_offset as --offset on the same input until next_offset is null.
+
+--summary measures all sentences starting in the selected lines (default:
+whole file). It returns sentences.{total,mean,median,min,max} and, with
+--tolerance, triples.total. No items are returned and next_offset is null.
+With no sentences the four length statistics are null. Do not combine
+--summary with --literal or --offset.`;
 
 function options(args) {
   const { values, tokens } = parseArgs({
@@ -36,12 +43,16 @@ function options(args) {
       literal: { type: "string", multiple: true },
       lines: { type: "string" },
       tolerance: { type: "string" },
-      offset: { type: "string", default: "0" },
+      offset: { type: "string" },
+      summary: { type: "boolean" },
     },
   });
   const names = tokens.filter((token) => token.kind === "option" && token.name !== "literal").map((token) => token.name);
   if (new Set(names).size !== names.length) throw new Error("duplicate option");
-  const { file, lines, tolerance, offset, literal } = values;
+  const { file, lines, tolerance, offset = "0", literal, summary } = values;
+  if (summary && (literal || values.offset !== undefined)) {
+    throw new Error("--summary cannot be combined with --literal or --offset");
+  }
   if (literal && (lines !== undefined || tolerance !== undefined || new Set(literal).size !== literal.length ||
       literal.some((term) => !term.trim() || /[\r\n]/.test(term)))) {
     throw new Error("--literal requires distinct nonblank single-line terms without --lines or --tolerance");
@@ -61,6 +72,7 @@ function options(args) {
   return {
     file,
     literal,
+    summary,
     range: lines?.split("-").map(Number),
     tolerance: tolerance === undefined ? null : Number(tolerance),
     offset: Number(offset),
@@ -121,7 +133,21 @@ function literalCounts(text, lines, terms, offset) {
   return { code_points: codePoints, han, literals, next_offset: literals.some((item) => item.total > next) ? next : null };
 }
 
-async function measure({ file, range, tolerance, offset, literal }) {
+function lengthStats(counts, total) {
+  if (!total) return { mean: null, median: null, min: null, max: null };
+  const lengths = [...counts.keys()].sort((a, b) => a - b);
+  let sum = 0, seen = 0, lower, upper;
+  for (const length of lengths) {
+    const count = counts.get(length);
+    sum += count * length;
+    seen += count;
+    if (seen >= total / 2) lower ??= length;
+    if (seen > total / 2) upper ??= length;
+  }
+  return { mean: sum / total, median: (lower + upper) / 2, min: lengths[0], max: lengths.at(-1) };
+}
+
+async function measure({ file, range, tolerance, offset, literal, summary }) {
   const relative = path.relative(await realpath("."), await realpath(file));
   if (relative.split(path.sep)[0] === ".." || path.isAbsolute(relative) || !(await lstat(file)).isFile()) {
     throw new Error("--file must be a regular file inside the working directory");
@@ -135,31 +161,37 @@ async function measure({ file, range, tolerance, offset, literal }) {
 
   const source = { path: file, sha256: createHash("sha256").update(bytes).digest("hex"), offset };
   if (literal) return { ...source, ...literalCounts(text, lines, literal, offset) };
+  const counts = summary ? new Map() : null;
+  const list = () => summary ? { total: 0 } : { total: 0, items: [] };
   const result = {
     ...source,
     start_lines: lines.length ? [first, last] : null,
     count_unit: "mixed",
     length_rule: "Han characters + Latin runs + decimal digit runs",
     tolerance,
-    sentences: { total: 0, items: [] },
-    triples: tolerance === null ? null : { total: 0, items: [] },
+    sentences: list(),
+    triples: tolerance === null ? null : list(),
   };
   function record(list, item) {
-    if (list.total >= offset && list.items.length < pageSize) list.items.push(item);
+    if (!summary && list.total >= offset && list.items.length < pageSize) list.items.push(item);
     list.total++;
   }
   const selected = (sentence) => first <= sentence.line && sentence.line <= last;
   const close = (x, y) => Math.abs(x - y) / Math.max(x, y) <= tolerance;
   let a, b;
   for (const c of sentences(lines)) {
-    if (c && selected(c)) record(result.sentences, c);
+    if (c && selected(c)) {
+      record(result.sentences, c);
+      if (counts) counts.set(c.length, (counts.get(c.length) ?? 0) + 1);
+    }
     if (result.triples && a && b && c && selected(a) && close(a.length, b.length) && close(b.length, c.length)) {
       record(result.triples, { line: a.line, ordinal: a.ordinal, lengths: [a.length, b.length, c.length] });
     }
     a = b;
     b = c;
   }
-  result.next_offset = result.sentences.total > offset + pageSize ? offset + pageSize : null;
+  if (counts) Object.assign(result.sentences, lengthStats(counts, result.sentences.total));
+  result.next_offset = !summary && result.sentences.total > offset + pageSize ? offset + pageSize : null;
   return result;
 }
 

@@ -4,7 +4,7 @@ Supply the body and envelope separately to `scaffold-report.mjs`. Replace the sa
 
 ## Clean intake
 
-For `revise-fiction` with `--preset intake --scope-id <id>` and full English coverage, a minimal body can read as follows. For `revise-draft` fill the semantic fields in its [intake report template](../../revise-draft/assets/intake-report-template.md). Keep the empty table and add `--fill-inventory` after scope confirmation.
+For `revise-fiction` with `--preset intake --scope-id <id>` and full English coverage, a minimal body can read as follows. For `revise-draft` fill the semantic fields in its [intake report template](../../revise-draft/assets/intake-report-template.md). After scope confirmation, leave the table empty and `Current author goal` at `unknown`. Add `--fill-inventory --author-goal TEXT` with the latest request.
 
 ```md
 # Intake

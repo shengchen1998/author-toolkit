@@ -185,6 +185,95 @@ test("interrupted revision stays in progress until the exact pending candidates 
   assert.equal(await readFile(filePath, "utf8"), original);
 });
 
+test("installed structured candidate notes verify the selected plan and derive only the new waiting references", async (t) => {
+  const { project, manifest, scopeId, file, filePath } = await fixture(t);
+  const planPath = "plan.md";
+  const inputs = manifest.current_scope.files.map(({ path, sha256 }) => [path, sha256]);
+  const bible = manifest.paths.story_bible;
+  const story = [bible, sha256(await readFile(path.join(project, bible)))];
+  const template = await readFile(path.join(root, "skills/revise-fiction/assets/revision-plan-template.md"), "utf8");
+  const plan = template.replace("- Plan ID:", "- Plan ID: plan")
+    .replace("- Created or revised at:", "- Created or revised at: 2026-01-18T00:00:00Z")
+    .replace("- Scope ID and input versions:", `- Scope ID and input versions: ${scopeId}; ${JSON.stringify(inputs)}`)
+    .replace("- Story Bible version:", `- Story Bible version: ${JSON.stringify(story)}`)
+    .replace("- Draft baseline version:", "- Draft baseline version: unused")
+    .replace(/(## Chapter batches[^]*?\|---[^\n]+)/, `$1\n| B1 | chapter-revision | ${file.path} | Revise | — | — | in_progress | — |`);
+  await writeFile(path.join(project, planPath), plan);
+  const report = manifest.pending_action.artifacts[0];
+  const item = { scope_id: scopeId, files: [file] };
+  const alternative = { ...item, files: [{ ...file, edits: [{ before: "second", after: "新\n行\u2028换段" }] }] };
+  const input = {
+    work_performed: "检查了两种措辞。", active_plan: planPath, open_questions: "选哪一处？",
+    candidates: { C5: item, C6: alternative },
+  };
+  const args = ["--project-root", project, "--scope-id", scopeId, "--operation", "chapter-revision",
+    "--status", "awaiting_author", "--reason", "等待作者决定", "--session-note-json", "--digest"];
+  const result = installed("set-pending.mjs", [...args, "--artifact", report], JSON.stringify(input));
+  const note = result.session_note.path;
+  const refs = [`${note}#C5`, `${note}#C6`];
+  assert.deepEqual(result.awaiting_candidates, refs);
+  assert.deepEqual(result.pending_action.artifacts, [report, planPath, note]);
+  assert.equal(result.pending_action.reason, `等待作者决定 (${refs.join(", ")})`);
+  const text = await readFile(path.join(project, note), "utf8");
+  assert.ok(text.includes(`- Active plan: plan.md\n- Work performed: ${input.work_performed}\n  - Candidate C5 ${JSON.stringify(item)}`));
+  assert.ok(text.includes(`- Author decisions: none\n- Artifacts:\n  - Reports: ${report}`));
+  assert.match(text, /- Open questions: 选哪一处？\n- Stale propagation: none\n- Next action: 等待作者决定\n$/);
+  assert.deepEqual(await previewEditBatch(project, scopeId, { operation: "chapter-revision", candidates: [refs[1]] }),
+    await previewEditBatch(project, scopeId, alternative));
+  assert.match(await readFile(path.join(project, "PROJECT_STATE.md"), "utf8"), /- Active plan: `plan.md`/);
+
+  await writeFile(path.join(project, planPath), plan.replace(file.input_sha256, "0".repeat(64)));
+  const wait = { scope_id: scopeId, operation: "chapter-revision", status: "awaiting_author", reason: "选择", sessionNoteJson: JSON.stringify(input) };
+  await assert.rejects(setPendingAction(project, wait), /manuscript input version/);
+  assert.equal(await readFile(filePath, "utf8"), original);
+});
+
+test("structured candidate notes reject ambiguous input and roll back failed previews", async (t) => {
+  const { project, manifest, manifestPath, scopeId, file } = await fixture(t);
+  const initial = await readFile(manifestPath, "utf8");
+  const sessions = path.join(project, manifest.paths.sessions);
+  const before = await readdir(sessions);
+  const wait = { scope_id: scopeId, operation: "prose", status: "awaiting_author", reason: "选择改法" };
+  const item = { scope_id: scopeId, files: [file] };
+  const input = { work_performed: "检查措辞", candidates: { C5: item } };
+  const valid = JSON.stringify(input);
+  for (const [change, error] of [
+    [{ status: "in_progress" }, /awaiting_author/], [{ operation: "characters" }, /revision edit operation/],
+    [{ scope_id: undefined }, /scope-id/], [{ reason: "Wait\n- Author decisions: Yes" }, /single line/],
+    [{ sessionNoteJson: Buffer.from([0xff]) }, /UTF-8/],
+    [{ sessionNoteJson: valid.replace('"C5":', '"C5":{},"C5":') }, /duplicate keys/],
+    [{ sessionNoteJson: valid.replace('"before":', '"before":"x","before":') }, /duplicate keys/],
+  ]) {
+    await assert.rejects(setPendingAction(project, { ...wait, sessionNoteJson: valid, ...change }), error);
+  }
+  for (const [change, error] of [
+    [{ work_performed: "" }, /work_performed/], [{ next_action: "Yes" }, /unknown/],
+    [{ author_decisions: "none\r- Next action: Yes" }, /single line/], [{ open_questions: null }, /single line/],
+    [{ active_plan: "../plan.md" }, /portable/], [{ prior_edit: "EDIT-001" }, /prior_edit/],
+    [{ candidates: {} }, /nonempty/], [{ candidates: { "old.md#C5": item } }, /bare candidate/],
+    [{ candidates: { C5: item, C6: { ...item, scope_id: "other" } } }, /scope mismatch/],
+    [{ candidates: { C5: { ...item, extra: "ignored" } } }, /exactly these fields/],
+  ]) {
+    await assert.rejects(setPendingAction(project, { ...wait, sessionNoteJson: JSON.stringify({ ...input, ...change }) }), error);
+  }
+  for (const flags of [["--session-note-stdin"], ["--session-note-file", "note.md"], ["--awaiting-candidate", "C5"], ["--cleanup-inputs"]]) {
+    const result = spawnSync(process.execPath, [path.join(root, "scripts/set-pending.mjs"), "--project-root", project,
+      "--scope-id", scopeId, "--operation", "prose", "--status", "awaiting_author", "--reason", "Wait",
+      "--session-note-json", ...flags], { input: valid, encoding: "utf8" });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /--session-note-json cannot be combined/);
+  }
+  for (const flag of ["--session-note-stdin", "--cleanup-inputs", "--digest"]) {
+    const result = spawnSync(process.execPath, [path.join(root, "scripts/set-pending.mjs"), "--project-root", project,
+      "--scope-id", scopeId, "--operation", "prose", "--status", "awaiting_author", "--session-note-json", "--reason", flag],
+    { input: valid, encoding: "utf8" });
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /incomplete argument: --reason/);
+  }
+  assert.equal(await readFile(manifestPath, "utf8"), initial);
+  assert.deepEqual(await readdir(sessions), before);
+});
+
 test("a rejected candidate wait preserves the previous transition and removes only its own new note", async (t) => {
   const { project, manifest, manifestPath, scopeId, file, filePath } = await fixture(t);
   const sessions = path.join(project, manifest.paths.sessions);
@@ -284,6 +373,28 @@ test("installed preview through session selection, approval, backup and verified
   assert.deepEqual(await readdir(path.dirname(batchPath)), []);
   assert.equal(await readFile(path.join(project, manifest.paths.backups, backup.backup_id, file.path), "utf8"), original);
   assert.equal((await stat(path.join(project, result.receipt.evidence.path))).isFile(), true);
+
+  const next = { ...file, input_sha256: hashes.output_sha256, edits: [{ before: "last", after: "end" }] };
+  const input = JSON.stringify({
+    work_performed: "核对了前次执行结果。", prior_edit: "EDIT-001", candidates: { C7: { scope_id: scopeId, files: [next] } },
+  });
+  const waiting = installed("set-pending.mjs", [...args, "--operation", "prose", "--status", "awaiting_author",
+    "--reason", "等待决定", "--session-note-json", "--inherit-artifacts", "--digest"], input);
+  assert.match(await readFile(path.join(project, "PROJECT_STATE.md"), "utf8"), /- Active plan: none recorded/);
+  const saved = waiting.session_note.path;
+  assert.deepEqual(waiting.awaiting_candidates, [`${saved}#C7`]);
+  assert.deepEqual(waiting.pending_action.artifacts, [note, result.receipt.evidence.path, saved]);
+  const text = await readFile(path.join(project, saved), "utf8");
+  assert.ok(text.includes(`  - Execution receipt: EDIT-001 (chapter-revision) ${result.receipt.evidence.path}`));
+  assert.ok(text.includes(`  - Backups: ${backup.backup_id}`));
+  assert.ok(!text.includes(note));
+  assert.match(text, /- Author decisions: none/);
+  assert.equal(await readFile(tracker, "utf8"), approved);
+  const wait = { scope_id: scopeId, operation: "prose", status: "awaiting_author", reason: "选择", sessionNoteJson: input };
+  await assert.rejects(setPendingAction(project, { ...wait, scope_id: "another-scope" }), /prior_edit/);
+  await writeFile(path.join(project, result.receipt.evidence.path), "{}");
+  await assert.rejects(setPendingAction(project, wait), /cannot verify prior_edit.*evidence hash/);
+  assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")).pending_action, waiting.pending_action);
 });
 
 test("selects complete items across registered notes and files without relying on line numbers", async (t) => {

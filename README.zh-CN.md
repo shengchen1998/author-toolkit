@@ -239,7 +239,8 @@ npx skills update
    agent 会对接受的修改做合并语境检查，通过后一次写入，再刷新受影响的证据。
    展示每条具体修改提案及按意见重写后的候选文本前, 先逐项完成上下文适配检查: 阅读完整局部场景及必要历史,
    核对指代和连续性, 人物与物品的熟悉程度和既往接触, 词语与动作重复, 语体与搭配, 请求意图及伏笔/揭示依赖,
-   并将准确候选文本放回连续正文复读. 这项编辑判断不会扩大修改或复核范围.
+   并将准确候选文本放回连续正文复读。这项编辑判断不会扩大修改或复核范围。
+   中文行文编辑还会核对新措辞暗含的动作、人物关系和交际场合。已有动作足以传意时，也会试删概括，比较前后效果。
    即使只为消除重复，也会检查改句是否改变了人物欲望的性质或强度，把意愿写成决定，或把主动选择写成被动反应。
    如果新增的动机只是说得通，原文和你的决定都没有给出依据，agent 会保留原有的含糊之处。
 
@@ -457,12 +458,12 @@ agent 都用返回的报告路径生成完整局部覆盖单元、累计登记�
 已记录的该状态声明或 `current-scope-review` 待处理操作不能替代该检查. strict 失败时将受影响的
 待处理操作记录为 `blocked`; 不会改写批准状态或虚构执行回执.
 
-策略常规启动或恢复时, 只运行一次安装版 `check.mjs --project-root <root> --digest --json`,
+策略常规启动或恢复时，只运行一次安装版 `check.mjs --project-root <root> --digest --json --summary`，
 并添加当前策略要求的重复 `--require-sibling NAME` 参数. 五个策略都请求 `author-project` 和
 `revise-fiction`; `revise-increment` 和 `revise-request` 还请求 `revise-draft`.
 检查组合载荷、请求的同级技能文件与入口文件检查、项目校验和普通状态, 返回经过校验的有界
 manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接受相同参数. 不带 `--digest` 时, 组合检查不写项目状态且 `projection` 为 null;
-默认文本输出仍是不含投影的有界摘要.
+默认文本输出仍是不含投影的有界摘要。启动成功时按操作汇总失效发现项，保留范围哈希、回执统计、阻塞信息和警告。省略 `--summary` 可查看逐条记录。失败时保留诊断。
 其只读缓存检查会隐藏旧版或与当前 manifest 不一致的 stale 缓存中的路由.
 校验失败后, `--diagnose` 提供有界的已记录未验证投影、范围路径与哈希、scope 检查通过时的当前哈希验证结果和索引差异, 无需重复其他检查命令或打印完整 manifest.
 存在未核对批准时, 即使项目校验通过, `--diagnose` 也会运行只读执行恢复审计. 它发现项目内 JSON 证据,
@@ -483,7 +484,7 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   如果现有路径仍全部适用，使用 `set-pending.mjs --inherit-artifacts`，只用 `--artifact` 传入新增路径。
   CLI 在共享写锁内合并完整列表并去重。待处理操作所需的证据有变化时，省略该选项即可替换列表。
   校验通过后，投影和 `PROJECT_STATE.md` 会从完整列表中选出最后追加的本操作会话记录，再显示其余路径中的最后一条。没有匹配的会话记录时，展示前两条路径。
-- `Author decisions` 只写已作出的选择，没有新决定时填 `none`。等待作者选择原文替换方案时，给 `set-pending.mjs` 加上 `--awaiting-candidate C5`，恢复已有记录时改用完整的 `NOTE#C5`。工具逐项核对操作、范围和输入版本，保留对应笔记并返回 `awaiting_candidates`。待决定的候选不构成批准。
+- `Author decisions` 只写已作出的选择，没有新决定时填 `none`。新建等待作者选择的原文替换方案时，用 `set-pending.mjs --session-note-json --digest` 提交 `work_performed` 和以候选编号为键的 `candidates`。工具逐项核对替换内容，还会核验显式提供的 `active_plan` 路径和 `prior_edit` 批准 ID 对应的执行回执，生成会话笔记并返回 `awaiting_candidates`。恢复已有记录时用 `--awaiting-candidate NOTE#C5`。笔记和先前的回执都不授予新一轮写入权限。
 - `record-scope.mjs` 在共享写锁内按顺序计算当前正文哈希并记录提议范围. 作者显式确认后,
   `--confirm` 只接受完全未变的提议记录, 不会静默刷新哈希. 排除项记录当前清单中的非正文条目.
 - 共享运行时契约: 保留在已安装 setup 技能的 `assets/references/` 中并直接读取,
@@ -541,7 +542,7 @@ manifest 投影, 并仅在安装通过后刷新导航缓存. `preflight.mjs` 接
   `(path, sha256)` 与 `source_report.inputs`（`version_type: "sha256"`）的一致性及当前范围
   （`check --full` 共享同一依赖校验）, 保留其他操作并在共享写入锁下原子更新覆盖索引.
   用 `coverage-index.mjs --manifest FILE --inspect prose` 按正文路径和审计名核对标准 18 项, 可重复 `--audit NAME` 和 `--path PATH` 收窄范围.
-  从 `first_needed` 续做。每个完整局部覆盖单元用 [`scaffold-report.mjs --preset prose --record-findings --accumulate prose`](skills/author-project/references/operations.md#scaffold-report) 一次核对子检查、发布报告、登记发现项并更新覆盖索引，`coverage.registration.first_needed` 返回本次所选路径上的首个缺口。
+  从 `first_needed` 续做。每个完整局部覆盖单元用 [`scaffold-report.mjs --preset prose --record-findings --accumulate prose`](skills/author-project/references/operations.md#scaffold-report) 一次核对子检查、发布报告、登记发现项并更新覆盖索引，`coverage.registration.first_needed` 返回本次所选路径上的首个缺口。完整选择和依赖未变且没有排除项时直接使用该结果。分批处理路径、有排除项、输入或依赖变化、中断恢复时，重新检查整个选择。
   综合报告用同一命令，设 `audit: "prose"`，由 CLI 根据核验过的单元生成来源链接和子检查集合。默认要求当前范围全部 18 项，用 `--audit NAME` 和 `--input PATH` 明确收窄。报告声明与所选范围冲突时，发布前就会停止。
   登记和 `check --full` 按中文规则核对子检查, 逐对验证所选路径和审计. 输入变化仍作为非阻断差异报告, 失效证据不能复用.
   语义覆盖, 证据复用和综合判断仍由当前写作技能负责.
@@ -733,12 +734,12 @@ node scripts/range.mjs --project-root /path/to/writing-project "manuscript/1.md:
 除该视角允许的任务材料外，只将校验结果中的 `synthesis_input` 交给复核人。它保留正文和子报告版本、本轮观察和正文范围，剔除编号映射、历史决定和调用者批注。
 派发时直接传递 `synthesis_input` 的 JSON 内容。推进这两类综合报告时，必须带上派发时的 `--synthesis-input-sha256 HASH`。命令用已核验的子报告重算摘要并比对。会话笔记保存实际派发内容和返回的 `synthesis` 引用，通过所引报告的 `inputs` 追溯子报告路径和版本。哈希本身无法证明复核人读了哪些材料。新读者仍只沿用自己的读者状态。详见[视角隔离](skills/author-review/references/chunked-review.md#perspective-isolation)。
 
-`revision-plan.mjs verify --summary` 只统计已通过校验的当前计划。它按跟踪表状态列出发现项 ID，单列未匹配的 ID，并统计尚未填写作者决定的行数和各状态的批次数。发现项移出计划不能证明已解决，全项目的失效发现项数量也不能代表本轮剩余工作。
+`revision-plan.mjs verify --summary` 只统计已通过校验的当前计划。它按跟踪表状态列出发现项 ID，单列未匹配的 ID，并统计尚未填写作者决定的行数和各状态的批次数。发现项移出计划不能证明已解决，全项目的失效发现项数量也不能代表本轮剩余工作。已知批次时，`verify --batch ID` 校验整份计划后只列出匹配的批次行和明确关联的发现项及作者决定。拆分批次、间接关联另行核对。
 
 重新规划时，agent 在 `Plan changes` 中按发现项 ID 或请求追踪原有工作，区分旧问题复现与首次发现，对照前后版本判断修改是否引入了问题。已有证据支持的原定工作通常排在独立新增建议之前。重复复核前，在调用方的会话笔记中写明受阻的发现项 ID 或请求、缺少的证据、变化的依赖，以及无法先做其他独立工作的原因。同一版本、同一视角的一次复核可供多项复验。最终仍须在最新版上满足全部视角和覆盖要求。
 
 `revision-plan.mjs patch --project-root DIR --plan PATH` 输出 Markdown 草稿。重复传入 `--row` 可一次更新关联的发现项和批次。可用 `expect` 核对单元格原值，用 `--append-change` 在 `Plan changes` 下追加一条记录。
-同一范围内重新规划时，`patch --refresh` 从标准输入的 JSON 读取明确给出的输入版本、报告引用及待处理行，保留已记录的作者决定和已完成批次，输出前校验草稿。调用者仍须判断哪些证据与发现项适用。加上 `--save` 可在共享写锁内新建 `.author-toolkit/revision-plan/<新 ID>.md`，保留已有计划，以 JSON 返回路径和哈希。采用前复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
+仅改计划行且输入版本未变时，给 `patch --refresh` 传入 `{"inputs":"unchanged"}`。版本有变化时，`revision-plan.mjs refresh-inputs --project-root DIR --plan PATH` 只读返回按阅读顺序排列的正文版本和原计划使用的基线哈希。核对证据后再提交这些版本。`patch --refresh` 从标准输入的 JSON 读取同一范围的输入版本、报告引用及待处理行，保留已记录的作者决定和已完成批次，输出前校验草稿。调用者仍须判断哪些证据与发现项适用。加上 `--save` 可在共享写锁内新建 `.author-toolkit/revision-plan/<新 ID>.md`，保留已有计划，以 JSON 返回路径和哈希。采用前复核输入版本并运行 [`revision-plan.mjs verify`](docs/architecture.md#project-inspection-validation-and-writes)。
 
 `intake-inventory.mjs` 以只读 JSON 返回全部正文路径, Unicode 码点数, 原始字节 SHA-256 和非正文排除项.
 文件必须是合法 UTF-8. 确定性的盘点顺序不代表阅读顺序或 scope 确认; `record-scope` 仍在共享写锁内重新计算哈希.
@@ -756,7 +757,7 @@ scope 输入版本. 可重复的 `--dependency PATH`（无论是否使用 `--pre
 scope 普通文件的 SHA-256 并追加为 `sha256` 输入, 拒绝重复路径. 除复核报告外，省略 `findings` 时会补充 `findings: []`。发布前会校验完整报告。
 使用 `--preset intake` 且 `skill.name` 为 `revise-draft` 时, 正文还必须按任意顺序包含已安装
 intake 报告模板中的每个项目符号标签和二级标题. 此模式检查当前 scope 的时效性, 并要求正文清单
-按阅读顺序为每个 scope 文件提供一行准确数据。范围确认后，表格只保留表头和分隔行，加 `--fill-inventory` 可按已确认顺序自动填入路径、Unicode 码点数和 SHA-256。省略此选项时会校验已填的表格。此模式拒绝用 `--input` 缩小范围，同时保留非 scope 的
+按阅读顺序为每个 scope 文件提供一行准确数据。范围确认后，表格只保留表头和分隔行，加 `--fill-inventory` 可按已确认顺序自动填入路径、Unicode 码点数和 SHA-256。省略此选项时会校验已填的表格。每次从新模板开始，用 `--author-goal TEXT` 单独传入最新请求，未说明时传 `unknown`。此选项要求正文里只有一个空白或 `unknown` 的目标字段。已完成的授权留在会话笔记和执行回执中。此模式拒绝用 `--input` 缩小范围，同时保留非 scope 的
 `envelope.inputs` 和 `--dependency` 输入. 仅新建发布前, 凡带有 `location.quote` 且
 `location.file` 匹配当前哈希 `sha256` 输入的发现项, CLI 都会按原文或有序省略号片段核对引文
 （提供 `location.line` 时限定在 `location.line` 至可选 `location.end_line` 行区间内）.
@@ -803,7 +804,7 @@ CLI 在写锁内按历史记录补齐这两个字段。保留当前位置，并�
 用 `validate.mjs --project-root DIR --report FILE [--report FILE]... --json` 批量查看报告哈希、
 覆盖声明、发现项 ID 和输入版本比对。加 `--details` 可查看完整列表。
 
-中文词频审计可给 `prose-mechanics` 的 `chinese-sentences.mjs` 多次传入 `--literal 词语`，按行统计当前文件的字面命中。
+中文词频审计可给 `prose-mechanics` 的 `chinese-sentences.mjs` 多次传入 `--literal 词语`，按行统计当前文件的字面命中。用 `--summary` 一次取得整份文件的句数、平均句长、中位数、最小值和最大值。加 `--lines 起行-止行` 可按起句行选取段落。查询明细时省略 `--summary`，按顶层 `next_offset` 翻页，直到值为 `null`。
 
 `terminology.mjs --help` 按节或预设输出已安装受控术语表且不检查项目状态: 支持
 `--preset setup`, `--preset setup-report`, `--preset reporting`, 以及面向非复核诊断报告和

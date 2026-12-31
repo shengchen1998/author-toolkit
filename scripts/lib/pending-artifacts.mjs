@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { compactUtcTimestamp, nextArtifactSuffix } from "./artifact-time.mjs";
 import { writeJsonAtomic } from "./atomic-json.mjs";
+import { prepareCandidateNote } from "./candidate-note.mjs";
 import { previewEditBatch } from "./edit-batch.mjs";
 import { validateManifest } from "./manifest.mjs";
 import { validatePendingArtifactIndex, validateProjectFiles } from "./project-files.mjs";
@@ -185,6 +186,7 @@ export function preparePendingAction(manifest, values, updatedAt) {
 }
 
 export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
+  if (values.sessionNoteJson !== undefined) checkCandidateWait(values);
   const manifestPath = path.join(projectRoot, ".author-toolkit", "project.json");
   const original = await readFile(manifestPath, "utf8");
   const manifest = JSON.parse(original);
@@ -200,12 +202,29 @@ export async function setPendingAction(projectRoot, values, explicitUpdatedAt) {
     const current = values.inheritArtifacts
       ? await pendingArtifactPaths(projectRoot, manifest.pending_action, { manifest, manifestPath })
       : [];
+    const additions = values.sessionNoteJson !== undefined
+      ? await prepareCandidateNote(projectRoot, manifestPath, manifest, values,
+          decodeSessionNoteContent(values.sessionNoteJson, "session note JSON"))
+      : values;
     const lock = await stat(path.join(backupRoot, ".writes.lock"), { bigint: true });
     return publishPendingAction(projectRoot, manifestPath, manifest, {
       ...values,
-      artifacts: [...current, ...(values.artifacts ?? [])],
+      ...additions,
+      artifacts: [...current, ...(additions.artifacts ?? [])],
     }, explicitUpdatedAt, lock);
   });
+}
+
+export function checkCandidateWait(values) {
+  const json = values.sessionNoteJson !== undefined;
+  if (json && (values.sessionNoteFile !== undefined || values.sessionNoteStdin || values.sessionNoteContent !== undefined ||
+      values.cleanupInputs || values.awaitingCandidates?.length)) {
+    throw Object.assign(new Error("--session-note-json cannot be combined with --session-note-stdin, --session-note-file, --cleanup-inputs or --awaiting-candidate"), { code: "ERR_ARGUMENT" });
+  }
+  if (values.status !== "awaiting_author" || !values.scope_id || !["chapter-revision", "prose", "ai-cleanup"].includes(values.operation)) {
+    const flag = json ? "--session-note-json" : "--awaiting-candidate";
+    throw Object.assign(new Error(`${flag} requires --status awaiting_author, --scope-id and a revision edit operation`), { code: "ERR_ARGUMENT" });
+  }
 }
 
 function resolveAwaitingCandidates({ awaitingCandidates = [], status, scope_id, operation }, newNote) {
@@ -214,9 +233,7 @@ function resolveAwaitingCandidates({ awaitingCandidates = [], status, scope_id, 
   }
   if (!Array.isArray(awaitingCandidates)) throw invalid("requires a list of candidate references");
   if (!awaitingCandidates.length) return [];
-  if (status !== "awaiting_author" || !scope_id || !["chapter-revision", "prose", "ai-cleanup"].includes(operation)) {
-    throw invalid("requires --status awaiting_author, --scope-id and a revision edit operation");
-  }
+  checkCandidateWait({ status, scope_id, operation });
   const ids = new Set();
   return awaitingCandidates.map((item) => {
     const match = typeof item === "string" && item.match(/^(?:(.+)#)?(C[1-9]\d*)$/);

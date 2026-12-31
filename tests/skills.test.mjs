@@ -335,7 +335,7 @@ test("author-project operation rows expose the installed CLI argument contracts"
   const commands = [
     "node <setup-skill-root>/scripts/status.mjs --manifest <project-root>/.author-toolkit/project.json",
     "node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --full [--scope-id <scope-id>]",
-    "node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --digest --json",
+    "node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --digest --json --summary",
     "node <setup-skill-root>/scripts/project-digest.mjs --project-root <project-root>",
   ];
   for (const command of commands) assert.ok(project.includes(command), command);
@@ -378,7 +378,8 @@ test("shared session notes use one template and compatible UTC filenames", async
   for (const field of fields) assert.match(template, new RegExp(`^- ${field}:`, "m"), field);
   assert.match(template, /^- Author decisions: none$/m);
   assert.match(sharedState, /Never predict the next candidate number/);
-  assert.match(sharedState, /--awaiting-candidate C5.*session_note\.path#C5.*awaiting_candidates/);
+  assert.match(sharedState, /--session-note-json.*work_performed.*candidates.*--awaiting-candidate session_note\.path#C5.*awaiting_candidates/);
+  assert.match(sharedState, /active_plan.*prior_edit/);
   assert.match(template, /^  - Reports:/m);
   assert.match(template, /^  - Backups:/m);
   assert.ok(project.includes("assets/session-note-template.md"));
@@ -419,7 +420,7 @@ test("project digest is a generated navigation cache, not another source of trut
   ]);
   assert.match(project, /`status --digest`/);
   assert.match(project, /`check --digest`/);
-  assert.match(readOperations, /check\.mjs --project-root <project-root> --digest --json/);
+  assert.match(readOperations, /check\.mjs --project-root <project-root> --digest --json --summary/);
   assert.match(readOperations, /`projection` field returns the same validated bounded manifest projection as `read\.mjs`/);
   assert.match(readOperations, /project-digest\.mjs --project-root/);
   assert.match(readOperations, /PROJECT_STATE\.md/);
@@ -452,7 +453,7 @@ test("project digest is a generated navigation cache, not another source of trut
   for (const [skill, siblings] of Object.entries(startupSiblings)) {
     const text = await readFile(path.join(root, "skills", skill, "SKILL.md"), "utf8");
     const siblingArgs = siblings.map((sibling) => `--require-sibling ${sibling}`).join(" ");
-    const command = `node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --digest --json ${siblingArgs}`;
+    const command = `node <setup-skill-root>/scripts/check.mjs --project-root <project-root> --digest --json --summary ${siblingArgs}`;
     assert.ok(text.includes(`Run \`${command}\` once`), `${skill}: executable startup check`);
     assert.match(text, /single JSON result supplies the bounded projection/, skill);
     assert.doesNotMatch(text, /procedures separately with `read`, `validate`, and `status --digest`/, skill);
@@ -1848,6 +1849,8 @@ test("revise-draft intake uses a stable human-readable report template", async (
   assert.match(gates, /`scaffold-report` and `--preset intake`/);
   const intake = gates.split("## 1. Intake\n")[1]?.split("\n## ")[0];
   assert.ok(intake);
+  assert.match(intake, /Current author goal.*unknown.*latest request.*--author-goal TEXT.*Author decisions.*execution receipts/);
+  assert.match(gates, /Refresh .*#1-intake.*--fill-inventory --author-goal TEXT.*fresh template/);
   assert.match(
     intake,
     /For initial scopes or changed membership, order or exclusions, use `record-scope` with explicit author confirmation.*reuse a current confirmed scope after verified version-only updates.*do not add `scope` rows to `## Approvals`/,
@@ -1905,7 +1908,7 @@ test("shared and standalone prose advance verified audits with findings and stop
   assert.match(continuation, /--body FILE.*--envelope FILE.*Never interpolate report text into shell commands/);
   assert.match(continuation, /--preset prose --record-findings --accumulate prose --cleanup-inputs --json.*--audit NAME.*report `path` and `coverage\.path`/);
   assert.match(continuation, /--inspect prose.*--audit NAME.*first_needed/);
-  assert.match(continuation, /coverage\.registration\.excluded.*coverage\.registration\.first_needed/);
+  assert.match(continuation, /coverage\.registration\.excluded.*coverage\.registration\.first_needed.*without another inspection.*split inputs.*--inspect prose/);
   assert.match(continuation, /audit: "prose".*derives `requested_audits=`.*`subchecks=`.*verified units/);
   assert.doesNotMatch(continuation, /--scaffold-unit|--subcheck /);
   assert.match(continuation, /Stop on failed writes.*partial, skipped, degraded or failed applicable coverage/);
@@ -1985,6 +1988,8 @@ test("revision plans separate decisions from exact write approvals", async () =>
   assert.match(template, /`proposed`.*directly to `in_progress` for candidate review.*`approved` for exact `edit` approval/);
   assert.match(template, /## Story Bible batches/);
   assert.match(template, /#revision-plan-transition/);
+  assert.match(state, /"inputs":"unchanged".*revision-plan\.mjs refresh-inputs/);
+  assert.match(state, /--batch ID.*split or indirect links/);
   assert.match(state, /revision-plan\.mjs patch .*--section 'Finding actions' --id STRUCT-001 --set/);
   assert.match(state, /reassess evidence and batches.*--refresh --save.*replace_pending.*patch --help.*returned `path` and `sha256`/);
   assert.match(state, /Before adoption, reuse or handoff for intent and consistency review.*revision-plan\.mjs verify.*historical or custom formats/);
@@ -2499,7 +2504,7 @@ test("operations, state, setup, architecture, and AGENTS docs stay synchronized 
   assert.match(setPending, /--inherit-artifacts.*only additions.*complete list.*replace the list/);
   assert.match(pendingWrites, /all prior paths still apply.*--inherit-artifacts.*only additions/);
   assert.match(setPending, /Pass `--digest` to also refresh `PROJECT_STATE\.md`/);
-  assert.match(setPending, /At a stopping point, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
+  assert.match(setPending, /At other stopping points, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
   assert.match(digestSection, /at a stopping point, run `set-pending\.mjs \.\.\. --session-note-stdin --digest` \(or `--session-note-file <path> \[--cleanup-inputs\] --digest`\)/);
   assert.match(digestSection, /Use standalone `project-digest\.mjs`/);
   assert.match(pendingWrites, /then run `author-project` `set-pending --session-note-stdin --digest`[\s\S]*or `set-pending --session-note-file <file> \[--cleanup-inputs\] --digest` to create the timestamped session note \(`sessions\/<UTC>_<operation>\.md`\)/);
@@ -2593,7 +2598,7 @@ test("skills, operations, state, and architecture docs stay synchronized with M7
   assert.match(coverageIndex, /--register/);
   assert.match(coverageIndex, /rolling back the unit file if registration fails/);
 
-  assert.match(setPending, /set-pending\.mjs[^\n]*\[--session-note-file <path> \[--cleanup-inputs\] \| --session-note-stdin\]/);
+  assert.match(setPending, /set-pending\.mjs[^\n]*\[--session-note-file <path> \[--cleanup-inputs\] \| --session-note-stdin \| --session-note-json\]/);
   assert.match(setPending, /<paths\.sessions>\/<YYYY-MM-DDTHHMMSSZ>_<operation>\.md/);
   assert.match(setPending, /session_note: \{ path \}/);
   assert.match(setPending, /cleaned_inputs/);
@@ -3469,6 +3474,7 @@ test("revision scope refresh requires verified execution and leaves exceptional 
     assert.match(callee, /For standalone writes obtain explicit approval/);
   }
   assert.match(lineEditing, /conditional authorization from explicit acceptance.*standalone writes require separate approval/);
+  assert.match(chineseLineEditing, /核对新措辞暗含的动作、人物关系和交际场合.*试删概括/);
   assert.match(chineseLineEditing, /共享修订遵循调用策略的作者决定循环.*独立使用时.*精确写入批准/);
 });
 

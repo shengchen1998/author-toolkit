@@ -126,7 +126,7 @@ Output is in deterministic inventory order, not confirmed reading order. When th
 Use [Report envelope](../../revise-fiction/references/state-and-findings.md#report-envelope) and the CLI for every shared report v2.
 
 ```bash
-node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...] [--fill-inventory]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
+node <setup-skill-root>/scripts/scaffold-report.mjs --manifest <project-root>/.author-toolkit/project.json (--output <project-relative-report-path> | --output-dir <project-relative-report-dir>) --body FILE --envelope FILE [--created-at <UTC-timestamp>] [--preset <stage> --scope-id <scope-id> [--input <path>...] [--fill-inventory] [--author-goal TEXT]] [--dependency <path>...] [--no-baseline-dependency] [--record-findings] [--accumulate prose] [--audit NAME...] [--reuse-finding-id <ID>...] [--cleanup-inputs] [--json]
 ```
 
 Both outputs are create-only under `paths.reports` and create missing parent directories automatically (no separate `mkdir -p` needed). `envelope.report_id` is optional when a valid `stage` or `--preset` is provided. Default to current UTC. Use returned `path`, `report_id` (including suffixes) and Markdown `sha256`.
@@ -135,7 +135,7 @@ Presets copy recorded scope hashes. Repeat `--input` for a subset. In `und` proj
 
 For `--accumulate prose` follow [Shared audit continuation](../../prose-mechanics/SKILL.md#shared-audit-continuation). After ingestion, keep the report on index or retention failure. Check tracker and index, recover only missing [registration](#coverage-index) and recheck selection.
 
-For `revise-draft` intake omit `--input` and use `--fill-inventory` with the empty template table. For review inputs, preview and publication flags follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
+For `revise-draft` intake omit `--input` and use `--fill-inventory --author-goal TEXT` on a fresh template. Leave `Current author goal` as `unknown` in the body. For review inputs, preview and publication flags follow [Reports and findings](../../author-review/references/chunked-review.md#reports-and-findings).
 
 For `intent` and `standards` use the [Caller loop](../../author-review/references/chunked-review.md#caller-loop) for `--advance-job` and recovery. Preview merges and judgment changes first.
 
@@ -222,18 +222,18 @@ Updates only `status` and manifest `updated_at`. Changed hashes or exclusions re
 ## Set pending
 
 ```bash
-node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--awaiting-candidate ID|NOTE#ID]... [--inherit-artifacts] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs] | --session-note-stdin] [--digest]
+node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation <operation> --status <status> --reason <reason> [--scope-id <scope-id>] [--awaiting-candidate ID|NOTE#ID]... [--inherit-artifacts] [--artifact <path>...] [--updated-at <UTC-timestamp>] [--session-note-file <path> [--cleanup-inputs] | --session-note-stdin | --session-note-json] [--digest]
 ```
 
 Use [Pending actions and session writes](../../revise-fiction/references/state-and-findings.md#pending-actions-and-session-writes) for status and reason. The CLI keeps 8 paths inline and indexes longer lists.
 
-Use `--awaiting-candidate` only for literal `modify` choices per the [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate).
+For new literal `modify` choices use `--session-note-json --digest` per the [Revision write gate](../../revise-fiction/references/state-and-findings.md#revision-write-gate). See `--help` for the stdin object. Use `--awaiting-candidate` with existing notes only.
 
-With `--inherit-artifacts` pass only additions. The CLI checks and deduplicates the complete list under lock. Omit it to replace the list. Other fields stay explicit.
+With `--inherit-artifacts` pass only additions. The CLI checks and deduplicates the complete list under lock. Omit it to replace the list.
 
 The command always emits JSON without a `--json` option. Use `--session-note-stdin` (strict non-empty UTF-8 stdin; incompatible with `--cleanup-inputs`) or a regular non-symlink UTF-8 file relative to `--project-root`. The CLI creates `<paths.sessions>/<YYYY-MM-DDTHHMMSSZ>_<operation>.md` once, rolls it back on update failure and returns `session_note: { path }` including any suffix. `--cleanup-inputs` removes successful file inputs in `.author-toolkit/.tmp/` only (`cleaned_inputs`). Pass `--digest` to also refresh `PROJECT_STATE.md`. Recover an existing note via `--artifact` with `--digest`.
 
-At a stopping point, run `set-pending.mjs ... --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`). Use it at transitions too. Quote the heredoc for input without shell expansion.
+At other stopping points, run `set-pending.mjs ... --session-note-stdin --digest` (or `--session-note-file <path> [--cleanup-inputs] --digest`). Use it at transitions too. Quote the heredoc for input without shell expansion.
 
 ```bash
 node <setup-skill-root>/scripts/set-pending.mjs --project-root <project-root> --operation characters --status in_progress --scope-id scope-1 --reason 'Audit character continuity' --artifact <report-path> --session-note-stdin --digest <<'EOF'

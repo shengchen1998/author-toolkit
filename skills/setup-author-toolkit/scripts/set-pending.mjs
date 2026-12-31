@@ -5,7 +5,7 @@ import path from "node:path";
 import { timestampWarnings } from "./lib/artifact-time.mjs";
 import { hasHelpFlag } from "./lib/cli-help.mjs";
 import { generateProjectDigest } from "./lib/digest.mjs";
-import { setPendingAction } from "./lib/pending-artifacts.mjs";
+import { checkCandidateWait, setPendingAction } from "./lib/pending-artifacts.mjs";
 import { cleanupTemporaryInputs } from "./lib/tmp-cleanup.mjs";
 
 const STATUSES = new Set(["in_progress", "awaiting_author", "blocked"]);
@@ -21,7 +21,7 @@ function usage() {
   node scripts/set-pending.mjs --project-root DIR --operation ID
     --status in_progress|awaiting_author|blocked --reason TEXT
     [--scope-id ID] [--inherit-artifacts] [--artifact PATH]... [--updated-at TIMESTAMP]
-    [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin]
+    [--session-note-file FILE [--cleanup-inputs] | --session-note-stdin | --session-note-json]
     [--awaiting-candidate ID|NOTE#ID]... [--digest]
 
 JSON is the default output. The optional --json flag preserves it.
@@ -36,12 +36,26 @@ and explain the pause or end in --reason.
 Record --reason, persistent --artifact paths and --digest with the session note
 (--session-note-stdin or --session-note-file). Match its Operation to --operation.
 On recovery, reuse an existing note via --artifact instead of duplicating it.
-For a literal modify decision in chapter-revision, prose or ai-cleanup, use
---status awaiting_author --scope-id ID with --awaiting-candidate C5 for a new
-note or --awaiting-candidate sessions/2026-01-18T090000Z_prose.md#C5 on recovery.
-Repeat for distinct items. Each is checked separately against the current
-inputs. The CLI retains the notes, appends the references to the reason and
-returns awaiting_candidates. This grants no approval. Omit for other waits.
+For literal modify choices in chapter-revision, prose or ai-cleanup, use
+--status awaiting_author --scope-id ID. For a new note, --session-note-json
+reads one UTF-8 object on stdin. Supply the exact preview inputs, for example:
+  {"work_performed":"Checked the greeting.","candidates":{
+    "C5":{"scope_id":"scope-1","files":[{"path":"manuscript/1.md",
+      "input_sha256":"<current SHA-256>","edits":[{"before":"Hi","after":"Hello"}]}]}}}
+Use the files format from prepare-edit-batch.mjs --help. Every candidate key
+defines a waiting reference. Do not combine --session-note-json with
+--awaiting-candidate, another note input or --cleanup-inputs.
+Optional author_decisions, open_questions and stale_propagation default to none.
+Use single lines for these fields, work_performed and --reason (Next action).
+Optional active_plan names a current project-relative revision plan. Optional
+prior_edit names a completed edit approval in this scope with a preserved
+receipt. The CLI verifies and links the plan and evidence, records prior work
+separately, and lists explicit --artifact paths in the note.
+On recovery use --awaiting-candidate sessions/2026-01-18T090000Z_prose.md#C5.
+A new Markdown note also accepts --awaiting-candidate C5. Repeat for distinct
+items. Both modes check each item against current inputs, retain the notes,
+append references to the reason and return awaiting_candidates. Neither a prior
+receipt nor this note authorizes a write. Omit candidate options for other waits.
 By default the new artifact list replaces the previous one. Only when all
 previous paths still apply, use --inherit-artifacts and pass just additions.
 Under the project write lock this keeps the complete current list (or an
@@ -89,7 +103,7 @@ function options(args) {
   };
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] === "--json") continue;
-    const hasValue = args[index + 1] && !["--json", "--inherit-artifacts", "--awaiting-candidate"].includes(args[index + 1]);
+    const hasValue = args[index + 1] && !args[index + 1].startsWith("--");
     const argument = args[index];
     if (argument === "--digest") {
       result.digest = true;
@@ -99,6 +113,9 @@ function options(args) {
       result.cleanupInputs = true;
     } else if (argument === "--session-note-stdin") {
       result.sessionNoteStdin = true;
+    } else if (argument === "--session-note-json") {
+      if (result.sessionNoteJson) throw argumentError("duplicate --session-note-json");
+      result.sessionNoteJson = true;
     } else if (argument === "--session-note-file") {
       const value = args[index + 1];
       if (!value || !value.trim() || value.startsWith("-")) {
@@ -108,7 +125,7 @@ function options(args) {
       index += 1;
     } else if (argument === "--artifact" && hasValue) {
       result.artifacts.push(args[++index]);
-    } else if (argument === "--awaiting-candidate" && hasValue && !args[index + 1].startsWith("--")) {
+    } else if (argument === "--awaiting-candidate" && hasValue) {
       result.awaitingCandidates.push(args[++index]);
     } else if (valueFlags[argument] && hasValue) {
       result[valueFlags[argument]] = args[++index];
@@ -119,6 +136,7 @@ function options(args) {
   if (!result.projectRoot || !result.operation || !STATUSES.has(result.status) || !result.reason) {
     throw argumentError("project root, operation, valid status, and nonempty reason are required");
   }
+  if (result.sessionNoteJson) checkCandidateWait(result);
   if (result.sessionNoteFile && result.sessionNoteStdin) {
     throw argumentError("--session-note-file and --session-note-stdin are mutually exclusive");
   }
@@ -141,9 +159,9 @@ try {
     usage();
   } else {
     const selection = options(args);
-    const pendingValues = selection.sessionNoteStdin
-      ? { ...selection, sessionNoteContent: await readStdinBytes() }
-      : selection;
+    const pendingValues = { ...selection };
+    if (selection.sessionNoteStdin) pendingValues.sessionNoteContent = await readStdinBytes();
+    if (selection.sessionNoteJson) pendingValues.sessionNoteJson = await readStdinBytes();
     const result = await setPendingAction(selection.projectRoot, pendingValues, selection.updatedAt);
     const warnings = timestampWarnings(result.manifest.updated_at, "updated_at");
     const output = {

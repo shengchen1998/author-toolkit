@@ -108,12 +108,38 @@ test("paginates complete counts and keeps triples within scenes", async (t) => {
   assert.equal(next.triples.items.at(-1).ordinal, 48);
 });
 
+test("sentence summary includes lengths beyond the first page and skips all detail lists", async (t) => {
+  const cwd = await fixture(t, "甲乙丙丁戊己庚辛壬癸。".repeat(20) + "甲。".repeat(20) + "乙丙丁戊。甲乙丙丁戊。");
+  const page = measure(cwd, "--tolerance", "0");
+  assert.equal(page.next_offset, 40);
+  assert.equal(page.sentences.next_offset, undefined);
+  const summary = measure(cwd, "--summary", "--tolerance", "0", "--json");
+  assert.equal(summary.sha256, page.sha256);
+  assert.equal(summary.next_offset, null);
+  assert.deepEqual(summary.sentences, { total: 42, mean: 229 / 42, median: 4.5, min: 1, max: 10 });
+  assert.deepEqual(summary.triples, { total: page.triples.total });
+});
+
+test("summary selects sentence starts and uses the same mixed lengths and triple boundaries", async (t) => {
+  const cwd = await fixture(t, "# 标题\n甲\n乙。ABC12。甲乙丙。丁\n戊己庚。辛。");
+  const result = measure(cwd, "--lines", "3-3", "--summary", "--tolerance", "1");
+  assert.deepEqual(result.start_lines, [3, 3]);
+  assert.equal(result.count_unit, "mixed");
+  assert.deepEqual(result.sentences, { total: 3, mean: 3, median: 3, min: 2, max: 4 });
+  assert.deepEqual(result.triples, { total: 2 });
+  const empty = measure(cwd, "--summary", "--lines", "1-1");
+  assert.deepEqual(empty.sentences, { total: 0, mean: null, median: null, min: null, max: null });
+  assert.equal(empty.triples, null);
+  assert.equal(empty.next_offset, null);
+});
+
 test("rejects invalid ranges, tolerances, arguments, paths and malformed UTF-8", async (t) => {
   const cwd = await fixture(t, "甲。\n乙。\n");
   for (const args of [
     ["--lines", "0-1"], ["--lines", "2-1"], ["--lines", "1-3"], ["--lines", "1.5-2"],
     ["--tolerance", ""], ["--tolerance", "NaN"], ["--tolerance", "1.1"], ["--tolerance=-0.1"],
     ["--offset", "-2"], ["--file", "合成 稿.md"], ["--unsupported"],
+    ["--summary", "--literal", "甲"], ["--summary", "--offset", "0"], ["--summary", "--summary"],
   ]) {
     const result = run(cwd, "--file", "合成 稿.md", ...args);
     assert.notEqual(result.status, 0, args.join(" "));

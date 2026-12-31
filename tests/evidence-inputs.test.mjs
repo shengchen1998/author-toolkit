@@ -91,7 +91,7 @@ test("full check surfaces downstream input changes after a same-scope manuscript
   assert.match(text, /Preflight: passed/);
 });
 
-test("successful full summaries bound project-wide stale findings and preserve the selected blocker", async (t) => {
+test("successful full and digest summaries bound project-wide stale findings and preserve the selected blocker", async (t) => {
   const { file, manifest, manifestPath, args, check } = await fixture(t);
   const blocked = { operation: "structure", scope_id: evidenceScopeId, reason: "Check the affected chapters." };
   Object.assign(manifest.pending_action, blocked, { status: "blocked" });
@@ -119,6 +119,17 @@ test("successful full summaries bound project-wide stale findings and preserve t
   const complete = check().status.recorded_blockers;
   assert.equal(complete.stale_findings.length, rows.length);
   assert.deepEqual(check("--details").status.recorded_blockers, complete);
+
+  const digest = ["--project-root", file("."), "--digest", "--json"];
+  const ordinary = JSON.parse(run("scripts/check.mjs", digest));
+  assert.deepEqual(ordinary.status.recorded_blockers, complete);
+  const startup = JSON.parse(run(path.join(setup, "scripts/check.mjs"), [...digest, "--summary"]));
+  assert.deepEqual(startup.status, summary.status);
+  assert.deepEqual(startup.projection, ordinary.projection);
+  assert.deepEqual(startup.state_drift_warnings, ordinary.state_drift_warnings);
+  assert.equal(startup.digest.refreshed, true);
+  assert.equal(startup.execution_gate, null);
+  assert.equal(startup.evidence, null);
 
   await writeFile(file(indexPath), "{}");
   const failed = JSON.parse(run(path.join(setup, "scripts/check.mjs"), [...args, "--json", "--summary"], 1));

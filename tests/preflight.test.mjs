@@ -165,6 +165,15 @@ test("preflight digest returns the validated bounded manifest projection in JSON
   assert.equal(parsed.navigation_cache.reusable, true);
 });
 
+test("digest summaries require JSON and reject incompatible modes before writing", async (t) => {
+  const { projectRoot } = await fixture(t, "previous cache\n");
+  for (const options of [[], ["--json", "--details"], ["--json", "--full"], ["--json", "--diagnose"]]) {
+    const result = run(["--project-root", projectRoot, "--digest", "--summary", ...options]);
+    assert.equal(result.status, 2, result.stderr);
+  }
+  assert.equal(await readFile(path.join(projectRoot, "PROJECT_STATE.md"), "utf8"), "previous cache\n");
+});
+
 test("digest and projection prefer the last linked session for the operation in the complete artifact list", async (t) => {
   const { setupRoot, projectRoot, manifestPath } = await fixture(t);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -491,6 +500,10 @@ test("preflight strict execution is explicit and does not change ordinary inspec
   assert.match(digest.stdout, /- chapter-revision: 1 \(EDIT-001 … EDIT-001\)/);
   assert.match(digest.stdout, /- prose: 1 \(EDIT-094 … EDIT-094\)/);
   assert.match(digest.stdout, /Navigation cache refresh: not refreshed; earlier checks failed/);
+  const failed = run(["--project-root", projectRoot, "--scope-id", scopeId, "--require-execution",
+    "--digest", "--json", "--summary"]);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.deepEqual(JSON.parse(failed.stdout), parsed);
   assert.equal(await readFile(path.join(projectRoot, "PROJECT_STATE.md"), "utf8"), "previous cache\n");
 
   const implicit = run(["--project-root", projectRoot, "--require-execution"]);
@@ -676,6 +689,7 @@ test("preflight diagnose bounds repeated errors and reports an unreadable pendin
   const rows = Array.from({ length: 94 }, (_, position) =>
     `| EDIT-${String(position + 1).padStart(3, "0")} | edit | chapter-revision | ${scopeId} | \`manuscript/chapter-01.md\` | approved | Exact test batch. | ${timestamp} |`,
   );
+  rows.push(`| EDIT-095 | edit | prose | scope-historical | \`manuscript/chapter-02.md\` | approved | Historical batch. | ${timestamp} |`);
   await writeFile(trackerPath, (await readFile(trackerPath, "utf8")).replace(approvalTable, `${approvalTable}\n${rows.join("\n")}`));
   const indexPath = path.join(projectRoot, manifest.paths.backups, "index.json");
   const index = JSON.parse(await readFile(indexPath, "utf8"));

@@ -167,6 +167,10 @@
       "sha256": "81ec9734ab61afbb032180c72e0e459c5698a00a878965490c3d6ce6fdd661ae"
     },
     {
+      "path": "scripts/lib/candidate-note.mjs",
+      "sha256": "81e7a8de88217e063bde38d7b2f6c16318b76b78e9783406a276763797928297"
+    },
+    {
       "path": "scripts/lib/cli-help.mjs",
       "sha256": "35843c250a7cb9538587017949e1a78a589376f8eeb3fe600f2df6cb2ed0939f"
     },
@@ -176,7 +180,7 @@
     },
     {
       "path": "scripts/lib/digest.mjs",
-      "sha256": "983f5ffaddc7af5da793c713bbb9523764179034ccba3d410a3e65aeea3dac9f"
+      "sha256": "4d0a75662c340e628938d643c965d865bce1c4507bfd67d2fc2086aefe7f09ee"
     },
     {
       "path": "scripts/lib/draft-baseline.mjs",
@@ -228,7 +232,7 @@
     },
     {
       "path": "scripts/lib/index.mjs",
-      "sha256": "8998f33c47457db60340ac5375b6005723ca3b6e977cd94069a3cfb6e1c6dfca"
+      "sha256": "6998f390f81c735c6a3c251083d6c2ecf5834937b5c76950d797d821ecdc7ea8"
     },
     {
       "path": "scripts/lib/intake-inventory.mjs",
@@ -260,7 +264,7 @@
     },
     {
       "path": "scripts/lib/pending-artifacts.mjs",
-      "sha256": "6c0b82bfbd712bb6ea0d1d5cc97d8522d074ac7b656fe805e50c236181bdb72f"
+      "sha256": "53c0e5361ca79e15f3e5495b5a556399ec68fb48b04707581b36cac0a5936385"
     },
     {
       "path": "scripts/lib/project-files.mjs",
@@ -296,7 +300,7 @@
     },
     {
       "path": "scripts/lib/report-scaffold.mjs",
-      "sha256": "4b260d5ac1caa7c103a83986fac5d6dab045b622d336cceac09ae9849b207fb3"
+      "sha256": "5ae225676bf87f70e929ea788886ab5843dedd5649bd18d3f06910735b981b05"
     },
     {
       "path": "scripts/lib/review-brief.mjs",
@@ -336,7 +340,7 @@
     },
     {
       "path": "scripts/lib/revision-plan.mjs",
-      "sha256": "7bceae397504563369455fd08f524f6bc39b33a0b17519cb95edec4f56ababcc"
+      "sha256": "bb2c87b36ea5b1ca88e702935ab8a9299fec70a78c357c4c960f714f46d8b7ac"
     },
     {
       "path": "scripts/lib/schemas.mjs",
@@ -424,7 +428,7 @@
     },
     {
       "path": "scripts/preflight.mjs",
-      "sha256": "2e3e9471373875c244c308e212365260c6c10e57ee42d53a8d55968d9fea2916"
+      "sha256": "fd2f579620151b34665025541933ce55b3516995801e4284340ff8c986b72a8e"
     },
     {
       "path": "scripts/prepare-edit-batch.mjs",
@@ -456,7 +460,7 @@
     },
     {
       "path": "scripts/revision-plan.mjs",
-      "sha256": "d004eb236aee89bfd334f5abdc8213050b7b0c4df76767641d25127edcd8205c"
+      "sha256": "2c0e7b5fb23598bbda83dc38c2c7c765974b33396bd389bfeeefed6f04a7de02"
     },
     {
       "path": "scripts/scaffold-project.mjs",
@@ -464,11 +468,11 @@
     },
     {
       "path": "scripts/scaffold-report.mjs",
-      "sha256": "bdd16e9b1f916f0ac569a32c996fddbca7bf4826852eb53554e9d459041ec3da"
+      "sha256": "745882b621c237ab9d21dbfb1ba428af073ada4b8bb78f0688f4568f7916fa7b"
     },
     {
       "path": "scripts/set-pending.mjs",
-      "sha256": "8ed1a4089bf7eb02957f9d294a433bfc22e380ef692d5ba19c7febbaa383d4be"
+      "sha256": "ec4d2ee7bc11b8abde99b9faaff60b6934bd16a56b92e9d66306c39c42567728"
     },
     {
       "path": "scripts/setup-report.mjs",

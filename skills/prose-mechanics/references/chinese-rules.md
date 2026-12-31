@@ -54,7 +54,8 @@
 
 1. 核对 `sha256` 和起止行。工具按 `mixed` 计长，每个汉字、每串连续拉丁字母、每串连续十进制数字各计一单位。按共同规则的句末符号断句，普通折行续接，空行和独立引号对白行收句，Markdown 井号标题和常见场景分隔线中断连续性。对照原文复核特殊排版、混排和歧义边界。
 2. 仅在有明确比较口径时指定 `R`（0 到 1，无默认值）。连续三句中两对相邻句均满足 `abs(x-y)/max(x,y) <= R` 才计一组。允许重叠，按首句起始行筛选（从 1 开始，含两端），后两句可越过止行。同一行按 `ordinal` 区分各次起句。
-3. 句数和位置取自同一次实测的 `sentences.total` 和 `sentences.items`。指定容差后，从 `triples.total` 和 `triples.items` 取组数和位置。明细分页时用 `--offset <next_offset>` 续取并核对版本，勿按页累加总数或按行去重。改前改后分别实测对应版本的同一段，记录各自行界，保持分句、单位和容差一致。缺少可比实测时只说明观察和限制。逐组结合语境判断节奏效果，命中数仅用于定位。
+3. 统计整份稿件时加 `--summary`，从 `sentences` 读取句数 `total`、均值 `mean`、中位数 `median`、最小值 `min` 和最大值 `max`。没有句子时后四项为 `null`。统计指定段落时加 `--lines 起行-止行`，只计起始行在范围内的完整句子。摘要不分页，也不返回明细，不能与 `--offset` 或 `--literal` 同用。
+4. 查明细时省略 `--summary`，从同一次实测的 `sentences.total` 和 `sentences.items` 取句数和位置。指定容差后，从 `triples.total` 和 `triples.items` 取组数和位置。读取 JSON 顶层的 `next_offset`，为 `null` 时结束，否则用 `--offset <next_offset>` 续取并核对版本。勿按页累加总数或按行去重。改前改后分别实测对应版本的同一段，记录各自行界，保持分句、单位和容差一致。缺少可比实测时只说明观察和限制。逐组结合语境判断节奏效果，命中数仅用于定位。
 
 ## 4. Readability
 
@@ -82,7 +83,7 @@ Flesch-Kincaid 及其他英文年级公式标记为 `skipped: inapplicable to Ch
 
 本项和第 7 项报告整份文件的字面次数时，用 `node "<prose-mechanics-root>/scripts/chinese-sentences.mjs" --file "<相对路径>" --literal "词一" --literal "词二"`。核对报告输入与 `sha256`，按本次输出重列统计，勿替换旧报告中的数字。保留历史判断时标明旧版本并另写本次复核结果。`code_points` 含换行和标点，去掉文件开头的 BOM，`han` 计统一汉字和〇。
 
-直接遍历 JSON 中的 `literals` 数组，每个词按输入顺序对应一项 `{ term, total, lines }`。逐行精确匹配，同一词的命中互不重叠。`total` 是该词的总次数，`lines` 每次命中列一次行号。用同一词表及 `--offset <next_offset>` 翻页，核对版本。字面次数不能代替分词或语境判断。
+直接遍历 JSON 中的 `literals` 数组，每个词按输入顺序对应一项 `{ term, total, lines }`。逐行精确匹配，同一词的命中互不重叠。`total` 是该词的总次数，`lines` 每次命中列一次行号。翻页时保持词表不变，核对版本，将 JSON 顶层的 `next_offset` 值传给 `--offset`，直到 `next_offset` 为 `null`。字面次数不能代替分词或语境判断。
 
 报告频率时使用每千字或每千字符等中文单位，并同时给原始覆盖量。题材必需词、人物名和有意 motif 不因高频自动成为问题。本审计仍是按章执行，跨章聚合只作为明确请求的综合，不伪装成局部检测。
 

@@ -28,7 +28,7 @@ function usage() {
     --body FILE --envelope FILE [--created-at TIMESTAMP]
     [--review-draft FILE --review-draft-sha256 HASH --review-draft-count N --review-dispositions FILE]
     [--review-job FILE [--advance-job JOB_SHA256 [--synthesis-input-sha256 HASH]]] [--preview-sha256 HASH]
-    [--preset STAGE --scope-id ID [--input PATH ...] [--fill-inventory]]
+    [--preset STAGE --scope-id ID [--input PATH ...] [--fill-inventory] [--author-goal TEXT]]
     [--accumulate prose] [--audit NAME ...]
     [--dependency PATH ...] [--no-baseline-dependency]
     [--record-findings] [--reuse-finding-id ID ...] [--cleanup-inputs] [--json]
@@ -65,6 +65,10 @@ Use --fill-inventory only for revise-draft intake with a confirmed scope.
 Leave the template's inventory header and separator with no rows. The CLI
 fills and checks the published rows without rewriting the supplied body.
 Without the flag, supply the complete table. Use UTF-8 for all report inputs.
+For revise-draft intake, pass --author-goal TEXT for the latest request
+on one line (unknown if unspecified). Leave exactly one Current author goal
+field blank or set to unknown in the body. Prior approvals belong in session
+records. Omit the option to supply the goal directly in a fresh body.
 With --preset diagnostics or --preset characters, when a regular
 draft-baseline.md file exists at the project root and is absent from resolved
 inputs, the CLI fails before writing or cleaning up inputs; pass
@@ -180,6 +184,7 @@ function options(args) {
     "--review-dispositions": "reviewDispositionsFile",
     "--created-at": "createdAt",
     "--preset": "preset",
+    "--author-goal": "authorGoal",
     "--accumulate": "accumulate",
     "--audit": "audits",
     "--scope-id": "scopeId",
@@ -205,7 +210,7 @@ function options(args) {
     } else if (names[argument] && args[index + 1] && !args[index + 1].startsWith("-")) {
       const field = names[argument];
       const value = args[++index];
-      if (["accumulate", "reviewJobFile", "previewSha256", "jobSha256", "synthesisInputSha256"].includes(field) && result[field]) {
+      if (["accumulate", "authorGoal", "reviewJobFile", "previewSha256", "jobSha256", "synthesisInputSha256"].includes(field) && result[field]) {
         throw argumentError(`duplicate ${argument}`);
       }
       if (field === "reviewDraftSha256" || field === "reviewDraftCount") {
@@ -260,6 +265,9 @@ function options(args) {
   }
   if (result.fillInventory && result.preset !== "intake") {
     throw argumentError("--fill-inventory requires --preset intake");
+  }
+  if (result.authorGoal !== undefined && result.preset !== "intake") {
+    throw argumentError("--author-goal requires --preset intake");
   }
   if (result.noBaselineDependency && !["diagnostics", "characters"].includes(result.preset)) {
     throw argumentError("--no-baseline-dependency requires --preset diagnostics or --preset characters");
@@ -317,6 +325,7 @@ try {
       scopeId: selection.scopeId,
       inputPaths: selection.inputPaths,
       fillInventory: selection.fillInventory,
+      authorGoal: selection.authorGoal,
       dependencyPaths: selection.dependencyPaths,
       noBaselineDependency: selection.noBaselineDependency,
       recordFindings: selection.recordFindings,

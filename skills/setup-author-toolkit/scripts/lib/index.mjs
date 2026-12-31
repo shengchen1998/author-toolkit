@@ -44,7 +44,7 @@ export {
   recordExecution,
 } from "./write-operations.mjs";
 export { prepareEditBatch, previewEditBatch } from "./edit-batch.mjs";
-export { patchRevisionPlan, readRevisionPlan, saveRevisionPlan, verifyRevisionPlan } from "./revision-plan.mjs";
+export { patchRevisionPlan, readRevisionPlan, revisionPlanRefreshInputs, saveRevisionPlan, verifyRevisionPlan } from "./revision-plan.mjs";
 export { publishBaseline } from "./publish-baseline.mjs";
 export {
   canReuseCoverageUnit,

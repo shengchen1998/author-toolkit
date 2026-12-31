@@ -453,6 +453,9 @@ A quick run looks like this:
    character and object familiarity, repeated wording and actions, voice and
    collocation, request intent and setup/reveal dependencies, and the exact
    replacement in context. This editorial judgment cannot expand the edit or review scope.
+   In Chinese line editing, the agent checks whether a new description implies an
+   exchange or relationship the scene supports. If the action already conveys
+   the attitude, the agent also tries removing the description.
    Even when cutting repetition, the agent checks whether the edit changes the
    nature or strength of a desire, turns willingness into a decision or alters who acts by choice.
    If a proposed motive is merely plausible, the agent preserves the original
@@ -818,13 +821,16 @@ check records a `blocked` pending action; it does not alter approvals or manufac
 execution receipts.
 
 For routine strategy start or resume, run the installed
-`check.mjs --project-root <root> --digest --json` once, adding the active strategy's
+`check.mjs --project-root <root> --digest --json --summary` once, adding the active strategy's
 repeated `--require-sibling NAME` arguments. All five strategies request
 `author-project` and `revise-fiction`; `revise-increment` and `revise-request` also
 request `revise-draft`. The check combines payload, requested-sibling, and entry-file
 inspection, project validation, and ordinary status; returns the validated bounded
 manifest projection; and refreshes the navigation cache only when installation passes.
-`preflight.mjs` accepts the same arguments. Without `--digest`, the combined
+Successful startup groups stale findings by operation while keeping scope hashes,
+execution counts, blockers and warnings. Omit `--summary` for individual findings.
+Failures retain the usual diagnostics. `preflight.mjs` accepts the same arguments.
+Without `--digest`, the combined
 check writes nothing and leaves `projection` null, while the default text output
 remains a bounded summary without the projection.
 Its read-only cache check withholds routes from stale legacy or manifest-mismatched caches.
@@ -864,11 +870,13 @@ startup. Use `set-pending.mjs --help` for validated pending-action updates, and
   added for the pending operation and the last other path in the list.
   Without a matching session they show the first two paths.
 - Keep only actual choices under `Author decisions`, using `none` between
-  decisions. When awaiting a literal edit, add `--awaiting-candidate C5`
-  to `set-pending.mjs` for the new note, or supply the full `NOTE#C5`
-  on recovery. Each reference must match the operation, scope and source
-  version. The CLI retains the notes and returns `awaiting_candidates`.
-  A pending choice grants no approval.
+  decisions. For new literal edits awaiting a decision, use `set-pending.mjs`
+  with `--session-note-json --digest`. Supply `work_performed` and `candidates`
+  keyed by candidate ID. The CLI checks the exact edits, any `active_plan` path
+  and any `prior_edit` approval ID with its execution receipt. It creates the
+  note and returns `awaiting_candidates`. For an existing note use
+  `--awaiting-candidate NOTE#C5`. Neither the note nor a prior receipt grants
+  approval for a new edit.
 - `record-scope.mjs` records a proposed scope with ordered current manuscript
   hashes under the shared write lock. After explicit author confirmation,
   `--confirm` accepts only the exact unchanged proposed record; it never silently
@@ -1230,6 +1238,9 @@ alone evaluates existing evidence and returns gaps.
 tracker status, lists unmatched IDs and counts undecided rows and batches by
 status. A finding missing from the next plan still needs evidence of resolution.
 The project-wide count of stale findings cannot measure work left on this plan.
+For a known batch, `verify --batch ID` checks the entire plan and shows matching
+batch rows and finding actions, including decisions. Check split batches and
+indirect links separately.
 When replanning, the agent tracks unfinished work by finding ID or request
 in `Plan changes`. It distinguishes returning issues from new observations
 and checks the versions before attributing a problem to an edit. Ready work
@@ -1244,7 +1255,11 @@ Repeat `--row` to update related findings and batches together. Optional `expect
 checks original cells and `--append-change` adds one bullet under `Plan changes`.
 For same-scope replanning, `patch --refresh` reads explicit input versions,
 report references and replacement rows for pending work from JSON on stdin.
-It retains recorded decisions and completed batches and verifies the draft
+For row edits on unchanged versions, supply `{"inputs":"unchanged"}`.
+After version changes, `revision-plan.mjs refresh-inputs --project-root DIR --plan PATH`
+returns the ordered manuscript versions and hashes of the baselines the plan uses.
+Check these against the evidence before submitting the JSON. The patch
+retains recorded decisions and completed batches and verifies the draft
 before printing it. The caller checks which evidence and findings still apply.
 Use `patch --refresh --save` to create `.author-toolkit/revision-plan/<new-id>.md`
 under the project lock and return its path and SHA-256 as JSON. Existing plans
@@ -1275,7 +1290,10 @@ bullet label and level-two heading from the installed intake report template, in
 any order. This intake mode checks current scope currency and requires exactly
 one accurate manuscript table row per scope file in reading order. With a
 confirmed scope use `--fill-inventory` and leave only the table header and
-separator. The CLI fills the rows with current paths, Unicode code-point counts
+separator. Pass `--author-goal TEXT` with the latest request, or `unknown` if
+unspecified. This requires a single blank or `unknown` goal in the body. Keep
+completed authorizations in the session and execution records. The CLI fills
+the rows with current paths, Unicode code-point counts
 and SHA-256 values. Omit the flag to validate a supplied table. Intake rejects
 `--input` subsets while retaining additional non-scope `envelope.inputs` and
 `--dependency` inputs. Before create-only publication, any finding with
@@ -1389,14 +1407,21 @@ Each passing report check includes its hash, declared coverage, finding IDs
 and input comparisons. Add `--details` for unabridged lists.
 
 For Chinese frequency audits, repeat `--literal TERM` in the prose skill’s `chinese-sentences.mjs` to count exact matches by line in the current file.
-Read the `literals` array directly. The separate paged lists use `sentences.items` and `triples.items`.
+Read the `literals` array directly. For sentence lengths use `--summary` for the
+whole file or add `--lines FIRST-LAST` to select sentences by starting line.
+It returns the count, mean, median, minimum and maximum in one call. For
+individual items, omit `--summary` and page `sentences.items` and `triples.items`
+using the top-level `next_offset` until it is null.
 
 `coverage-index.mjs --manifest FILE --inspect prose` checks the 18 standard audits
 by source identity and manuscript path. Repeat `--audit NAME` and `--path PATH`
 for a narrower request. Resume at `first_needed`. For each full local coverage unit,
 use [`scaffold-report.mjs --preset prose --record-findings --accumulate prose`](skills/author-project/references/operations.md#scaffold-report).
 It checks the declared subchecks, records the report and findings and returns
-`coverage.registration.first_needed` for the selected inputs. Use the same command
+`coverage.registration.first_needed` for the selected inputs. Use that result
+directly when the whole selection and dependencies are unchanged and nothing
+was excluded. Inspect again after changes, split inputs, exclusions or interruption.
+Use the same command
 for the final synthesis with `audit: "prose"`. It derives source links and subchecks
 from verified units. The expected selection defaults to all 18 audits on the
 current scope. Repeat `--audit NAME` and `--input PATH` for a narrower selection.

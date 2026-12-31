@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { existsSync } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -70,12 +70,13 @@ combined with --digest.
 The cache check recognizes the current format, compares manifest timestamps
 and scope/pending fields, and marks stale or failed-state caches without
 displaying their recorded next action or changing files.
-Use --summary with --json and either --diagnose or --full. On success it
+Use --summary with --json and --digest, --diagnose or --full. On success it
 replaces status.recorded_blockers.stale_findings with project-wide counts in
 stale_by_operation (other for unrecognized stages). It keeps the total and
-the selected scope's blocked pending action. With --full it also omits routine
-passing evidence checks. Omit --summary for individual rows. Failures retain
-the usual diagnostics. Incompatible with --details.
+the selected scope's blocked pending action. With --digest it preserves the
+validated projection and cache refresh. With --full it omits routine passing
+evidence checks. Omit --summary for individual rows. Failures retain the
+usual diagnostics. Incompatible with --details.
 The text output is a bounded summary. --json also groups unverified approvals
 by operation and bounds failed-check diagnostics. --details restores complete
 failed checks and every unverified approval in JSON without changing text output.
@@ -121,8 +122,8 @@ function options(args) {
   if (result.requireExecution && !result.scopeId && !result.full) {
     throw argumentError("--require-execution requires --scope-id ID");
   }
-  if (result.summary && (!(result.full || result.diagnose) || !result.json || result.details)) {
-    throw argumentError("--summary requires --json and either --diagnose or --full and excludes --details");
+  if (result.summary && (!(result.digest || result.full || result.diagnose) || !result.json || result.details)) {
+    throw argumentError("--summary requires --json and --digest, --diagnose or --full and excludes --details");
   }
   if (result.full && result.digest) {
     throw argumentError("--full cannot be combined with --digest");

@@ -117,7 +117,8 @@ export async function renderProjectDigest({ manifest, tracker, latestReport, lat
   const counts = findingCounts(tracker);
   const report = latestReport ?? fallbackReport(tracker);
   const scope = manifest.current_scope;
-  const plan = relativePath(field(sessionText, "Active plan"));
+  const activePlan = field(sessionText, "Active plan");
+  const plan = activePlan === "none" ? null : relativePath(activePlan);
   const nextAction = execution?.unverified_count > 0
     ? `withheld until execution evidence is reconciled; use the ${code("revise-draft")} host command (strict execution gate would fail)`
     : `${concise(field(sessionText, "Next action") ?? field(tracker, "Next action") ?? (latestSession ? `read ${code(latestSession)} for the recorded next action` : "none recorded"))} (recorded; strategy gates not evaluated)`;
